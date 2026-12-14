@@ -75,19 +75,19 @@ test('window model: rows, apply gating and label', () => {
   assert.equal(canApplyPlan({ ...plan, applicable: false }), false);
   assert.equal(canApplyPlan({ ...plan, changes: [] }), false);
   assert.equal(canApplyPlan(null), false);
-  assert.equal(applyLabel(plan), '🛡️ 1 Değişikliği Uygula');
-  assert.equal(applyLabel({ ...plan, changes: [] }), '🛡️ Değişecek Bir Şey Yok');
+  assert.equal(applyLabel(plan), '🛡️ Apply 1 Change(s)');
+  assert.equal(applyLabel({ ...plan, changes: [] }), '🛡️ Nothing to Change');
 });
 
 test('currentRows: "şu an" listesi korumanın bugünkü hâlini sade satırlara çevirir', () => {
   assert.deepEqual(currentRows(null), []);
   const rows = currentRows({ current: { requirePR: true, approvals: 0, strictUpToDate: true, checks: ['test'], blockForcePush: true, blockDeletion: false, enforceAdmins: false } });
   const by = Object.fromEntries(rows.map((r) => [r.label, r]));
-  assert.equal(by['PR olmadan push yok'].on, true);
-  assert.equal(by['CI kontrolleri geçmeden merge yok'].value, 'test');
-  assert.equal(by['Dal main\'e göre güncel olmalı'].on, true);
-  assert.equal(by['Gereken onay sayısı'].on, false);
-  assert.equal(by['Dal silme engelli'].on, false);
+  assert.equal(by['No push without PR'].on, true);
+  assert.equal(by['Require passing CI checks'].value, 'test');
+  assert.equal(by['Branch must be up to date with main'].on, true);
+  assert.equal(by['Required approvals'].on, false);
+  assert.equal(by['Block branch deletion'].on, false);
   const none = currentRows({ current: { checks: [] } });
-  assert.equal(none.find((r) => r.label.startsWith('CI kontrolleri')).value, 'zorunlu kontrol yok');
+  assert.equal(none.find((r) => r.label.startsWith('Require passing CI')).value, 'no required checks');
 });

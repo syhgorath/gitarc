@@ -181,11 +181,13 @@ export function mergeIntentBadge(snap, b, pending = {}) {
   return { text: '⏳ CI bitince birleşecek', tone: 'current', title: 'CI bitince otomatik birleştirilecek (çevrimdışı yedekte bu sekmede)' };
 }
 
+import { t } from './i18n.js';
+
 // Koruma durumu: "Bilinmiyor", "Korumasız"tan ayrı gösterilir (yönetici olmayan kullanıcıya GitHub 404 verir).
 export function protectionView(repo) {
   const state = repo?.protectionState || (repo?.branchProtected ? 'active' : 'none');
   const def = repo?.defaultBranch || 'main';
-  if (state === 'active') return { state, button: `🛡️ ${def} Korumalı`, btnClass: 'ok', badge: '🛡️ Aktif Korumalı', chip: 'ok', canEnable: false };
-  if (state === 'unknown') return { state, button: '❔ Koruma ?', btnClass: 'ghost', badge: '❔ Bilinmiyor', chip: '', canEnable: false };
-  return { state: 'none', button: '🔓 Korumasız', btnClass: 'warn', badge: '🔓 Korumasız', chip: 'warn', canEnable: true };
+  if (state === 'active') return { state, button: `🛡️ ${def} ${t('prot.protected')}`, btnClass: 'ok', badge: t('prot.activeBadge'), chip: 'ok', canEnable: false };
+  if (state === 'unknown') return { state, button: t('prot.unknownBtn'), btnClass: 'ghost', badge: t('prot.unknownBadge'), chip: '', canEnable: false };
+  return { state: 'none', button: t('prot.noneBtn'), btnClass: 'warn', badge: t('prot.noneBtn'), chip: 'warn', canEnable: true };
 }

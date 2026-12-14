@@ -6,6 +6,7 @@ import { state, el } from './state.js';
 import { esc, truncate, isWorkingTreeBranch, diffArgsFor } from './utils.js';
 import { apiCall } from './api.js';
 import { CHECK_STUDIO_VIEW, classifyCheck } from './inspector-model.js';
+import { t } from './i18n.js';
 
 // Diff satırının türü: ekleme, silme, @@ başlığı veya bağlam.
 export function diffLineClass(l) {
@@ -103,8 +104,8 @@ export function studioActionsHtml(b) {
   } else if (isWorkingTreeBranch(b)) {
     actionButtonsHtml = `
       <div class="studio-actions-grid">
-        <button type="button" class="btn primary sm" id="studio-act-commit">🚀 Dala Aktar / Commit</button>
-        <button type="button" class="btn ghost sm" id="studio-act-diff">🔍 Değişiklikler</button>
+        <button type="button" class="btn primary sm" id="studio-act-commit">${esc(t('studio.branchCommit'))}</button>
+        <button type="button" class="btn ghost sm" id="studio-act-diff">${esc(t('studio.diff'))}</button>
       </div>
     `;
   } else {
@@ -121,7 +122,7 @@ export function studioActionsHtml(b) {
 }
 
 export function studioBranchTypeLabel(b) {
-  return b.hemisphere === 'upper' ? '☁️ Uzak · PR' : (isWorkingTreeBranch(b) ? '✏️ Yerel · Çalışma' : '💻 Yerel');
+  return b.hemisphere === 'upper' ? t('studio.remotePr') : (isWorkingTreeBranch(b) ? t('studio.localWip') : t('studio.local'));
 }
 
 export function studioDetailHtml(b) {
@@ -187,7 +188,7 @@ export async function renderStudioInlineDiff(targetObj, onOpenDiff = null) {
 
     const files = diffData.files;
     if (el.studioDiffMeta) {
-      el.studioDiffMeta.textContent = `${files.length} dosya · +${diffData.totalAdds || 0} / -${diffData.totalDels || 0}`;
+      el.studioDiffMeta.textContent = `${files.length} ${t('studio.filesWord')} · +${diffData.totalAdds || 0} / -${diffData.totalDels || 0}`;
     }
 
     // Dosya sekmeleri: her dosyanın içeriği (eklenen/silinen satırlar) bir tıkla görünür.

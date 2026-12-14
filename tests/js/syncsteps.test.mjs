@@ -83,15 +83,15 @@ test('summarizeSync tolerates missing data (old servers / simulation)', () => {
 test('protectionView: unknown is NOT shown as unprotected (prometheus regression)', () => {
   const unknown = protectionView({ protectionState: 'unknown', branchProtected: false });
   assert.equal(unknown.state, 'unknown');
-  assert.notEqual(unknown.button, '🔓 Korumasız');
+  assert.notEqual(unknown.button, '🔓 Unprotected');
   assert.equal(unknown.canEnable, false);
 
   const none = protectionView({ protectionState: 'none' });
-  assert.equal(none.button, '🔓 Korumasız');
+  assert.equal(none.button, '🔓 Unprotected');
   assert.equal(none.canEnable, true);
 
   const active = protectionView({ protectionState: 'active' });
-  assert.equal(active.button, '🛡️ main Korumalı');
+  assert.equal(active.button, '🛡️ main Protected');
   assert.equal(active.canEnable, false);
 });
 

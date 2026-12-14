@@ -9,7 +9,7 @@ test('headChipModel: canlı depoda sunucunun currentBranch değeri kullanılır;
   assert.deepEqual([on.show, on.tone, on.text], [true, 'on-default', '🌿 main']);
   const off = headChipModel({ mode: 'live', currentBranch: 'feat/x', defaultBranch: 'main', dirtyCount: 15 }, []);
   assert.equal(off.tone, 'off-default');
-  assert.equal(off.text, '🌿 feat/x · 15 kaydedilmemiş');
+  assert.equal(off.text, '🌿 feat/x · 15 uncommitted');
   assert.match(off.title, /"feat\/x" dalında \(main değil\); 15 dosya kaydedilmemiş/);
 });
 

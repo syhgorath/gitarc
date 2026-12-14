@@ -6,7 +6,7 @@ import { logBadgeModel } from '../../web/modules/dock.js';
 
 test('no errors: plain count, no red', () => {
   const m = logBadgeModel([{ level: 'ok' }, { level: 'info' }, { level: 'warn' }]);
-  assert.deepEqual(m, { count: 3, errors: 0, tone: '', title: 'Hata yok' });
+  assert.deepEqual(m, { count: 3, errors: 0, tone: '', title: 'No errors' });
 });
 
 test('any error turns the badge red and the tooltip says how many; the count stays the total', () => {
@@ -14,7 +14,7 @@ test('any error turns the badge red and the tooltip says how many; the count sta
   assert.equal(m.count, 3);
   assert.equal(m.errors, 2);
   assert.equal(m.tone, 'danger');
-  assert.equal(m.title, '2 hata içeriyor');
+  assert.equal(m.title, '2 error(s)');
 });
 
 test('empty and missing input', () => {

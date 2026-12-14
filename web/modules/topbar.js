@@ -4,11 +4,12 @@
 import { state, el } from './state.js';
 import { esc } from './utils.js';
 import { summarizeSync, protectionView, mainCIView, loadingHintView } from './syncsteps.js';
+import { t } from './i18n.js';
 
 export function modeLabel(repo, offline) {
-  if (offline) return 'Offline Simülasyon';
-  if (repo.mode === 'none') return 'Proje yok';
-  return repo.mode === 'live' ? 'Canlı Git · Aktif' : 'Simülasyon · Etkileşimli';
+  if (offline) return t('mode.offline');
+  if (repo.mode === 'none') return t('mode.none');
+  return repo.mode === 'live' ? t('mode.live') : t('mode.sim');
 }
 
 // Kokpitin kipi: "proje yok" (karşılama paneli) ve "demo" (sahte veri şeridi). Demo yalnızca bilerek istenince
@@ -28,9 +29,9 @@ export function updateStatusText(repo, res = null) {
   if (res?.checkError) return `Denetlenemedi (ağ/erişim): ${res.checkError}`;
   const latest = res?.latestVersion || repo?.latestVersion || '';
   const avail = res ? Boolean(res.updateAvailable) : Boolean(repo?.updateAvailable);
-  if (avail) return `⬆ Yeni sürüm mevcut: v${latest} (şu an v${cur})`;
-  if (latest) return `✓ Güncel (v${cur})`;
-  return `v${cur} · Henüz denetlenmedi: "Yeni sürüm var mı?" ile denetleyin`;
+  if (avail) return `⬆ v${latest} (current v${cur})`;
+  if (latest) return `${t('upd.upToDate')} (v${cur})`;
+  return `v${cur} · ${t('upd.notChecked')}`;
 }
 
 // "Güncelle" düğmesi ve not: yalnızca sunucu "kurulabilir" (imzalı dosya var, imzacı tanımlı, takım modu değil) derse düğme görünür; aksi halde
@@ -57,7 +58,7 @@ export function headChipModel(repo, branches = []) {
   const def = repo?.defaultBranch || 'main';
   const dirty = Number(repo?.dirtyCount) || 0;
   const off = name !== def;
-  const text = `🌿 ${name}${dirty > 0 ? ` · ${dirty} kaydedilmemiş` : ''}`;
+  const text = `🌿 ${name}${dirty > 0 ? ` · ${dirty} ${t('head.uncommitted')}` : ''}`;
   const title = off
     ? `Çalışma klasörü şu an "${name}" dalında (${def} değil)${dirty > 0 ? `; ${dirty} dosya kaydedilmemiş` : ''}.`
     : `Çalışma klasörü ana dalda (${def})${dirty > 0 ? `; ${dirty} dosya kaydedilmemiş` : ''}.`;
@@ -170,7 +171,7 @@ export function renderTopbar(callbacks = {}) {
   document.body.classList.toggle('demo-mode', view.demo);
 
   if (el.modeBadge) el.modeBadge.textContent = modeLabel(snap.repo, state.offlineMode);
-  if (el.engineStatus) el.engineStatus.textContent = snap.repo.mode === 'live' ? '● Canlı Repo Bağlı' : (snap.repo.mode === 'none' ? '● Proje yok' : '● Simülasyon Hazır');
+  if (el.engineStatus) el.engineStatus.textContent = snap.repo.mode === 'live' ? t('status.liveConnected') : (snap.repo.mode === 'none' ? t('status.noProject') : t('status.simReady'));
 
   renderRepoSelect(snap);
   const head = headChipModel(snap.repo, snap.branches);

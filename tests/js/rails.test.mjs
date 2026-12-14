@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { protectionView } from '../../web/modules/syncsteps.js';
 
 test('top bar protection button names the real default branch too', () => {
-  assert.equal(protectionView({ protectionState: 'active', defaultBranch: 'master' }).button, '🛡️ master Korumalı');
-  assert.equal(protectionView({ protectionState: 'active' }).button, '🛡️ main Korumalı');
+  assert.equal(protectionView({ protectionState: 'active', defaultBranch: 'master' }).button, '🛡️ master Protected');
+  assert.equal(protectionView({ protectionState: 'active' }).button, '🛡️ main Protected');
 });
 
 import { longLivedList, longLivedItemModel } from '../../web/modules/rails.js';

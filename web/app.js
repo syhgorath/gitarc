@@ -4,6 +4,7 @@ import { state, el, initElements, resetProjectScopedState } from './modules/stat
 import { esc, truncate, showToast, runWithBtnBusy, snapshotSignature, suggestUniqueBranchName } from './modules/utils.js';
 import { apiCall } from './modules/api.js';
 import { initTheme } from './modules/theme.js';
+import { initLang } from './modules/i18n.js';
 import { protectionView, projectSwitchNotice } from './modules/syncsteps.js';
 import { setupBottomDock, renderRadar, renderLogBadge, recordClientLog } from './modules/dock.js';
 import { renderSVG } from './modules/scene.js';
@@ -337,6 +338,14 @@ async function bootstrap() {
   setupBottomDock(applySnapshot);
   setupCanvasInteractions(() => renderSVG(getActionCallbacks()));
   initTheme(document.getElementById('btn-theme'));
+  initLang(document.getElementById('btn-lang'), () => {
+    const cb = getActionCallbacks();
+    renderTopbar(cb);
+    renderKPIs(() => renderSVG(cb));
+    renderSVG(cb);
+    renderInspector(cb);
+    renderRadar(cb);
+  });
 
   // UI Event Bindings
   const handleSyncSpine = async (btnEl) => {

@@ -236,9 +236,9 @@ test('studioActionsHtml: buttons per branch kind (the working-tree commit button
 });
 
 test('studioDetailHtml / studioBranchTypeLabel', () => {
-  assert.equal(studioBranchTypeLabel(open('a')), '☁️ Uzak · PR');
-  assert.equal(studioBranchTypeLabel(open('a', { hemisphere: 'lower' })), '💻 Yerel');
-  assert.equal(studioBranchTypeLabel(open('local-wip-working-tree', { hemisphere: 'lower' })), '✏️ Yerel · Çalışma');
+  assert.equal(studioBranchTypeLabel(open('a')), '☁️ Remote · PR');
+  assert.equal(studioBranchTypeLabel(open('a', { hemisphere: 'lower' })), '💻 Local');
+  assert.equal(studioBranchTypeLabel(open('local-wip-working-tree', { hemisphere: 'lower' })), '✏️ Local · Working Tree');
   const html = studioDetailHtml(open('a-very-long-branch-name-that-needs-cutting', { author: EVIL, localSha: 'abcdef1234', pr: pr(1, { state: 'SUCCESS' }) }));
   assert.match(html, /abcdef1/);
   assert.doesNotMatch(html, /<img/);

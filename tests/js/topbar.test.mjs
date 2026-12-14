@@ -56,9 +56,9 @@ test('buildKpiModel tolerates missing snapshot data', () => {
 
 // ---------- topbar ----------
 test('modeLabel', () => {
-  assert.equal(modeLabel({ mode: 'live' }, false), 'Canlı Git · Aktif');
-  assert.equal(modeLabel({ mode: 'simulation' }, false), 'Simülasyon · Etkileşimli');
-  assert.equal(modeLabel({ mode: 'live' }, true), 'Offline Simülasyon', 'offline wins over live');
+  assert.equal(modeLabel({ mode: 'live' }, false), 'Live Git · Active');
+  assert.equal(modeLabel({ mode: 'simulation' }, false), 'Simulation · Interactive');
+  assert.equal(modeLabel({ mode: 'live' }, true), 'Offline Simulation', 'offline wins over live');
 });
 
 test('versionView: team and update tags, fallback version', () => {

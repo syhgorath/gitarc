@@ -118,17 +118,17 @@ test('window model: candidates are open PRs by number; step badges, details and 
   assert.deepEqual(queueCandidates(null), []);
 
   const conflict = queueStepModel({ status: 'conflict', reason: 'kuyrukta önceki #1 ile aynı dosyaları değiştiriyor', conflictFiles: ['y.go'], afterBlocker: false, behind: 3, ci: '', review: 'APPROVED' });
-  assert.equal(conflict.status.text, '⚠ Çakışır');
+  assert.equal(conflict.status.text, '⚠ Conflicts');
   assert.ok(conflict.details.includes('Çakışan dosyalar: y.go'));
   assert.ok(conflict.details.includes("main'in 3 commit gerisinde"));
   assert.ok(conflict.details.includes('CI: bilinmiyor (yeşil varsayılmaz)'), 'unknown CI is never shown as green');
-  assert.equal(queueStepModel({ status: 'clean', ci: 'SUCCESS' }).status.text, '✓ Temiz');
-  assert.equal(queueStepModel({ status: 'unknown' }).status.text, '? Bilinmiyor');
+  assert.equal(queueStepModel({ status: 'clean', ci: 'SUCCESS' }).status.text, '✓ Clean');
+  assert.equal(queueStepModel({ status: 'unknown' }).status.text, '? Unknown');
   assert.ok(queueStepModel({ status: 'clean', afterBlocker: true, ci: 'SUCCESS' }).details.some((d) => d.includes('engel aşılana kadar bekler')));
 
-  assert.equal(queueSummaryText({ items: [] }), 'Kuyruğa girecek açık PR/dal yok.');
-  assert.equal(queueSummaryText({ items: [{}, {}], stopsAt: 0 }), '✓ 2 dalın tamamı sırayla temiz birleşir.');
-  assert.equal(queueSummaryText({ items: [{}, {}, {}], stopsAt: 2, mergeable: 1 }), '1 dal sorunsuz birleşir; kuyruk 2. sırada durur.');
+  assert.equal(queueSummaryText({ items: [] }), 'No open PRs/branches to queue.');
+  assert.equal(queueSummaryText({ items: [{}, {}], stopsAt: 0 }), '✓ All 2 branch(es) merge cleanly in order.');
+  assert.equal(queueSummaryText({ items: [{}, {}, {}], stopsAt: 2, mergeable: 1 }), '1 branch(es) merge cleanly; queue stops at #2.');
 });
 
 // Go'daki simBranchUpdatePlanLocked / UpdateBranchFromBase ile AYNI kurallar (yedek motor eşliği).

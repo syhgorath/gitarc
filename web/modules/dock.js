@@ -2,6 +2,7 @@
 import { state, el } from './state.js';
 import { esc, truncate, showToast } from './utils.js';
 import { apiCall } from './api.js';
+import { t, getLang, localizeServerText } from './i18n.js';
 
 // Radar kartındaki CI özeti: önce ayıklanan GERÇEK hata (test adı + dosya:satır + mesaj), yoksa ham logun atlanmamış ilk satırları.
 export function ciSnippetOf(ci) {
@@ -54,7 +55,7 @@ export function logBadgeModel(logs) {
     count: list.length,
     errors,
     tone: errors > 0 ? 'danger' : '',
-    title: errors > 0 ? `${errors} hata içeriyor` : 'Hata yok',
+    title: errors > 0 ? (getLang() === 'en' ? `${errors} error(s)` : `${errors} hata içeriyor`) : t('dock.noErrors'),
   };
 }
 
@@ -85,16 +86,16 @@ export function renderDockStreams() {
   if (el.dockLogsStream) {
     el.dockLogsStream.innerHTML = '';
     if (logs.length === 0) {
-      el.dockLogsStream.innerHTML = '<div class="empty-detail">Henüz sistem veya Git logu yok.</div>';
+      el.dockLogsStream.innerHTML = `<div class="empty-detail">${esc(t('dock.emptyLogs'))}</div>`;
     } else {
       logs.slice(0, 50).forEach((l) => {
         const item = document.createElement('div');
         item.className = `dock-log-item ${l.level || 'info'}`;
         item.innerHTML = `
           <span class="dock-log-time">${esc(l.timestamp || '')}</span>
-          <span class="dock-log-act">${esc(l.action || '')}</span>
-          <span class="dock-log-msg">${esc(l.message || '')}</span>
-          ${l.detail ? `<span class="dock-log-detail">${esc(truncate(l.detail, 60))}</span>` : ''}
+          <span class="dock-log-act">${esc(localizeServerText(l.action || ''))}</span>
+          <span class="dock-log-msg">${esc(localizeServerText(l.message || ''))}</span>
+          ${l.detail ? `<span class="dock-log-detail">${esc(truncate(localizeServerText(l.detail), 60))}</span>` : ''}
         `;
         el.dockLogsStream.appendChild(item);
       });
@@ -104,16 +105,16 @@ export function renderDockStreams() {
   if (el.dockActionsStream) {
     el.dockActionsStream.innerHTML = '';
     if (actionLogs.length === 0) {
-      el.dockActionsStream.innerHTML = '<div class="empty-detail">Henüz tamamlanmış bir işlem yok. Başarılı işlemler (birleştirme, dal güncelleme, kuyruk koşusu…) burada görünür; hatalar Hata Radarı ve Sistem Loglarındadır.</div>';
+      el.dockActionsStream.innerHTML = `<div class="empty-detail">${esc(t('dock.emptyActions'))}</div>`;
     } else {
       actionLogs.forEach((a) => {
         const item = document.createElement('div');
         item.className = 'dock-log-item ok';
         item.innerHTML = `
           <span class="dock-log-time">${esc(a.timestamp || '')}</span>
-          <span class="dock-log-act">${esc(a.action || '')}</span>
-          <span class="dock-log-msg">${esc(a.branch ? a.branch + ' · ' : '')}${esc(a.message || '')}</span>
-          ${a.detail ? `<span class="dock-log-detail">${esc(truncate(a.detail, 60))}</span>` : ''}
+          <span class="dock-log-act">${esc(localizeServerText(a.action || ''))}</span>
+          <span class="dock-log-msg">${esc(a.branch ? a.branch + ' · ' : '')}${esc(localizeServerText(a.message || ''))}</span>
+          ${a.detail ? `<span class="dock-log-detail">${esc(truncate(localizeServerText(a.detail), 60))}</span>` : ''}
         `;
         el.dockActionsStream.appendChild(item);
       });
@@ -185,24 +186,24 @@ function buildFailureCard(c, callbacks) {
   const card = document.createElement('div');
   card.className = `radar-card ${c.severity} action-failure`;
   const badgeClass = c.severity === 'critical' ? 'danger' : 'warn';
-  const badgeLabel = c.severity === 'critical' ? '🚨 KRİTİK' : '⚠️ UYARI';
+  const badgeLabel = c.severity === 'critical' ? t('radar.critical') : t('radar.warn');
   card.innerHTML = `
       <div class="rc-header">
         <div class="rc-title-group">
-          <span class="rc-badge ${badgeClass}">${badgeLabel} · İşlem Hatası</span>
+          <span class="rc-badge ${badgeClass}">${badgeLabel} · ${esc(t('radar.actionError'))}</span>
           ${c.branch ? `<span class="rc-branch-badge">${esc(c.branch)}</span>` : ''}
-          <strong class="rc-title">${esc(c.title)}</strong>
+          <strong class="rc-title">${esc(localizeServerText(c.title))}</strong>
           ${c.count > 1 ? `<span class="rc-count" title="Aynı hata ${c.count} kez oldu">×${c.count}</span>` : ''}
         </div>
         <div class="rc-actions">
-          ${c.isQueue && onOpenQueue ? '<button type="button" class="rc-action-btn" data-act="open-queue">🚦 Kuyruk Penceresini Aç</button>' : ''}
-          <button type="button" class="rc-action-btn rc-dismiss" data-act="dismiss" aria-label="Kartı kapat" title="Kapat (aynı hata yeniden olursa tekrar görünür)">✕</button>
+          ${c.isQueue && onOpenQueue ? `<button type="button" class="rc-action-btn" data-act="open-queue">${esc(t('radar.openQueue'))}</button>` : ''}
+          <button type="button" class="rc-action-btn rc-dismiss" data-act="dismiss" aria-label="Dismiss" title="Dismiss">✕</button>
         </div>
       </div>
       <div class="rc-body">
-        <div class="rc-detail-text">${esc(c.message)}</div>
-        ${c.detail ? `<div class="rc-ci-snippet">${esc(truncate(c.detail, 240))}</div>` : ''}
-        <div class="rc-detail-text rc-time">${esc(c.time)} · ${esc(c.action)}</div>
+        <div class="rc-detail-text">${esc(localizeServerText(c.message))}</div>
+        ${c.detail ? `<div class="rc-ci-snippet">${esc(truncate(localizeServerText(c.detail), 240))}</div>` : ''}
+        <div class="rc-detail-text rc-time">${esc(c.time)} · ${esc(localizeServerText(c.action))}</div>
       </div>`;
   card.querySelector('[data-act="open-queue"]')?.addEventListener('click', (ev) => { ev.stopPropagation(); onOpenQueue(); });
   card.querySelector('[data-act="dismiss"]')?.addEventListener('click', (ev) => {
@@ -235,7 +236,7 @@ export function renderRadar(callbacks = {}) {
   if (diags.length === 0 && failures.length === 0) {
     const clean = document.createElement('div');
     clean.className = 'empty-detail';
-    clean.textContent = 'Radar temiz — çakışma, Cross-PR, CI veya işlem hatası yok.';
+    clean.textContent = t('dock.radarClean');
     el.radarList.appendChild(clean);
     renderDockStreams();
     return;
@@ -251,23 +252,25 @@ export function renderRadar(callbacks = {}) {
     card.className = `radar-card ${sev}`;
 
     let badgeClass = 'warn';
-    let badgeLabel = '⚠️ UYARI';
+    let badgeLabel = t('radar.warn');
     if (sev === 'critical') {
       badgeClass = 'danger';
-      badgeLabel = '🚨 KRİTİK';
+      badgeLabel = t('radar.critical');
     } else if (sev === 'info') {
       badgeClass = 'sky';
-      badgeLabel = 'ℹ️ BİLGİ';
+      badgeLabel = t('radar.info');
     }
 
-    let kindLabel = '';
-    if (d.kind === 'ci_failure') kindLabel = 'CI Test Hatası';
-    else if (d.kind === 'conflict') kindLabel = 'Merge Çakışması';
-    else if (d.kind === 'cross_pr') kindLabel = 'Cross-PR Çarpışması';
-    else if (d.kind === 'prune_candidate') kindLabel = 'Silinmiş/Kalıntı Dal';
-    else if (d.kind === 'main_ci_failure') kindLabel = 'Omurga Testleri Kırık';
-    else if (d.kind === 'stale_branch') kindLabel = 'Eskimiş Dal';
-    else if (d.kind === 'stash') kindLabel = 'Stash';
+    const kindMap = {
+      ci_failure: 'radar.kind.ci_failure',
+      conflict: 'radar.kind.conflict',
+      cross_pr: 'radar.kind.cross_pr',
+      prune_candidate: 'radar.kind.prune_candidate',
+      main_ci_failure: 'radar.kind.main_ci_failure',
+      stale_branch: 'radar.kind.stale_branch',
+      stash: 'radar.kind.stash',
+    };
+    const kindLabel = kindMap[d.kind] ? t(kindMap[d.kind]) : '';
 
     const files = d.files || b?.conflict?.files || [];
     let filesHtml = '';
@@ -277,25 +280,25 @@ export function renderRadar(callbacks = {}) {
 
     const ciSnippet = ciSnippetOf(b?.pr?.ci);
 
-    let actBtnText = '🎯 Odaklan & İncele';
+    let actBtnText = t('radar.act.inspect');
     let actAction = 'select';
     if (d.kind === 'conflict') {
-      actBtnText = '⚡ Çakışma Stüdyosu';
+      actBtnText = t('radar.act.studio');
       actAction = 'studio';
     } else if (d.kind === 'ci_failure') {
-      actBtnText = '🔍 CI Hatasını Gör';
+      actBtnText = t('radar.act.ci');
       actAction = 'select';
     } else if (d.kind === 'prune_candidate' && b?.worktreePath) {
-      actBtnText = '🎯 Dalı İncele'; // başka klasörde açık: git silmeyi reddeder, temizle düğmesi hata verirdi
+      actBtnText = t('radar.act.branch'); // başka klasörde açık: git silmeyi reddeder, temizle düğmesi hata verirdi
       actAction = 'select';
     } else if (d.kind === 'prune_candidate') {
-      actBtnText = '🧹 Dalı Temizle';
+      actBtnText = t('radar.act.prune');
       actAction = 'prune';
     } else if (d.kind === 'stash') {
       actBtnText = '';
       actAction = '';
     } else if (d.kind === 'main_ci_failure') {
-      actBtnText = '🔗 Çalıştırmayı Aç';
+      actBtnText = t('radar.act.openRun');
       actAction = 'open-url';
     }
 
@@ -305,16 +308,16 @@ export function renderRadar(callbacks = {}) {
       <div class="rc-header">
         <div class="rc-title-group">
           <span class="rc-badge ${badgeClass}">${badgeLabel}${kindLabel ? ' · ' + kindLabel : ''}</span>
-          <span class="rc-branch-badge">${esc(d.branchName || 'Genel')}</span>
-          <strong class="rc-title">${esc(d.title)}</strong>
+          <span class="rc-branch-badge">${esc(d.branchName || t('radar.general'))}</span>
+          <strong class="rc-title">${esc(localizeServerText(d.title))}</strong>
         </div>
         <div class="rc-actions">
           ${actAction ? `<button type="button" class="rc-action-btn" data-act="${actAction}" data-branch="${esc(d.branchId || '')}" data-url="${esc(d.url || '')}">${actBtnText}</button>` : ''}
         </div>
       </div>
       <div class="rc-body">
-        <div class="rc-detail-text">${esc(d.detail)}</div>
-        ${filesHtml ? `<div class="rc-files-row"><span class="rc-files-label">Etkilenen Dosyalar:</span> ${filesHtml}</div>` : ''}
+        <div class="rc-detail-text">${esc(localizeServerText(d.detail))}</div>
+        ${filesHtml ? `<div class="rc-files-row"><span class="rc-files-label">${esc(t('radar.affectedFiles'))}</span> ${filesHtml}</div>` : ''}
         ${ciSnippet ? `<div class="rc-ci-snippet">${esc(ciSnippet)}</div>` : ''}
         ${suggestedCmd ? `
           <div class="rc-cmd-row">

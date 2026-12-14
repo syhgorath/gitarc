@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -25,7 +25,7 @@
       <div class="repo-picker">
         <label class="sr-only" for="repo-select">Depo Seç</label>
         <select id="repo-select" class="select-control" aria-label="Depo seçici"></select>
-        <button type="button" class="btn ghost sm" id="btn-add-project" title="Yeni yerel Git deposu ekle">➕ Proje</button>
+        <button type="button" class="btn ghost sm" id="btn-add-project" data-i18n="topbar.addProject" title="Yeni yerel Git deposu ekle">➕ Proje</button>
         <button type="button" class="btn ghost sm" id="btn-remove-project" title="Seçili projeyi GitArc listesinden kaldır (yerel dosyalarınız silinmez)">🗑️</button>
         <span class="head-chip" id="head-chip" hidden></span>
       </div>
@@ -35,18 +35,19 @@
       <div class="toolbar-actions">
         <label class="check-pill" title="Birleşmiş Paraboller: birleşmiş tam parabol kemerlerini göster veya gizle">
           <input type="checkbox" id="toggle-merged-arches" checked>
-          <span>Birleşmiş</span>
+          <span data-i18n="topbar.merged">Birleşmiş</span>
         </label>
         <button type="button" class="btn ghost" id="btn-main-ci" hidden title="Merge sonrası omurga testleri">main CI</button>
-        <button type="button" class="btn ghost" id="btn-protect-branch" title="GitHub main dal koruma ve güvenlik durumu">🛡️ Koruma</button>
+        <button type="button" class="btn ghost" id="btn-protect-branch" data-i18n="topbar.protection" title="GitHub main dal koruma ve güvenlik durumu">🛡️ Koruma</button>
         <span class="toolbar-sep" aria-hidden="true"></span>
-        <button type="button" class="btn ghost" id="btn-publish" title="Toplu yayınla: yerel dalları tek onayla pushla, PR aç ve kuyruk koşusunu başlat">🚀 Yayınla</button>
-        <button type="button" class="btn ghost" id="btn-queue" title="Merge kuyruğu: PR'ları sırayla main'e birleştirmenin salt okunur planı ve onayınla uygulanan sıradaki adım">🚦 Kuyruk</button>
-        <button type="button" class="btn ghost" id="btn-prune-gone" title="Uzakta silinmiş veya birleşmiş dalları temizle">🧹 Temizle <span class="badge-count" id="prune-count">0</span></button>
-        <button type="button" class="btn emerald" id="btn-new-branch" title="main omurgasından yeni parabolik dal aç">+ Yeni Dal</button>
+        <button type="button" class="btn ghost" id="btn-publish" data-i18n="topbar.publish" title="Toplu yayınla: yerel dalları tek onayla pushla, PR aç ve kuyruk koşusunu başlat">🚀 Yayınla</button>
+        <button type="button" class="btn ghost" id="btn-queue" data-i18n="topbar.queue" title="Merge kuyruğu: PR'ları sırayla main'e birleştirmenin salt okunur planı ve onayınla uygulanan sıradaki adım">🚦 Kuyruk</button>
+        <button type="button" class="btn ghost" id="btn-prune-gone" title="Uzakta silinmiş veya birleşmiş dalları temizle"><span data-i18n="topbar.prune">🧹 Temizle</span> <span class="badge-count" id="prune-count">0</span></button>
+        <button type="button" class="btn emerald" id="btn-new-branch" data-i18n="topbar.newBranch" title="main omurgasından yeni parabolik dal aç">+ Yeni Dal</button>
         <span class="toolbar-sep" aria-hidden="true"></span>
-        <button type="button" class="btn ghost" id="btn-mcp-connect" title="AI &amp; MCP bağlantısını yapılandır">🔌 MCP</button>
+        <button type="button" class="btn ghost" id="btn-mcp-connect" data-i18n="topbar.mcp" title="AI &amp; MCP bağlantısını yapılandır">🔌 MCP</button>
         <button type="button" class="btn ghost sm" id="btn-start-tour" title="Tur: GitArc etkileşimli kullanım turunu başlat" aria-label="Tur">🎓</button>
+        <button type="button" class="btn ghost mono sm" id="btn-lang" title="Switch interface language (English / Türkçe)" aria-label="Switch language">EN</button>
         <button type="button" class="icon-btn" id="btn-theme" title="Tema değiştir (Koyu / Açık)" aria-label="Tema değiştir">◐</button>
       </div>
     </header>
@@ -54,7 +55,7 @@
     <section class="kpi-strip" aria-label="Kokpit durumu">
       <div class="kpi-pills" id="kpi-pills"></div>
       <div class="lens-tools">
-        <input type="search" id="lens-path-input" class="input-control sm mono" placeholder="📂 Klasör/dosya merceği (örn: internal/mcp)" aria-label="Klasör veya dosya merceği">
+        <input type="search" id="lens-path-input" class="input-control sm mono" data-i18n-placeholder="kpi.lensPlaceholder" placeholder="📂 Klasör/dosya merceği (örn: internal/mcp)" aria-label="Klasör veya dosya merceği">
       </div>
     </section>
 
@@ -71,7 +72,7 @@
             <!-- Sol üst: Uzak açıklaması/süzgeci + omurga dalı, Geçmiş ve Uzun Ömürlü çipleri (eski tasarımdaki gibi tuvalin üstünde) -->
             <div class="canvas-overlay-top">
               <button type="button" class="hemi-pill upper-pill" id="btn-upper-ray" title="Uzak: GitHub Remote &amp; PR hatlarını odakla / filtrele">
-                ☁ Uzak (PR)<span class="ray-pill-count" id="upper-ray-pill-count"></span>
+                <span data-i18n="canvas.upperRay">☁ Uzak (PR)</span><span class="ray-pill-count" id="upper-ray-pill-count"></span>
               </button>
 
               <div class="history-lane-wrap" id="base-picker-wrap">
@@ -88,7 +89,7 @@
 
               <!-- Geçmiş: merge noktası omurgada bulunamayan birleşmiş dallar (parabol çizilmez) -->
               <div class="history-lane-wrap" id="history-lane-wrap" hidden>
-                <button type="button" class="hemi-pill chip-pill" id="btn-history-lane" aria-expanded="false" aria-controls="history-popover" title="Merge noktası omurga penceresinde bulunamayan birleşmiş dallar">🗂 Geçmiş<span class="ray-pill-count" id="history-count"></span></button>
+                <button type="button" class="hemi-pill chip-pill" id="btn-history-lane" aria-expanded="false" aria-controls="history-popover" title="Merge noktası omurga penceresinde bulunamayan birleşmiş dallar"><span data-i18n="canvas.history">🗂 History</span><span class="ray-pill-count" id="history-count"></span></button>
                 <div class="history-popover" id="history-popover" role="dialog" aria-label="Geçmiş birleşmiş dallar" hidden>
                   <div class="ray-popover-head">
                     <span class="ray-popover-title">🗂 Geçmiş birleşmiş dallar</span>
@@ -101,7 +102,7 @@
 
               <!-- Uzun ömürlü dallar: develop / release/* / 1.x (özellik dalı gibi silinmez) -->
               <div class="history-lane-wrap" id="longlived-lane-wrap" hidden>
-                <button type="button" class="hemi-pill chip-pill" id="btn-longlived-lane" aria-expanded="false" aria-controls="longlived-popover" title="develop, release/* gibi uzun ömürlü dallar">⏳ Uzun Ömürlü<span class="ray-pill-count" id="longlived-count"></span></button>
+                <button type="button" class="hemi-pill chip-pill" id="btn-longlived-lane" aria-expanded="false" aria-controls="longlived-popover" title="develop, release/* gibi uzun ömürlü dallar"><span data-i18n="canvas.longLived">⏳ Long-Lived</span><span class="ray-pill-count" id="longlived-count"></span></button>
                 <div class="history-popover" id="longlived-popover" role="dialog" aria-label="Uzun ömürlü dallar" hidden>
                   <div class="ray-popover-head">
                     <span class="ray-popover-title">⏳ Uzun ömürlü dallar</span>
@@ -116,7 +117,7 @@
             <!-- Sol alt: Yerel açıklaması/süzgeci -->
             <div class="canvas-overlay-bottom">
               <button type="button" class="hemi-pill lower-pill" id="btn-lower-ray" title="Yerel: yerel çalışma &amp; taslak hatlarını odakla / filtrele">
-                ▫ Yerel (Local)<span class="ray-pill-count" id="lower-ray-pill-count"></span>
+                <span data-i18n="canvas.lowerRay">▫ Yerel (Local)</span><span class="ray-pill-count" id="lower-ray-pill-count"></span>
               </button>
             </div>
 
@@ -173,13 +174,13 @@
           <div class="dock-header">
             <div class="dock-tabs" role="tablist">
               <button type="button" class="dock-tab active" data-tab="radar" id="dock-tab-radar" role="tab" aria-selected="true">
-                🚨 Hata Radarı <span class="dock-badge" id="dock-radar-count">0</span>
+                <span data-i18n="dock.radar">🚨 Error Radar</span> <span class="dock-badge" id="dock-radar-count">0</span>
               </button>
               <button type="button" class="dock-tab" data-tab="logs" id="dock-tab-logs" role="tab" aria-selected="false">
-                📜 Sistem Logları <span class="dock-badge" id="dock-log-count">0</span>
+                <span data-i18n="dock.logs">📜 System Logs</span> <span class="dock-badge" id="dock-log-count">0</span>
               </button>
               <button type="button" class="dock-tab" data-tab="actions" id="dock-tab-actions" role="tab" aria-selected="false">
-                ⚡ Son İşlemler <span class="dock-badge" id="dock-action-count">0</span>
+                <span data-i18n="dock.actions">⚡ Recent Actions</span> <span class="dock-badge" id="dock-action-count">0</span>
               </button>
             </div>
             <div class="dock-tools">
@@ -193,19 +194,19 @@
             <!-- Kolon 1 (%30): Seçili Dal / Commit & GitHub Actions Adımları -->
             <div class="studio-col studio-col-left" id="studio-col-left">
               <div class="studio-col-head">
-                <span class="studio-col-title">🎯 Dal &amp; CI/CD</span>
-                <span class="studio-branch-chip" id="studio-branch-chip">Seçim Yok</span>
+                <span class="studio-col-title" data-i18n="dock.branchCol">🎯 Branch &amp; CI/CD</span>
+                <span class="studio-branch-chip" id="studio-branch-chip" data-i18n="dock.noSelection">No Selection</span>
               </div>
               <div class="studio-col-scrollable" id="studio-branch-detail">
-                <div class="studio-placeholder">Tuvalden bir dal veya commit seçin</div>
+                <div class="studio-placeholder" data-i18n="dock.pickPlaceholder">Select a branch or commit from the canvas</div>
               </div>
             </div>
 
             <!-- Kolon 2 (%35): Akıllı Ayıklanmış Hata & Sistem Terminali -->
             <div class="studio-col studio-col-mid" id="studio-col-mid">
               <div class="studio-col-head">
-                <span class="studio-col-title">🚨 Radar &amp; Log</span>
-                <span class="studio-mid-status" id="studio-mid-status">Canlı Terminal</span>
+                <span class="studio-col-title" data-i18n="dock.radarCol">🚨 Radar &amp; Logs</span>
+                <span class="studio-mid-status" id="studio-mid-status" data-i18n="dock.liveTerminal">Live Terminal</span>
               </div>
               <div class="studio-col-scrollable terminal-bg">
                 <div class="dock-pane active" id="dock-pane-radar" role="tabpanel">
@@ -223,10 +224,10 @@
             <!-- Kolon 3 (%35): Canlı Satır İçi Diff & Kod İnceleyici -->
             <div class="studio-col studio-col-right" id="studio-col-right">
               <div class="studio-col-head">
-                <span class="studio-col-title">📄 Diff</span>
+                <span class="studio-col-title" data-i18n="dock.diffCol">📄 Diff</span>
                 <div class="studio-diff-tools">
                   <span class="studio-diff-meta" id="studio-diff-meta"></span>
-                  <button type="button" class="studio-btn-subtle" id="studio-diff-fullscreen" title="Diff'i tam ekran modalda aç">↗ Büyüt</button>
+                  <button type="button" class="studio-btn-subtle" id="studio-diff-fullscreen" data-i18n="dock.expandDiff" title="Open full diff modal">↗ Expand</button>
                 </div>
               </div>
               <div class="studio-col-scrollable diff-bg" id="studio-diff-content">
@@ -242,43 +243,43 @@
     <div class="modal-backdrop" id="create-branch-modal" hidden>
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
         <div class="modal-head">
-          <h3 id="modal-title"><span class="modal-dot"></span>Yeni Parabolik Dal Aç (Branch from main)</h3>
-          <button type="button" class="icon-close" id="modal-close" aria-label="Kapat">✕</button>
+          <h3 id="modal-title"><span class="modal-dot"></span><span data-i18n="modal.newBranch.title">Create Parabolic Branch (from main)</span></h3>
+          <button type="button" class="icon-close" id="modal-close" aria-label="Close">✕</button>
         </div>
         <form id="new-branch-form" class="modal-body">
           <label class="field-label">
-            <span>Dal Adı (Branch Name)</span>
-            <input type="text" id="new-branch-name" class="input-control mono" placeholder="örn: feat/zero-copy" required autocomplete="off">
+            <span data-i18n="modal.newBranch.name">Branch Name</span>
+            <input type="text" id="new-branch-name" class="input-control mono" data-i18n-placeholder="modal.newBranch.namePh" placeholder="e.g. feat/zero-copy" required autocomplete="off">
           </label>
 
           <div class="field-label">
-            <span>Başlangıç Modu (Hangi Rayda Açılsın?)</span>
+            <span data-i18n="modal.newBranch.mode">Start Mode (Which Rail?)</span>
             <div class="mode-grid">
               <label class="mode-choice local-choice">
                 <input type="radio" name="branch-mode" value="lower" checked>
                 <div>
-                  <div class="mode-title purple">Sadece Yerel (Local)</div>
-                  <div class="mode-desc">Yerelde kesikli mor yarım parabol olarak başlar</div>
+                  <div class="mode-title purple" data-i18n="modal.newBranch.localTitle">Local Only</div>
+                  <div class="mode-desc" data-i18n="modal.newBranch.localDesc">Starts as a dashed purple half-parabola locally</div>
                 </div>
               </label>
               <label class="mode-choice remote-choice">
                 <input type="radio" name="branch-mode" value="upper">
                 <div>
-                  <div class="mode-title sky">Push &amp; PR Aç</div>
-                  <div class="mode-desc">Uzakta GitHub PR &amp; CI aktif açılır</div>
+                  <div class="mode-title sky" data-i18n="modal.newBranch.remoteTitle">Push &amp; Open PR</div>
+                  <div class="mode-desc" data-i18n="modal.newBranch.remoteDesc">Opens remotely with GitHub PR &amp; CI active</div>
                 </div>
               </label>
             </div>
           </div>
 
           <label class="field-label">
-            <span>Kaynak main Commit Düğümü</span>
+            <span data-i18n="modal.newBranch.base">Source main Commit Node</span>
             <select id="new-branch-base" class="select-control mono"></select>
           </label>
 
           <div class="modal-foot">
-            <button type="button" class="btn ghost" id="modal-cancel">İptal</button>
-            <button type="submit" class="btn emerald">Dal Aç &amp; Eğriyi Çiz</button>
+            <button type="button" class="btn ghost" id="modal-cancel" data-i18n="common.cancel">Cancel</button>
+            <button type="submit" class="btn emerald" data-i18n="modal.newBranch.submit">Create Branch &amp; Draw Arc</button>
           </div>
         </form>
       </div>
@@ -289,7 +290,7 @@
       <div class="modal-card modal-xl" role="dialog" aria-modal="true" aria-labelledby="studio-title">
         <div class="modal-head">
           <div class="studio-head-meta">
-            <h3 id="studio-title"><span class="modal-dot warn"></span>⚡ Çakışma Çözüm Stüdyosu</h3>
+            <h3 id="studio-title"><span class="modal-dot warn"></span><span data-i18n="modal.studio.title">⚡ Conflict Resolution Studio</span></h3>
             <span class="chip accent mono" id="studio-branch-badge"></span>
           </div>
           <button type="button" class="icon-close" id="studio-close" aria-label="Kapat">✕</button>
@@ -358,8 +359,8 @@
               </label>
             </div>
             <div class="studio-foot-right">
-              <button type="button" class="btn ghost" id="studio-cancel">İptal</button>
-              <button type="button" class="btn emerald" id="studio-apply">✅ Çözümü Uygula &amp; Pushla</button>
+              <button type="button" class="btn ghost" id="studio-cancel" data-i18n="common.cancel">Cancel</button>
+              <button type="button" class="btn emerald" id="studio-apply" data-i18n="modal.studio.apply">✅ Apply Resolution &amp; Push</button>
             </div>
           </div>
         </div>
@@ -371,7 +372,7 @@
       <div class="modal-card modal-xl" role="dialog" aria-modal="true" aria-labelledby="diff-modal-title">
         <div class="modal-head">
           <div class="studio-head-meta">
-            <h3 id="diff-modal-title"><span class="modal-dot sky"></span>🔍 Kod Değişiklikleri (Diff)</h3>
+            <h3 id="diff-modal-title"><span class="modal-dot sky"></span><span data-i18n="modal.diff.title">🔍 Code Changes (Diff)</span></h3>
             <span class="chip accent mono" id="diff-stats-badge">0 dosya</span>
           </div>
           <button type="button" class="icon-close" id="diff-modal-close" aria-label="Kapat">✕</button>
@@ -386,7 +387,7 @@
           <div class="diff-content-pane">
             <div class="diff-content-toolbar">
               <span class="diff-target-label mono" id="diff-target-label">Yükleniyor...</span>
-              <button type="button" class="btn ghost sm" id="btn-copy-diff">📋 Diff'i Kopyala</button>
+              <button type="button" class="btn ghost sm" id="btn-copy-diff" data-i18n="modal.diff.copy">📋 Copy Diff</button>
             </div>
             <div class="diff-viewer-container" id="diff-viewer-container">
               <div class="diff-loading-msg">Değişiklikler yükleniyor...</div>
@@ -398,7 +399,7 @@
             <span class="key-hint">İpucu: Sol listeden dosya seçerek ilgili kod bloğuna hızlıca atlayabilirsiniz.</span>
           </div>
           <div class="studio-foot-right">
-            <button type="button" class="btn primary sm" id="diff-modal-foot-close">Kapat</button>
+            <button type="button" class="btn primary sm" id="diff-modal-foot-close" data-i18n="common.close">Close</button>
           </div>
         </div>
       </div>
@@ -408,13 +409,13 @@
     <div class="modal-backdrop" id="mcp-connect-modal" hidden>
       <div class="modal-card modal-lg modal-scroll" role="dialog" aria-modal="true" aria-labelledby="mcp-modal-title">
         <div class="modal-head">
-          <h3 id="mcp-modal-title"><span class="modal-dot"></span>🔌 MCP &amp; AI Bağlantısı</h3>
-          <button type="button" class="icon-close" id="mcp-close" aria-label="Kapat">✕</button>
+          <h3 id="mcp-modal-title"><span class="modal-dot"></span><span data-i18n="modal.mcp.title">🔌 MCP &amp; AI Connection</span></h3>
+          <button type="button" class="icon-close" id="mcp-close" aria-label="Close">✕</button>
         </div>
         <div class="modal-body">
-          <div class="prot-intro">MCP, AI aracınızın (Claude Code, Cursor, Windsurf…) GitArc'ı doğrudan kullanmasını sağlar: durumu okur, planı çıkarır, size gösterir. <strong>Geri alınması zor işlemler varsayılan olarak kapalıdır.</strong></div>
+          <div class="prot-intro" data-i18n="modal.mcp.intro">MCP lets your AI tool (Claude Code, Cursor, Windsurf…) inspect GitArc and build plans directly. Hard-to-reverse remote writes are disabled by default.</div>
 
-          <div class="prot-step">1 · Yapılandırmayı AI aracınıza ekleyin (aşağıdan açılacak araçları seçince burası güncellenir)</div>
+          <div class="prot-step" data-i18n="modal.mcp.step1">1 · Add this config to your AI tool (updates automatically as you toggle tools below)</div>
           <pre class="terminal-box studio-mcp-json" id="mcp-config-snippet"></pre>
           <div class="layer-line">Ekledikten sonra AI aracınızı (oturumu) yeniden başlatın; MCP süreci oturum başında açılır.</div>
 
@@ -437,8 +438,8 @@
           <div class="layer-line">GitArc'ın getirdiği hazır talimatlar. Claude Code bunları <code>~/.claude/skills</code> altından okur; kurulum yalnızca sizin tıklamanızla yapılır, farklı bir dosyanın üzerine onaysız yazılmaz.</div>
           <div class="mcp-skills" id="mcp-skills"></div>
           <div class="modal-foot">
-            <button type="button" class="btn primary" id="mcp-copy-json">📋 Yapılandırmayı kopyala</button>
-            <button type="button" class="btn ghost" id="mcp-close-btn">Kapat</button>
+            <button type="button" class="btn primary" id="mcp-copy-json" data-i18n="modal.mcp.copyBtn">📋 Copy configuration</button>
+            <button type="button" class="btn ghost" id="mcp-close-btn" data-i18n="common.close">Close</button>
           </div>
         </div>
       </div>
@@ -448,15 +449,15 @@
     <div class="modal-backdrop" id="queue-modal" hidden>
       <div class="modal-card modal-lg" role="dialog" aria-modal="true" aria-labelledby="queue-modal-title">
         <div class="modal-head">
-          <h3 id="queue-modal-title"><span class="modal-dot"></span>🚦 Merge Kuyruğu <span class="chip ok">plan salt okunur</span></h3>
-          <button type="button" class="icon-close" id="queue-close" aria-label="Kapat">✕</button>
+          <h3 id="queue-modal-title"><span class="modal-dot"></span><span data-i18n="modal.queue.title">🚦 Merge Queue</span> <span class="chip ok" data-i18n="modal.queue.badge">read-only plan</span></h3>
+          <button type="button" class="icon-close" id="queue-close" aria-label="Close">✕</button>
         </div>
         <div class="modal-body">
-          <div class="layer-line">PR'ları aşağıdaki sırayla <code>main</code>'e <strong>sırayla</strong> birleştirmiş gibi bellekte denenir: her PR, kuyruktaki öncekiler birleşmiş olarak test edilir (tek başına temiz bir PR, bir öncekinden sonra çakışabilir). Plan hiçbir şey birleştirmez, güncellemez ya da push etmez. Sıradaki PR için "Sıradaki adımı planla" ile gösterilen adım (dalı güncelle ya da birleştir) <strong>yalnızca senin onayınla</strong> uygulanır.</div>
-          <div class="queue-candidates" id="queue-candidates" aria-label="Kuyruğa girecek PR'lar"></div>
+          <div class="layer-line" data-i18n="modal.queue.desc">Simulates merging the selected PRs onto main in order in memory (each PR is tested on top of earlier ones). The plan never merges, updates, or pushes anything. Steps only apply after your explicit confirmation.</div>
+          <div class="queue-candidates" id="queue-candidates" aria-label="PRs to queue"></div>
           <div class="queue-result" id="queue-result" aria-live="polite"></div>
           <div class="modal-foot">
-            <button type="button" class="btn ghost" id="queue-close-btn">Kapat</button>
+            <button type="button" class="btn ghost" id="queue-close-btn" data-i18n="common.close">Close</button>
           </div>
         </div>
       </div>
@@ -466,14 +467,14 @@
     <div class="modal-backdrop" id="publish-modal" hidden>
       <div class="modal-card modal-lg modal-scroll" role="dialog" aria-modal="true" aria-labelledby="publish-modal-title">
         <div class="modal-head">
-          <h3 id="publish-modal-title"><span class="modal-dot"></span>🚀 Toplu Yayınla</h3>
-          <button type="button" class="icon-close" id="publish-close" aria-label="Kapat">✕</button>
+          <h3 id="publish-modal-title"><span class="modal-dot"></span><span data-i18n="modal.publish.title">🚀 Bulk Publish</span></h3>
+          <button type="button" class="icon-close" id="publish-close" aria-label="Close">✕</button>
         </div>
         <div class="modal-body">
-          <div class="layer-line">Pushlanmamış commit'i olan yerel dalları <strong>tek onayla</strong> yayınlar: her dalı pushlar, PR yoksa açar (başlık/açıklama dalın kendi CHANGELOG satırından), istersen kuyruk koşusunu başlatır. Sıra, birleştirme sırasıdır. Hiçbir adımda zorla push (<code>--force</code>) yoktur; ilk sorunda durur, önceki dallar yayınlanmış kalır.</div>
+          <div class="layer-line" data-i18n="modal.publish.desc">Publishes local branches with unpushed commits in one confirmation: pushes each branch, opens a PR if missing, and optionally starts the merge queue. Never force-pushes; stops on the first issue.</div>
           <div class="publish-body" id="publish-body" aria-live="polite"></div>
           <div class="modal-foot">
-            <button type="button" class="btn ghost" id="publish-close-btn">Kapat</button>
+            <button type="button" class="btn ghost" id="publish-close-btn" data-i18n="common.close">Close</button>
           </div>
         </div>
       </div>
@@ -483,18 +484,18 @@
     <div class="modal-backdrop" id="logs-modal" hidden>
       <div class="modal-card modal-lg" role="dialog" aria-modal="true" aria-labelledby="logs-modal-title">
         <div class="modal-head">
-          <h3 id="logs-modal-title"><span class="modal-dot"></span>📜 Sistem &amp; Hata Günlüğü</h3>
-          <button type="button" class="icon-close" id="logs-close" aria-label="Kapat">✕</button>
+          <h3 id="logs-modal-title"><span class="modal-dot"></span><span data-i18n="modal.logs.title">📜 System &amp; Error Logs</span></h3>
+          <button type="button" class="icon-close" id="logs-close" aria-label="Close">✕</button>
         </div>
         <div class="modal-body">
           <div class="log-list" id="logs-list"></div>
           <div class="modal-foot studio-foot">
             <div class="studio-foot-left">
-              <button type="button" class="btn primary sm" id="logs-copy-all">📋 Tüm Logları Kopyala</button>
-              <button type="button" class="btn warn sm" id="logs-clear">🧹 Logları Temizle</button>
+              <button type="button" class="btn primary sm" id="logs-copy-all" data-i18n="modal.logs.copyAll">📋 Copy All Logs</button>
+              <button type="button" class="btn warn sm" id="logs-clear" data-i18n="modal.logs.clear">🧹 Clear Logs</button>
             </div>
             <div class="studio-foot-right">
-              <button type="button" class="btn ghost sm" id="logs-close-btn">Kapat</button>
+              <button type="button" class="btn ghost sm" id="logs-close-btn" data-i18n="common.close">Close</button>
             </div>
           </div>
         </div>
@@ -505,23 +506,23 @@
     <div class="modal-backdrop" id="security-update-modal" hidden>
       <div class="modal-card modal-lg" role="dialog" aria-modal="true" aria-labelledby="sec-modal-title">
         <div class="modal-head">
-          <h3 id="sec-modal-title"><span class="modal-dot"></span>🛡️ Dal Koruması &amp; Sürüm</h3>
-          <button type="button" class="icon-close" id="sec-close" aria-label="Kapat">✕</button>
+          <h3 id="sec-modal-title"><span class="modal-dot"></span><span data-i18n="modal.sec.title">🛡️ Branch Protection &amp; Version</span></h3>
+          <button type="button" class="icon-close" id="sec-close" aria-label="Close">✕</button>
         </div>
         <div class="modal-body">
           <div class="diag-card">
             <h4>
-              <span>Ana dal koruması (GitHub)</span>
-              <span class="chip" id="sec-prot-badge">Kontrol ediliyor...</span>
+              <span data-i18n="modal.sec.heading">Default branch protection (GitHub)</span>
+              <span class="chip" id="sec-prot-badge">Checking...</span>
             </h4>
-            <div class="prot-intro">Koruma, <strong>ana dala</strong> kontrolsüz değişiklik girmesini engeller. GitArc yalnızca <strong>güçlendirir</strong>: mevcut hiçbir kuralı gevşetmez. Önce planı görürsünüz, onaylayınca uygulanır.</div>
+            <div class="prot-intro" data-i18n="modal.sec.intro">Protection prevents unreviewed pushes to the default branch. GitArc only strengthens rules and never relaxes existing ones. Preview the plan first, then confirm.</div>
             <div class="layer-line" id="sec-prot-summary">—</div>
-            <div class="prot-step">1 · Şu an</div>
+            <div class="prot-step" data-i18n="modal.sec.step1">1 · Current</div>
             <div class="prot-now" id="prot-now" hidden></div>
-            <div class="prot-step">2 · Hedef profili seçin</div>
-            <div class="prot-profiles" id="prot-profiles" role="radiogroup" aria-label="Koruma profili"></div>
+            <div class="prot-step" data-i18n="modal.sec.step2">2 · Choose target profile</div>
+            <div class="prot-profiles" id="prot-profiles" role="radiogroup" aria-label="Protection profile"></div>
             <div class="prot-checks" id="prot-checks" hidden></div>
-            <div class="prot-step">3 · Değişecekler</div>
+            <div class="prot-step" data-i18n="modal.sec.step3">3 · Planned changes</div>
             <ul class="prot-changes" id="prot-changes" aria-label="Değişecekler"></ul>
             <div class="prot-notes" id="prot-notes"></div>
             <div class="det-actions">
@@ -538,14 +539,14 @@
             <div class="prot-note" id="sec-update-note" hidden></div>
             <div class="cmd-box"><code class="cmd-code" id="sec-update-cmd">git pull --ff-only origin main &amp;&amp; go build -o gitarc .</code></div>
             <div class="det-actions">
-              <button type="button" class="btn primary sm" id="btn-run-update-check">🔄 Yeni sürüm var mı?</button>
-              <button type="button" class="btn warn sm" id="btn-apply-update" hidden>⬇️ Güncelle</button>
-              <button type="button" class="btn sm" id="sec-copy-update-cmd">📋 Güncelleme komutunu kopyala</button>
+              <button type="button" class="btn primary sm" id="btn-run-update-check" data-i18n="modal.sec.checkBtn">🔄 Check for updates</button>
+              <button type="button" class="btn warn sm" id="btn-apply-update" hidden>⬇️ Update</button>
+              <button type="button" class="btn sm" id="sec-copy-update-cmd" data-i18n="modal.sec.copyCmd">📋 Copy update command</button>
             </div>
           </div>
 
           <div class="modal-foot">
-            <button type="button" class="btn ghost sm" id="sec-close-btn">Kapat</button>
+            <button type="button" class="btn ghost sm" id="sec-close-btn" data-i18n="common.close">Close</button>
           </div>
         </div>
       </div>
@@ -555,25 +556,25 @@
     <div class="modal-backdrop" id="add-project-modal" hidden>
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="add-proj-modal-title">
         <div class="modal-head">
-          <h3 id="add-proj-modal-title"><span class="modal-dot"></span>➕ Yerel Git Deposu Ekle</h3>
-          <button type="button" class="icon-close" id="add-proj-close" aria-label="Kapat">✕</button>
+          <h3 id="add-proj-modal-title"><span class="modal-dot"></span><span data-i18n="modal.addProj.title">➕ Add Local Git Repository</span></h3>
+          <button type="button" class="icon-close" id="add-proj-close" aria-label="Close">✕</button>
         </div>
         <form id="add-project-form" class="modal-body">
           <div class="wt-field">
-            <label class="wt-label" for="project-path-input">Yerel Depo Dizin Yolu (.git içeren klasör)</label>
+            <label class="wt-label" for="project-path-input" data-i18n="modal.addProj.pathLabel">Local Repository Path (folder containing .git)</label>
             <div class="input-with-button">
-              <input type="text" id="project-path-input" class="input-control mono" placeholder="/Users/kullanici/Projects/my-repo" required autocomplete="off">
-              <button type="button" class="btn primary sm" id="btn-browse-folder" title="Finder / Yerel Dosya Yöneticisinden Klasör Seç">📂 Gözat / Seç...</button>
+              <input type="text" id="project-path-input" class="input-control mono" placeholder="/Users/you/Projects/my-repo" required autocomplete="off">
+              <button type="button" class="btn primary sm" id="btn-browse-folder" data-i18n="modal.addProj.browse" title="Browse folder">📂 Browse...</button>
             </div>
             <input type="file" id="fallback-folder-picker" webkitdirectory directory hidden>
           </div>
           <div class="wt-field">
-            <label class="wt-label" for="project-name-input">Görünen Proje Adı (İsteğe bağlı)</label>
-            <input type="text" id="project-name-input" class="input-control" placeholder="Örn: Müşteri Portalı (varsayılan: klasör adı)">
+            <label class="wt-label" for="project-name-input" data-i18n="modal.addProj.nameLabel">Display Name (Optional)</label>
+            <input type="text" id="project-name-input" class="input-control" data-i18n-placeholder="modal.addProj.namePh" placeholder="e.g. Customer Portal (default: folder name)">
           </div>
           <div class="modal-foot">
-            <button type="submit" class="btn primary sm" id="add-proj-submit">💾 Depoyu Ekle &amp; Aç</button>
-            <button type="button" class="btn ghost sm" id="add-proj-cancel">İptal</button>
+            <button type="submit" class="btn primary sm" id="add-proj-submit" data-i18n="modal.addProj.submit">💾 Add &amp; Open Repository</button>
+            <button type="button" class="btn ghost sm" id="add-proj-cancel" data-i18n="common.cancel">Cancel</button>
           </div>
         </form>
       </div>

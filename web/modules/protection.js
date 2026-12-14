@@ -4,6 +4,7 @@
 import { state, el } from './state.js';
 import { apiCall } from './api.js';
 import { showToast, runWithBtnBusy } from './utils.js';
+import { t, getLang } from './i18n.js';
 
 export const PROTECTION_PROFILES = [
   { id: 'temel', title: 'Temel', desc: 'Doğrudan push yok, PR zorunlu; force-push ve dal silme kapalı.' },
@@ -16,14 +17,16 @@ export function currentRows(plan) {
   const c = plan?.current;
   if (!c) return [];
   const checks = Array.isArray(c.checks) ? c.checks : [];
+  const on = t('prot.val.on');
+  const off = t('prot.val.off');
   return [
-    { label: 'PR olmadan push yok', on: Boolean(c.requirePR), value: c.requirePR ? 'açık' : 'kapalı' },
-    { label: 'CI kontrolleri geçmeden merge yok', on: checks.length > 0, value: checks.length ? checks.join(', ') : 'zorunlu kontrol yok' },
-    { label: 'Dal main\'e göre güncel olmalı', on: Boolean(c.strictUpToDate), value: c.strictUpToDate ? 'açık' : 'kapalı' },
-    { label: 'Gereken onay sayısı', on: (c.approvals || 0) > 0, value: String(c.approvals || 0) },
-    { label: 'Force-push engelli', on: Boolean(c.blockForcePush), value: c.blockForcePush ? 'açık' : 'kapalı' },
-    { label: 'Dal silme engelli', on: Boolean(c.blockDeletion), value: c.blockDeletion ? 'açık' : 'kapalı' },
-    { label: 'Yöneticiler de kurala uyar', on: Boolean(c.enforceAdmins), value: c.enforceAdmins ? 'açık' : 'kapalı' },
+    { label: t('prot.row.requirePR'), on: Boolean(c.requirePR), value: c.requirePR ? on : off },
+    { label: t('prot.row.checks'), on: checks.length > 0, value: checks.length ? checks.join(', ') : t('prot.val.noChecks') },
+    { label: t('prot.row.strict'), on: Boolean(c.strictUpToDate), value: c.strictUpToDate ? on : off },
+    { label: t('prot.row.approvals'), on: (c.approvals || 0) > 0, value: String(c.approvals || 0) },
+    { label: t('prot.row.forcePush'), on: Boolean(c.blockForcePush), value: c.blockForcePush ? on : off },
+    { label: t('prot.row.deletion'), on: Boolean(c.blockDeletion), value: c.blockDeletion ? on : off },
+    { label: t('prot.row.admins'), on: Boolean(c.enforceAdmins), value: c.enforceAdmins ? on : off },
   ];
 }
 
@@ -43,9 +46,10 @@ export function canApplyPlan(plan) {
 }
 
 export function applyLabel(plan) {
-  if (!plan) return '🛡️ Planı Uygula';
+  if (!plan) return t('prot.apply.default');
   const n = (plan.changes || []).length;
-  return n > 0 ? `🛡️ ${n} Değişikliği Uygula` : '🛡️ Değişecek Bir Şey Yok';
+  if (n > 0) return getLang() === 'en' ? `🛡️ Apply ${n} Change(s)` : `🛡️ ${n} Değişikliği Uygula`;
+  return t('prot.apply.none');
 }
 
 async function planCall(profile, checks) {
@@ -72,9 +76,9 @@ function renderProfiles() {
     input.checked = view.profile === p.id;
     input.addEventListener('change', () => { view.profile = p.id; refreshProtectionPlan(); });
     const title = document.createElement('b');
-    title.textContent = p.title;
+    title.textContent = t(`prot.profile.${p.id}.title`);
     const desc = document.createElement('span');
-    desc.textContent = p.desc;
+    desc.textContent = t(`prot.profile.${p.id}.desc`);
     label.append(input, title, desc);
     box.appendChild(label);
   });
