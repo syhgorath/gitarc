@@ -1,6 +1,7 @@
 package gitengine
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -162,5 +163,108 @@ func TestSuggestedCommandNeverDeletesOrStashesUnsavedWork(t *testing.T) {
 	b.UncommittedCount = 0
 	if got := BuildSuggestedCommand(b, "main"); !strings.Contains(got, "git branch -D feat/x") {
 		t.Fatalf("temiz kalıntıda silme komutu sürmeli: %s", got)
+	}
+}
+
+func TestStashDiffAndDrop(t *testing.T) {
+	isoHome(t)
+	dir, run := newTempRepo(t)
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("# stash diff test\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("stash", "push", "-m", "silinecek-taslak")
+
+	mgr := NewManager(dir)
+	// Geçersiz stash referansları reddedilmeli
+	for _, bad := range []string{"", "HEAD", "--all", "stash@{abc}", "stash@{0};echo"} {
+		if _, err := mgr.GetDiff(bad, "stash"); err == nil {
+			t.Fatalf("GetDiff(%q, stash) reddedilmeliydi", bad)
+		}
+		if _, err := mgr.DropStash(bad); err == nil {
+			t.Fatalf("DropStash(%q) reddedilmeliydi", bad)
+		}
+	}
+
+	diff, err := mgr.GetDiff("stash@{0}", "stash")
+	if err != nil {
+		t.Fatalf("GetDiff(stash@{0}, stash) hatası: %v", err)
+	}
+	if len(diff.Files) == 0 || diff.Files[0].Path != "README.md" {
+		t.Fatalf("stash diff README.md içermeli: %+v", diff.Files)
+	}
+
+	// Team modunda DropStash engellenmeli
+	mgr.SetTeamMode(true)
+	if _, err := mgr.DropStash("stash@{0}"); err == nil {
+		t.Fatal("Team Server modunda DropStash engellenmeliydi")
+	}
+	mgr.SetTeamMode(false)
+
+	snap, err := mgr.DropStash("stash@{0}")
+	if err != nil {
+		t.Fatalf("DropStash(stash@{0}) hatası: %v", err)
+	}
+	if len(snap.Repo.Stashes) != 0 {
+		t.Fatalf("stash silindikten sonra liste boş olmalı: %+v", snap.Repo.Stashes)
+	}
+}
+
+// Mevcut bir PR dalında (AheadMain >= 1) kaydedilmemiş (dirty) değişiklik varken "Pushla (PR güncellenir)"
+// çağrıldığında, kirli dosyalar atlanıp "Everything up-to-date" dememeli; otomatik commit atılıp pushlanmalı.
+func TestPromoteBranchCommitsDirtyWorkOnExistingPRBranch(t *testing.T) {
+	isoHome(t)
+	newGHStub(t)
+	dir, run := newTempRepo(t)
+	bare := filepath.Join(t.TempDir(), "origin.git")
+	if _, _, err := runCmd(context.Background(), dir, "git", "init", "--bare", bare); err != nil {
+		t.Fatal(err)
+	}
+	run("remote", "add", "origin", bare)
+	run("push", "-u", "origin", "main")
+	run("checkout", "-b", "feat/existing-pr")
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("v1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "a.txt")
+	run("commit", "-m", "feat: first commit")
+	run("push", "-u", "origin", "feat/existing-pr")
+
+	// Dalda artık AheadMain == 1 var; şimdi ikinci bir değişiklik yapıp commit atmadan bırakıyoruz (dirty).
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("v2-fix\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	mgr := NewManager(dir)
+	snap, err := mgr.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var brID string
+	for _, b := range snap.Branches {
+		if b.Name == "feat/existing-pr" && b.ParentBranch == "" {
+			brID = b.ID
+			break
+		}
+	}
+	if brID == "" {
+		t.Fatalf("feat/existing-pr bulunamadı: %+v", snap.Branches)
+	}
+
+	after, err := mgr.PromoteBranch(brID)
+	if err != nil {
+		t.Fatalf("PromoteBranch hatası: %v", err)
+	}
+	if after.Repo.DirtyCount != 0 {
+		t.Fatalf("PromoteBranch sonrası kirli dosya kalmamalı; DirtyCount=%d", after.Repo.DirtyCount)
+	}
+	// origin/feat/existing-pr ile yerel HEAD eşit ve 2 commit ileride olmalı
+	localOut, _, _ := runCmd(context.Background(), dir, "git", "rev-parse", "HEAD")
+	remoteOut, _, _ := runCmd(context.Background(), dir, "git", "rev-parse", "origin/feat/existing-pr")
+	if strings.TrimSpace(localOut) != strings.TrimSpace(remoteOut) {
+		t.Fatalf("yerel HEAD (%s) origin (%s) ile eşit olmalı", strings.TrimSpace(localOut), strings.TrimSpace(remoteOut))
+	}
+	cntOut, _, _ := runCmd(context.Background(), dir, "git", "rev-list", "--count", "main..HEAD")
+	if strings.TrimSpace(cntOut) != "2" {
+		t.Fatalf("2 commit olmalı (ilk + otomatik commit), gelen: %s", strings.TrimSpace(cntOut))
 	}
 }

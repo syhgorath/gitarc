@@ -4,7 +4,7 @@ import { state, el, initElements, resetProjectScopedState } from './modules/stat
 import { esc, truncate, showToast, runWithBtnBusy, snapshotSignature, suggestUniqueBranchName } from './modules/utils.js';
 import { apiCall } from './modules/api.js';
 import { initTheme } from './modules/theme.js';
-import { initLang } from './modules/i18n.js';
+import { initLang, t } from './modules/i18n.js';
 import { protectionView, projectSwitchNotice } from './modules/syncsteps.js';
 import { setupBottomDock, renderRadar, renderLogBadge, recordClientLog } from './modules/dock.js';
 import { renderSVG } from './modules/scene.js';
@@ -64,6 +64,7 @@ export function getActionCallbacks() {
     onDiscardWorkingTree: handleDiscardWorkingTree,
     onApplySnapshot: applySnapshot,
     onSetBaseBranch: handleSetBaseBranch,
+    onDropStash: handleDropStash,
   };
 }
 
@@ -178,6 +179,20 @@ async function handleCommitWorkingTree(branchName, commitMsg, pushAndPR = false,
         });
       applySnapshot(snap);
       showToast(pushAndPR ? `✓ '${branchName}' açıldı, commit atıldı ve PR oluşturuldu!` : `✓ '${branchName}' dalına commit atıldı!`, 'ok');
+    } catch (err) {
+      showToast(err.message, 'danger');
+    }
+  });
+}
+
+async function handleDropStash(ref, btnEl) {
+  await runWithBtnBusy(btnEl, '🗑️ ...', async () => {
+    try {
+      const snap = state.offlineMode
+        ? (window.LocalFallbackEngine ? window.LocalFallbackEngine.dropStash(ref) : state.snapshot)
+        : await apiCall('/api/stash/drop', 'POST', { ref });
+      applySnapshot(snap);
+      showToast(`${t('radar.toast.stashDropped')} (${ref})`, 'ok');
     } catch (err) {
       showToast(err.message, 'danger');
     }

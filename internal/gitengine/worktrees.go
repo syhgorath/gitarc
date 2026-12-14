@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"gitarc/internal/model"
 )
@@ -86,4 +87,50 @@ func stashDiagnostics(stashes []model.StashInfo) []model.DiagnosticItem {
 		Detail:     strings.Join(lines, "\n") + "\n\nGitArc stash'i silmez ya da uygulamaz; içeriğe bakmak için: git stash show -p <kayıt>",
 		ActionHint: "git stash list",
 	}}
+}
+
+// validateStashRef yalnızca `stash@{N}` biçimini kabul eder (komut/bayrak enjeksiyonunu engeller).
+func validateStashRef(ref string) error {
+	ref = strings.TrimSpace(ref)
+	if !strings.HasPrefix(ref, "stash@{") || !strings.HasSuffix(ref, "}") {
+		return fmt.Errorf("geçersiz stash referansı: %q", ref)
+	}
+	num := ref[len("stash@{") : len(ref)-1]
+	if len(num) == 0 || len(num) > 4 {
+		return fmt.Errorf("geçersiz stash referansı: %q", ref)
+	}
+	for _, r := range num {
+		if r < '0' || r > '9' {
+			return fmt.Errorf("geçersiz stash referansı: %q", ref)
+		}
+	}
+	return nil
+}
+
+// DropStash kullanıcının açık onayıyla tek bir yerel stash kaydını (`stash@{N}`) siler.
+func (m *Manager) DropStash(ref string) (model.CockpitSnapshot, error) {
+	ref = strings.TrimSpace(ref)
+	if err := validateStashRef(ref); err != nil {
+		return model.CockpitSnapshot{}, err
+	}
+	if m.IsTeamMode() {
+		return model.CockpitSnapshot{}, fmt.Errorf("Team Server modunda yerel stash silinemez")
+	}
+	live, ok := m.activeLiveRepo()
+	if !ok {
+		return model.CockpitSnapshot{}, fmt.Errorf("simülasyon modunda silinecek stash kaydı yok")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	out, _, err := runCmd(ctx, live.path, "git", "stash", "drop", ref)
+	if err != nil {
+		msg := strings.TrimSpace(out)
+		if msg == "" {
+			msg = err.Error()
+		}
+		m.recordLog("error", "Stash Sil", ref, "Stash silinemedi", msg)
+		return model.CockpitSnapshot{}, fmt.Errorf("stash silinemedi (%s): %s", ref, msg)
+	}
+	m.recordLog("ok", "Stash Sil", ref, fmt.Sprintf("%s kaydı silindi", ref), "")
+	return m.Snapshot()
 }

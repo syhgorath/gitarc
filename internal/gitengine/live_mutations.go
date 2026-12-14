@@ -269,18 +269,25 @@ func (m *Manager) promoteBranchLive(live *repoEntry, branchID, prTitle, prBody s
 		title = "feat: " + b.Name
 	}
 
-	if b.AheadMain == 0 {
-		if b.IsHEAD && snap.Repo.DirtyCount > 0 && !m.IsTeamMode() {
-			cfg := LoadGuardConfig(live.path)
-			if _, addErr := StageSafeFiles(ctx, live.path, nil, cfg); addErr != nil {
-				return model.CockpitSnapshot{}, fmt.Errorf("güvenli stage hatası: %w", addErr)
+	if b.IsHEAD && snap.Repo.DirtyCount > 0 && !m.IsTeamMode() {
+		commitMsg := strings.TrimSpace(prTitle)
+		if commitMsg == "" {
+			if sug, _, _ := buildSuggestedCommitAndPR(ctx, live.path, b.Name, nil, "", "", "", false); strings.TrimSpace(sug) != "" {
+				commitMsg = strings.TrimSpace(sug)
 			}
-			if out, _, comErr := runCmd(ctx, live.path, "git", "commit", "-m", title); comErr != nil {
-				return model.CockpitSnapshot{}, fmt.Errorf("otomatik commit atılamadı: %s", strings.TrimSpace(out))
-			}
-		} else {
-			return model.CockpitSnapshot{}, fmt.Errorf("%s dalında %s dalına göre henüz yeni bir commit veya değişiklik yok; önce değişiklik yapın ya da boş dalı silin", b.Name, snap.Repo.DefaultBranch)
 		}
+		if commitMsg == "" {
+			commitMsg = title
+		}
+		cfg := LoadGuardConfig(live.path)
+		if _, addErr := StageSafeFiles(ctx, live.path, nil, cfg); addErr != nil {
+			return model.CockpitSnapshot{}, fmt.Errorf("güvenli stage hatası: %w", addErr)
+		}
+		if out, _, comErr := runCmd(ctx, live.path, "git", "commit", "-m", commitMsg); comErr != nil {
+			return model.CockpitSnapshot{}, fmt.Errorf("otomatik commit atılamadı: %s", strings.TrimSpace(out))
+		}
+	} else if b.AheadMain == 0 {
+		return model.CockpitSnapshot{}, fmt.Errorf("%s dalında %s dalına göre henüz yeni bir commit veya değişiklik yok; önce değişiklik yapın ya da boş dalı silin", b.Name, snap.Repo.DefaultBranch)
 	}
 
 	if out, _, err := runCmd(ctx, live.path, "git", "push", "-u", "origin", b.Name); err != nil {

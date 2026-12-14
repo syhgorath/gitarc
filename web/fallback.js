@@ -934,6 +934,12 @@
         sim.branches = next;
         return recompute();
       },
+      dropStash(ref) {
+        if (!/^stash@\{\d{1,4}\}$/.test(String(ref || '').trim())) {
+          throw new Error(`geçersiz stash referansı: "${ref}"`);
+        }
+        throw new Error('çevrimdışı demo modunda silinecek stash kaydı yok');
+      },
       pruneGone() {
         let removed = 0;
         const next = [];

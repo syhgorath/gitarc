@@ -219,8 +219,54 @@ function buildFailureCard(c, callbacks) {
   return card;
 }
 
+export function buildCIFailurePrompt(diag, branch, repo) {
+  const lines = [];
+  const repoName = repo?.name || '';
+  const branchName = branch?.name || diag?.branchName || repo?.defaultBranch || 'main';
+  const prNum = branch?.pr?.number;
+  const prTitle = branch?.pr?.title || '';
+  const ci = branch?.pr?.ci || null;
+  const isMain = diag?.kind === 'main_ci_failure';
+
+  lines.push(isMain
+    ? `Fix the failing CI check on the default branch \`${branchName}\`${repoName ? ` in ${repoName}` : ''}.`
+    : `Fix the failing CI check on branch \`${branchName}\`${prNum ? ` (PR #${prNum}${prTitle ? `: ${prTitle}` : ''})` : ''}${repoName ? ` in ${repoName}` : ''}.`);
+  lines.push('');
+  if (ci?.workflowName || ci?.failedStep) {
+    lines.push(`- Workflow / Step: ${[ci.workflowName, ci.failedStep].filter(Boolean).join(' › ')}`);
+  }
+  const runUrl = diag?.url || ci?.url || '';
+  if (runUrl) lines.push(`- CI Run URL: ${runUrl}`);
+  const snippet = ciSnippetOf(ci);
+  if (snippet) {
+    lines.push('');
+    lines.push('### Failure Summary');
+    lines.push('```');
+    lines.push(snippet);
+    lines.push('```');
+  }
+  const rawLog = (ci?.rawLog || ci?.failedLog || '').trim();
+  if (rawLog) {
+    const trimmed = rawLog.length > 2000 ? rawLog.slice(-2000) : rawLog;
+    lines.push('');
+    lines.push('### CI Log Excerpt');
+    lines.push('```');
+    lines.push(trimmed);
+    lines.push('```');
+  } else if (!snippet && diag?.detail) {
+    lines.push('');
+    lines.push('### Details');
+    lines.push(diag.detail.trim());
+  }
+  lines.push('');
+  lines.push(isMain
+    ? 'Please identify the root cause, fix the failing test/check, verify locally, and prepare a fix.'
+    : 'Please identify the root cause on this branch, fix the failing test/check, verify locally, and update this existing PR branch (do not open a separate PR).');
+  return lines.join('\n');
+}
+
 export function renderRadar(callbacks = {}) {
-  const { onSelectBranch, onOpenConflictStudio, onPruneGone } = callbacks;
+  const { onSelectBranch, onOpenConflictStudio, onPruneGone, onOpenDiff, onDropStash } = callbacks;
   const diags = state.snapshot?.diagnostics || [];
   const repoId = state.snapshot?.repo?.id;
   if (repoId && state.radarDismissedFor !== repoId) { // proje değişti/ilk çizim: bu projenin kalıcı kapatmalarını yükle
@@ -303,6 +349,27 @@ export function renderRadar(callbacks = {}) {
     }
 
     const suggestedCmd = b?.suggestedCmd || d.actionHint || '';
+    const isCI = d.kind === 'ci_failure' || d.kind === 'main_ci_failure';
+    const stashes = d.kind === 'stash' ? (state.snapshot?.repo?.stashes || []) : [];
+    const teamMode = Boolean(state.snapshot?.repo?.teamMode);
+
+    let stashRowsHtml = '';
+    if (d.kind === 'stash' && stashes.length > 0) {
+      stashRowsHtml = `
+        <div class="rc-stash-list">
+          ${stashes.map((s) => `
+            <div class="rc-stash-row">
+              <code class="rc-stash-ref">${esc(s.ref)}</code>
+              <span class="rc-stash-msg" title="${esc(s.message)}">${esc(s.message)}</span>
+              <div class="rc-stash-btns">
+                ${onOpenDiff ? `<button type="button" class="rc-action-btn" data-stash-diff="${esc(s.ref)}">${esc(t('radar.act.stashDiff'))}</button>` : ''}
+                ${onDropStash && !teamMode ? `<button type="button" class="rc-action-btn rc-danger-btn" data-stash-drop="${esc(s.ref)}">${esc(t('radar.act.stashDrop'))}</button>` : ''}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="rc-detail-text">${esc(t('radar.stashNote'))}</div>`;
+    }
 
     card.innerHTML = `
       <div class="rc-header">
@@ -312,11 +379,12 @@ export function renderRadar(callbacks = {}) {
           <strong class="rc-title">${esc(localizeServerText(d.title))}</strong>
         </div>
         <div class="rc-actions">
+          ${isCI ? `<button type="button" class="rc-action-btn rc-ai-btn" data-act="copy-ai-prompt">${esc(t('radar.act.copyAiPrompt'))}</button>` : ''}
           ${actAction ? `<button type="button" class="rc-action-btn" data-act="${actAction}" data-branch="${esc(d.branchId || '')}" data-url="${esc(d.url || '')}">${actBtnText}</button>` : ''}
         </div>
       </div>
       <div class="rc-body">
-        <div class="rc-detail-text">${esc(localizeServerText(d.detail))}</div>
+        ${stashRowsHtml || `<div class="rc-detail-text">${esc(localizeServerText(d.detail))}</div>`}
         ${filesHtml ? `<div class="rc-files-row"><span class="rc-files-label">${esc(t('radar.affectedFiles'))}</span> ${filesHtml}</div>` : ''}
         ${ciSnippet ? `<div class="rc-ci-snippet">${esc(ciSnippet)}</div>` : ''}
         ${suggestedCmd ? `
@@ -328,21 +396,51 @@ export function renderRadar(callbacks = {}) {
       </div>
     `;
 
-    card.querySelector('button[data-act]')?.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      const act = ev.currentTarget.dataset.act;
-      const brId = ev.currentTarget.dataset.branch;
-      if (act === 'open-url') {
-        const url = ev.currentTarget.dataset.url || '';
-        if (url.startsWith('https://')) window.open(url, '_blank', 'noopener');
-        else showToast('Çalıştırma bağlantısı bulunamadı', 'warn');
-      } else if (act === 'studio' && brId && onOpenConflictStudio) {
-        onOpenConflictStudio(brId);
-      } else if (act === 'prune' && onPruneGone) {
-        onPruneGone();
-      } else if (brId && onSelectBranch) {
-        onSelectBranch(brId);
-      }
+    card.querySelectorAll('button[data-act]').forEach((btn) => {
+      btn.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        const act = ev.currentTarget.dataset.act;
+        const brId = ev.currentTarget.dataset.branch;
+        if (act === 'copy-ai-prompt') {
+          const prompt = buildCIFailurePrompt(d, b, state.snapshot?.repo);
+          try {
+            await navigator.clipboard.writeText(prompt);
+            showToast(t('radar.toast.aiPromptCopied'), 'ok');
+          } catch {
+            showToast('Pano izni verilemedi', 'warn');
+          }
+          return;
+        }
+        if (act === 'open-url') {
+          const url = ev.currentTarget.dataset.url || '';
+          if (url.startsWith('https://')) window.open(url, '_blank', 'noopener');
+          else showToast('Çalıştırma bağlantısı bulunamadı', 'warn');
+        } else if (act === 'studio' && brId && onOpenConflictStudio) {
+          onOpenConflictStudio(brId);
+        } else if (act === 'prune' && onPruneGone) {
+          onPruneGone();
+        } else if (brId && onSelectBranch) {
+          onSelectBranch(brId);
+        }
+      });
+    });
+
+    card.querySelectorAll('button[data-stash-diff]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const ref = ev.currentTarget.dataset.stashDiff;
+        if (ref && onOpenDiff) onOpenDiff(ref, 'stash');
+      });
+    });
+
+    card.querySelectorAll('button[data-stash-drop]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const ref = ev.currentTarget.dataset.stashDrop;
+        if (!ref || !onDropStash) return;
+        if (!window.confirm(`${ref}\n\n${t('radar.confirm.stashDrop')}`)) return;
+        onDropStash(ref, ev.currentTarget);
+      });
     });
 
     card.querySelector('.copy-cmd-btn')?.addEventListener('click', async (ev) => {
