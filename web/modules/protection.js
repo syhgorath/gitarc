@@ -3,7 +3,7 @@
 // GitHub'dan gelen kontrol adları güvenilmeyen metindir: yalnızca textContent / DOM API ile yazılır.
 import { state, el } from './state.js';
 import { apiCall } from './api.js';
-import { showToast } from './utils.js';
+import { showToast, runWithBtnBusy } from './utils.js';
 
 export const PROTECTION_PROFILES = [
   { id: 'temel', title: 'Temel', desc: 'Doğrudan push yok, PR zorunlu; force-push ve dal silme kapalı.' },
@@ -207,12 +207,14 @@ export async function applyShownProtection(applySnapshot) {
   const plan = view.plan;
   // Ekrandaki plan, şu anki seçimin planı değilse (yeni plan yoldayken) hiçbir şey uygulanmaz.
   if (!canApplyPlan(plan) || view.planKey !== selectionKey()) return;
-  try {
-    const snap = await applyCall(view.profile, [...view.checks], plan.fingerprint);
-    applySnapshot(snap);
-    showToast(`🛡️ ${plan.branch} dalı korumaya alındı`, 'ok');
-  } catch (err) {
-    showToast(err.message, 'danger');
-  }
+  await runWithBtnBusy(el.btnEnableProtection, 'Uygulanıyor...', async () => {
+    try {
+      const snap = await applyCall(view.profile, [...view.checks], plan.fingerprint);
+      applySnapshot(snap);
+      showToast(`🛡️ ${plan.branch} dalı korumaya alındı`, 'ok');
+    } catch (err) {
+      showToast(err.message, 'danger');
+    }
+  });
   refreshProtectionPlan();
 }

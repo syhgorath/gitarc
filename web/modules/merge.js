@@ -15,24 +15,27 @@ import { openQueueModal, startSingleMergeRun, stopMergeRun } from './queue.js';
 const findBranch = (branchId) => (state.snapshot?.branches || []).find((x) => x.id === branchId);
 
 /** Çevrimiçi "CI bitince merge et": koşu varsa durdur, yoksa 1 PR'lık sunucu koşusu başlat. */
-async function toggleServerRun(branchId, b, { applySnapshot }) {
-  if (queueRunBadge(state.snapshot, b)) {
-    try {
-      await stopMergeRun();
-      applySnapshot(await apiCall('/api/snapshot'));
-      showToast('Otomatik merge koşusu durduruldu', 'info');
-    } catch (err) { showToast(err.message, 'danger'); }
-    return;
-  }
-  try {
-    const res = await startSingleMergeRun(branchId);
-    if (res.started) {
-      showToast(`⏳ CI devam ediyor: Bitince '${b?.name}' otomatik birleştirilecek (sunucu koşusu)`, 'warn');
-      applySnapshot(await apiCall('/api/snapshot'));
-    } else {
-      showToast(`Otomatik merge başlatılamadı: ${res.reason}`, 'danger');
+async function toggleServerRun(branchId, b, btnEl, { applySnapshot }) {
+  const stopping = Boolean(queueRunBadge(state.snapshot, b));
+  await runWithBtnBusy(btnEl, stopping ? 'Durduruluyor...' : 'Koşu başlatılıyor...', async () => {
+    if (stopping) {
+      try {
+        await stopMergeRun();
+        applySnapshot(await apiCall('/api/snapshot'));
+        showToast('Otomatik merge koşusu durduruldu', 'info');
+      } catch (err) { showToast(err.message, 'danger'); }
+      return;
     }
-  } catch (err) { showToast(err.message, 'danger'); }
+    try {
+      const res = await startSingleMergeRun(branchId);
+      if (res.started) {
+        showToast(`⏳ CI devam ediyor: Bitince '${b?.name}' otomatik birleştirilecek (sunucu koşusu)`, 'warn');
+        applySnapshot(await apiCall('/api/snapshot'));
+      } else {
+        showToast(`Otomatik merge başlatılamadı: ${res.reason}`, 'danger');
+      }
+    } catch (err) { showToast(err.message, 'danger'); }
+  });
 }
 
 /** Çevrimdışı yedek: bu sekmenin bekçisi (pendingAutoMerge) aç/kapat. */
@@ -89,7 +92,7 @@ export async function mergeBranch(branchId, btnEl, deps) {
   }
   if (ciPendingForMerge(b, state.snapshot)) { // CI sürüyor ya da (zorunlu kontrol varken) henüz belirmedi
     if (state.offlineMode) toggleTabWatcher(branchId, b, deps);
-    else await toggleServerRun(branchId, b, deps);
+    else await toggleServerRun(branchId, b, btnEl, deps);
     return;
   }
   await mergeNow(branchId, b, btnEl, deps);

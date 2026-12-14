@@ -10,6 +10,7 @@ import (
 )
 
 func TestEnrichMergedArchesFillsRealPRDetails(t *testing.T) {
+	t.Parallel()
 	arches := []model.BranchArc{
 		{State: "merged", Name: "fix/a", PR: &model.PRStatus{Number: 83, Title: "Merge pull request #83 from u/fix/a", ReviewState: "MERGED"}},
 		{State: "merged", Name: "fix/b", PR: &model.PRStatus{Number: 99, Title: "Merge pull request #99 from u/fix/b", ReviewState: "MERGED"}},
@@ -35,6 +36,7 @@ func TestEnrichMergedArchesFillsRealPRDetails(t *testing.T) {
 }
 
 func TestSuggestedCommandNeverTellsToDeleteWhatIsNotThere(t *testing.T) {
+	t.Parallel()
 	gone := model.BranchArc{Name: "fix/x", State: "merged", OriginGone: true}
 	if got := BuildSuggestedCommand(gone, "main"); got != "" {
 		t.Fatalf("no local and no remote copy: nothing to clean, got %q", got)
@@ -50,6 +52,7 @@ func TestSuggestedCommandNeverTellsToDeleteWhatIsNotThere(t *testing.T) {
 }
 
 func TestMergeDiffShowsWhatTheMergeBrought(t *testing.T) {
+	t.Parallel()
 	dir, run := newGitHubLikeRepo(t)
 	addFeatureBranch(t, dir, run, "feat/m")
 	run("merge", "--no-ff", "feat/m", "-m", "Merge pull request #4 from acme/feat/m")

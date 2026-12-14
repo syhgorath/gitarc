@@ -50,6 +50,7 @@ func findBranch(snap model.CockpitSnapshot, name string) *model.BranchArc {
 // A merged branch whose merge commit fell out of the 12-commit spine window has no real position.
 // It must be flagged HistoryOnly (not drawn as a fake full-width parabola), while a recent merge keeps its arch.
 func TestMergedBranchOutsideSpineWindowIsHistoryOnly(t *testing.T) {
+	t.Parallel()
 	dir, run := newTempRepo(t)
 	bare := filepath.Join(t.TempDir(), "remote.git")
 	if out, err := exec.Command("git", "init", "--bare", "-b", "main", bare).CombinedOutput(); err != nil {
@@ -97,6 +98,7 @@ func TestMergedBranchOutsideSpineWindowIsHistoryOnly(t *testing.T) {
 }
 
 func TestEnterpriseSimulationHasHistoryOnlyBranches(t *testing.T) {
+	t.Parallel()
 	mgr := NewManager("")
 	snap, err := mgr.SwitchRepo("sim-enterprise")
 	if err != nil {
@@ -124,6 +126,7 @@ func TestEnterpriseSimulationHasHistoryOnlyBranches(t *testing.T) {
 }
 
 func TestHistoryOnlyJSONContract(t *testing.T) {
+	t.Parallel()
 	raw, err := json.Marshal(model.BranchArc{ID: "x", HistoryOnly: true})
 	if err != nil || !strings.Contains(string(raw), `"historyOnly":true`) {
 		t.Fatalf("flagged branch must serialize historyOnly=true: %s %v", raw, err)

@@ -57,12 +57,14 @@ export function showToast(msg, tone = 'ok') {
 
 export async function runWithBtnBusy(btnEl, busyText, fn) {
   if (!btnEl) return await fn();
+  if (btnEl.classList?.contains?.('btn-busy')) return;
   // Düğmenin çocuk DÜĞÜMLERİNİ sakla (innerHTML değil): yazıyı geri yüklerken aynı düğümler dönmeli, yoksa
   // el kaydındaki rozet/sayaç elemanları (ör. #prune-count) DOM'dan kopar ve bir daha güncellenmez.
   const origNodes = Array.from(btnEl.childNodes);
   btnEl.disabled = true;
-  btnEl.classList.add('btn-busy');
-  btnEl.textContent = busyText || '⏳ İşleniyor...';
+  btnEl.classList?.add('btn-busy');
+  btnEl.setAttribute?.('aria-busy', 'true');
+  btnEl.textContent = busyText || 'İşleniyor...';
 
   const statusEl = document.getElementById('engine-status');
   const origStatus = statusEl ? statusEl.textContent : '';
@@ -75,7 +77,8 @@ export async function runWithBtnBusy(btnEl, busyText, fn) {
     return await fn();
   } finally {
     btnEl.disabled = false;
-    btnEl.classList.remove('btn-busy');
+    btnEl.classList?.remove('btn-busy');
+    btnEl.removeAttribute?.('aria-busy');
     btnEl.replaceChildren(...origNodes);
     if (statusEl) {
       statusEl.textContent = origStatus || '● Hazır';

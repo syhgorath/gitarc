@@ -9,6 +9,7 @@ import (
 )
 
 func TestDetectDefaultBranchPrefersRemoteHEAD(t *testing.T) {
+	t.Parallel()
 	dir, run := newGitHubLikeRepo(t)
 	ctx := context.Background()
 
@@ -35,6 +36,7 @@ func TestDetectDefaultBranchPrefersRemoteHEAD(t *testing.T) {
 }
 
 func TestDetectDefaultBranchMasterRepo(t *testing.T) {
+	t.Parallel()
 	dir, run := newGitHubLikeRepo(t)
 	run("branch", "-m", "main", "master")
 	run("push", "-u", "origin", "master")
@@ -47,6 +49,7 @@ func TestDetectDefaultBranchMasterRepo(t *testing.T) {
 // Varsayılan dal develop iken dal diff'i develop'a göre alınmalı; eskiden sabit origin/main kullanılıyordu ve
 // main'de olmayan develop commit'leri dalın değişikliğiymiş gibi görünüyordu.
 func TestBranchDiffUsesTheRealDefaultBranch(t *testing.T) {
+	t.Parallel()
 	dir, run := newGitHubLikeRepo(t)
 	write := func(name, body string) {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0644); err != nil {

@@ -11,6 +11,7 @@ import (
 )
 
 func TestAssignLanesIntervalPacking(t *testing.T) {
+	t.Parallel()
 	branches := []model.BranchArc{
 		{ID: "long-open", Name: "feat/long", Hemisphere: "upper", State: "open", StartSpineIndex: 0, EndSpineIndex: 5},
 		{ID: "short-merged", Name: "fix/short", Hemisphere: "upper", State: "merged", StartSpineIndex: 1, EndSpineIndex: 2},
@@ -40,6 +41,7 @@ func TestAssignLanesIntervalPacking(t *testing.T) {
 }
 
 func TestExtractCILog(t *testing.T) {
+	t.Parallel()
 	raw := `2026-11-16T07:12:05.110Z === RUN   TestShellGoldCompare
 2026-11-16T07:12:06.489Z     compare_test.go:118: mismatch on key 'hardening_pve_apply'
 2026-11-16T07:12:06.520Z --- FAIL: TestShellGoldCompare (0.42s)
@@ -73,6 +75,7 @@ func TestExtractCILog(t *testing.T) {
 }
 
 func TestCrossPRCollisions(t *testing.T) {
+	t.Parallel()
 	branches := []model.BranchArc{
 		{ID: "a", Name: "feat/a", State: "open", PR: &model.PRStatus{Number: 10}, ChangedFiles: []string{"CHANGELOG.md", "a.go"}},
 		{ID: "b", Name: "feat/b", State: "open", PR: &model.PRStatus{Number: 11}, ChangedFiles: []string{"CHANGELOG.md", "b.go"}},
@@ -93,6 +96,7 @@ func TestCrossPRCollisions(t *testing.T) {
 }
 
 func TestParseMergeTreeOutput(t *testing.T) {
+	t.Parallel()
 	if c := ParseMergeTreeOutput(0, "tree-oid\n"); c != nil {
 		t.Fatalf("expected nil conflict on clean merge-tree, got %+v", c)
 	}
@@ -111,6 +115,7 @@ CONFLICT (content): Merge conflict in go.mod
 }
 
 func TestSimulationLifecycleActions(t *testing.T) {
+	t.Parallel()
 	mgr := NewManager("")
 	snap, err := mgr.Snapshot()
 	if err != nil {
@@ -194,6 +199,7 @@ func TestSimulationLifecycleActions(t *testing.T) {
 }
 
 func TestCollectLiveRepoTemp(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git binary not installed")
 	}
@@ -258,6 +264,7 @@ func TestCollectLiveRepoTemp(t *testing.T) {
 }
 
 func TestSimulationDeleteBranch(t *testing.T) {
+	t.Parallel()
 	mgr := NewManager("")
 	snap, err := mgr.DeleteBranch("br-local-exp")
 	if err != nil {
@@ -274,6 +281,7 @@ func TestSimulationDeleteBranch(t *testing.T) {
 }
 
 func TestFixCIAndMergeLock(t *testing.T) {
+	t.Parallel()
 	mgr := NewManager("")
 	if _, err := mgr.MergeBranch("br-open-422", ""); err == nil {
 		t.Fatalf("expected MergeBranch to fail while CI status is FAILURE")
@@ -297,6 +305,7 @@ func TestFixCIAndMergeLock(t *testing.T) {
 }
 
 func TestCheckoutEditPRAndAmendCommit(t *testing.T) {
+	t.Parallel()
 	mgr := NewManager("")
 	// Non-HEAD branch cannot amend commit
 	if _, err := mgr.AmendLastCommit("br-local-wip", "updated msg"); err == nil {
@@ -339,6 +348,7 @@ func TestCheckoutEditPRAndAmendCommit(t *testing.T) {
 }
 
 func TestParseUpstreamTrack(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		track  string
 		ahead  int
@@ -360,6 +370,7 @@ func TestParseUpstreamTrack(t *testing.T) {
 }
 
 func TestExtractRunIDFromURL(t *testing.T) {
+	t.Parallel()
 	u := "https://github.com/syhgorath/gitarc/actions/runs/1198432109/job/334455"
 	if got := extractRunIDFromURL(u); got != "1198432109" {
 		t.Fatalf("expected 1198432109, got %q", got)
@@ -370,6 +381,7 @@ func TestExtractRunIDFromURL(t *testing.T) {
 }
 
 func TestValidateBranchName(t *testing.T) {
+	t.Parallel()
 	valid := []string{"feat/dogfooding", "fix/v0.2.0-track", "chore_ci"}
 	for _, name := range valid {
 		if err := validateBranchName(name); err != nil {
@@ -385,6 +397,7 @@ func TestValidateBranchName(t *testing.T) {
 }
 
 func TestCollectLiveRepoRemoteOnlyAndConflictMutations(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git binary not installed")
 	}
@@ -535,6 +548,7 @@ func TestCollectLiveRepoRemoteOnlyAndConflictMutations(t *testing.T) {
 }
 
 func TestConflictStudioAndLiveWorktreeResolution(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git binary not installed")
 	}
@@ -698,6 +712,7 @@ func TestConflictStudioAndLiveWorktreeResolution(t *testing.T) {
 }
 
 func TestMegaRepoCacheTeamModeAndProtection(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git binary not installed")
 	}
@@ -819,6 +834,7 @@ func TestMegaRepoCacheTeamModeAndProtection(t *testing.T) {
 }
 
 func TestCommitWorkingTreeAndPromoteWithCustomPRMeta(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git binary not installed")
 	}
@@ -922,6 +938,7 @@ func TestCommitWorkingTreeAndPromoteWithCustomPRMeta(t *testing.T) {
 }
 
 func TestPruneAndDeleteAutoSwitchFromMergedHEAD(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git binary not installed")
 	}
@@ -1077,6 +1094,7 @@ func TestPruneAndDeleteAutoSwitchFromMergedHEAD(t *testing.T) {
 }
 
 func TestRealWorldSquashCrossPRAndProtectionAccuracy(t *testing.T) {
+	t.Parallel()
 	// 1. Cross-PR hesaplaması YALNIZCA açık PR'lar arasında yapılmalı (Madde 2)
 	branches := []model.BranchArc{
 		{
@@ -1211,6 +1229,7 @@ func TestRealWorldSquashCrossPRAndProtectionAccuracy(t *testing.T) {
 }
 
 func TestCommitWorkingTreeMergedBranchProtectionAndSwitchOriginMain(t *testing.T) {
+	t.Parallel()
 	m := NewManager("") // simulation manager
 
 	// 1. Simülasyonda birleşmiş (merged) bir dal üzerine pushAndPR denemesi engellenmeli
@@ -1256,6 +1275,7 @@ func TestCommitWorkingTreeMergedBranchProtectionAndSwitchOriginMain(t *testing.T
 }
 
 func TestGuardConfigAndSecretBlockingRules(t *testing.T) {
+	t.Parallel()
 	cfg := LoadGuardConfig(".")
 
 	if !cfg.NoGitAddAll {
@@ -1362,6 +1382,7 @@ func TestGuardConfigAndSecretBlockingRules(t *testing.T) {
 }
 
 func TestProposeCommitRulesAndCoAuthor(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	bareDir := filepath.Join(tempDir, "bare.git")
 	workDir := filepath.Join(tempDir, "work")

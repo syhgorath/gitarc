@@ -456,12 +456,30 @@ body {
   cursor: not-allowed;
 }
 
-.btn.btn-busy {
-  opacity: 0.88;
+@keyframes btnSpin {
+  to { transform: rotate(360deg); }
+}
+
+.btn-busy {
+  opacity: 0.92;
   cursor: wait !important;
   pointer-events: none;
-  filter: brightness(1.15);
+  filter: brightness(1.1);
   animation: pulseRunningRing 1.4s infinite ease-in-out;
+}
+
+.btn-busy::before {
+  content: "";
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 6px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  vertical-align: -1px;
+  flex-shrink: 0;
+  animation: btnSpin 0.7s linear infinite;
 }
 
 .cap-badge-ai {

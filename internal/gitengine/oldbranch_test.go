@@ -9,6 +9,7 @@ import (
 // Eskiden başlangıç noktası omurga penceresinin dışındaysa dal sessizce omurganın ucuna (lastSpine-1) konuyordu:
 // 14+ commit önce ayrılmış unutulmuş dal, sanki yeni ayrılmış gibi çiziliyordu.
 func TestOldOpenBranchIsAnchoredHonestlyNotAtTheTip(t *testing.T) {
+	t.Parallel()
 	dir, run := newGitHubLikeRepo(t)
 	// Eski bir dal ayır (ana dalın EN ESKİ noktasından), sonra ana dala 20 commit ekle.
 	run("branch", "feat/forgotten")
@@ -86,6 +87,7 @@ func TestOldOpenBranchIsAnchoredHonestlyNotAtTheTip(t *testing.T) {
 // Merge-base ilk-ebeveyn omurgasında değil ama yakın bir birleşmenin yan geçmişinde: dal pencerenin başına değil, o
 // birleşmenin düğümüne bağlanmalı ve "pencere dışı" sayılmamalı.
 func TestBranchBasedOnASideCommitAnchorsAtTheMergeThatBroughtItIn(t *testing.T) {
+	t.Parallel()
 	dir, run := newGitHubLikeRepo(t)
 	write := func(name string) {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(name+"\n"), 0644); err != nil {
