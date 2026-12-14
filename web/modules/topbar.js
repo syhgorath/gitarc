@@ -135,7 +135,8 @@ function renderSyncBadge(snap) {
   }
   const stepsEl = document.getElementById('canvas-sync-steps');
   if (stepsEl) {
-    stepsEl.hidden = m.steps.length === 0;
+    // Tüm adımlar temiz ve dal senkronken tek satır sakin hap göster; çalışan/hatalı adım varsa 2. satırı aç
+    stepsEl.hidden = m.steps.length === 0 || m.healthy;
     stepsEl.innerHTML = m.steps
       .map((i) => `<span class="sync-step ${i.tone}" title="${esc(i.title)}">${esc(i.text)}</span>`)
       .join('');
@@ -168,7 +169,7 @@ export function renderTopbar(callbacks = {}) {
   document.body.classList.toggle('no-project', view.noProject);
   document.body.classList.toggle('demo-mode', view.demo);
 
-  if (el.modeBadge) el.modeBadge.textContent = `${snap.repo.name} · ${modeLabel(snap.repo, state.offlineMode)}`;
+  if (el.modeBadge) el.modeBadge.textContent = modeLabel(snap.repo, state.offlineMode);
   if (el.engineStatus) el.engineStatus.textContent = snap.repo.mode === 'live' ? '● Canlı Repo Bağlı' : (snap.repo.mode === 'none' ? '● Proje yok' : '● Simülasyon Hazır');
 
   renderRepoSelect(snap);
@@ -185,7 +186,10 @@ export function renderTopbar(callbacks = {}) {
   if (el.pruneCount) el.pruneCount.textContent = String(cleanable);
 
   const btnPrune = document.getElementById('btn-prune-gone');
-  if (btnPrune) btnPrune.disabled = cleanable === 0 && snap.repo.mode !== 'live';
+  if (btnPrune) {
+    btnPrune.disabled = cleanable === 0 && snap.repo.mode !== 'live';
+    btnPrune.className = cleanable > 0 ? 'btn warn' : 'btn ghost';
+  }
   const btnSync = document.getElementById('btn-sync-spine');
   if (btnSync) btnSync.disabled = snap.repo.mode !== 'live' && snap.repo.ahead === 0 && snap.repo.behind === 0;
 
@@ -212,8 +216,6 @@ export function renderTopbar(callbacks = {}) {
     el.btnUpdateCheck.textContent = ver.text;
     el.btnUpdateCheck.className = ver.className;
   }
-
-  if (el.perfCacheBadge) el.perfCacheBadge.textContent = `⚡ ${snap.repo.cacheHits || 0} SHA hit`;
 
   renderSyncBadge(snap);
 }

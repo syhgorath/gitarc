@@ -59,7 +59,7 @@ export function initElements() {
     'dock-tab-actions', 'dock-radar-count', 'dock-log-count', 'dock-action-count',
     'dock-toggle-btn', 'dock-clear-btn', 'dock-pane-radar', 'dock-pane-logs',
     'dock-pane-actions', 'dock-logs-stream', 'dock-actions-stream', 'inspector-detail',
-    'prune-count', 'drag-hint', 'zoom-reset',
+    'prune-count', 'zoom-reset',
     'toggle-merged-arches', 'create-branch-modal', 'new-branch-form', 'new-branch-name',
     'new-branch-base', 'toast-stack', 'conflict-studio-modal', 'studio-branch-badge',
     'studio-file-tabs', 'studio-guide-box', 'studio-guide-text', 'studio-strategy-bar',
@@ -68,7 +68,7 @@ export function initElements() {
     'mcp-connect-modal', 'mcp-config-snippet', 'mcp-gated', 'mcp-skills',
     'btn-publish', 'publish-modal', 'publish-body', 'btn-queue', 'queue-modal', 'queue-candidates', 'queue-result',
     'logs-modal', 'logs-list', 'btn-protect-branch', 'btn-main-ci', 'btn-no-project-add', 'loading-hint', 'btn-update-check',
-    'lens-path-input', 'perf-cache-badge', 'security-update-modal', 'sec-prot-badge',
+    'lens-path-input', 'security-update-modal', 'sec-prot-badge',
     'sec-prot-summary', 'prot-profiles', 'prot-checks', 'prot-now', 'prot-changes', 'prot-notes', 'btn-enable-protection', 'sec-team-chip', 'sec-update-status',
     'sec-update-cmd', 'btn-run-update-check', 'btn-apply-update', 'sec-update-note', 'sec-copy-update-cmd', 'btn-add-project', 'btn-remove-project', 'add-project-modal',
     'add-project-form', 'project-path-input', 'project-name-input', 'add-proj-close',
@@ -122,7 +122,6 @@ export function initElements() {
   el.dockActionsStream = el['dock-actions-stream'];
   el.detail = el['inspector-detail'];
   el.pruneCount = el['prune-count'];
-  el.dragHint = el['drag-hint'];
   // Rozetin gerçek kimliği btn-canvas-sync'tir ('spine-sync-badge' yalnızca CSS sınıfıdır). Eski eşleme
   // hiçbir öğeyi bulamadığı için rozet güncellenmiyor, hep HTML'deki "(Synced)" metnini gösteriyordu.
   el.spineSyncBadge = el['btn-canvas-sync'];
@@ -179,7 +178,6 @@ export function initElements() {
   el.loadingHint = el['loading-hint'];
   el.btnUpdateCheck = el['btn-update-check'];
   el.lensPathInput = el['lens-path-input'];
-  el.perfCacheBadge = el['perf-cache-badge'];
   el.securityUpdateModal = el['security-update-modal'];
   el.secProtBadge = el['sec-prot-badge'];
   el.secProtSummary = el['sec-prot-summary'];

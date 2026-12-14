@@ -128,6 +128,8 @@ export function studioDetailHtml(b) {
   const branchTypeLabel = studioBranchTypeLabel(b);
   const ciStepsHtml = studioCiStepsHtml(b);
   const actionButtonsHtml = studioActionsHtml(b);
+  const author = (b.author || b.pr?.author || '').trim();
+  const shaText = b.localSha ? b.localSha.slice(0, 7) : (b.mergeSha ? b.mergeSha.slice(0, 7) : (b.baseSha ? b.baseSha.slice(0, 7) : 'HEAD'));
   return `
     <div class="studio-detail-card">
       <div class="studio-card-row">
@@ -135,8 +137,8 @@ export function studioDetailHtml(b) {
         <span class="chip sm accent">${esc(branchTypeLabel)}</span>
       </div>
       <div class="studio-card-row">
-        <span class="studio-author-pill">👤 ${esc(b.author || 'Geliştirici')}</span>
-        <span class="studio-sha-badge">${esc(b.localSha ? b.localSha.slice(0, 7) : (b.baseSha ? b.baseSha.slice(0, 7) : 'HEAD'))}</span>
+        ${author ? `<span class="studio-author-pill">👤 ${esc(author)}</span>` : '<span class="studio-author-pill"></span>'}
+        <span class="studio-sha-badge">${esc(shaText)}</span>
       </div>
       ${ciStepsHtml}
       ${actionButtonsHtml}

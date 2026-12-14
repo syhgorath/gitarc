@@ -88,6 +88,19 @@ export function computeSceneBounds({ nodes, visibleBranches, apexLayout, branchC
   return { minY, sceneW, sceneH, maxSpineIdx };
 }
 
+// Omurga commit düğümünün altındaki kısa etiket: tekrar eden "Merge pull request #N from user/..." ön ekini ayıklar.
+export function spineNodeLabel(subject) {
+  const s = String(subject || '').trim();
+  const pr = s.match(/^Merge pull request #(\d+) from [^/\s]+\/(\S+)/i);
+  if (pr) {
+    const shortBranch = pr[2].includes('/') ? pr[2].split('/').slice(1).join('/') : pr[2];
+    return truncate(`#${pr[1]} ${shortBranch}`, 19);
+  }
+  const br = s.match(/^Merge branch '([^']+)'/i);
+  if (br) return truncate(`merge ${br[1]}`, 19);
+  return truncate(s, 19);
+}
+
 // Birleşmiş dalın yerelde kalan kopyası için alt rayda kesikli "kalıntı" yolu.
 export function remnantGeometry(b, geom) {
   const mergeX = geom.endX || xOfSpine(b.endSpineIndex || b.startSpineIndex || 0);
@@ -345,7 +358,7 @@ function renderNodes(nodes, onSelectNode, ciBadge = null) {
       x: cx,
       y: MAIN_Y + 23,
       class: 'svg-node-label',
-    }, truncate(n.subject, 19)));
+    }, spineNodeLabel(n.subject)));
 
     if (ciBadge && ciBadge.sha === n.shortSha) {
       // Merge sonrası main testleri: yalnızca SHA'sı eşleşen düğümün altında (eski düğümlerde "yeşil" iddia edilmez).

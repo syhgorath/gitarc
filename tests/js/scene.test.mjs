@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { state } from '../../web/modules/state.js';
 import { MAIN_Y } from '../../web/modules/constants.js';
 import { layoutSpinePositions, layoutBranchCrowd, layoutOpenApexPositions } from '../../web/modules/layout.js';
-import { selectVisibleBranches, drawOrder, computeSceneBounds, remnantGeometry, nodeVisual } from '../../web/modules/scene.js';
+import { selectVisibleBranches, drawOrder, computeSceneBounds, remnantGeometry, nodeVisual, spineNodeLabel } from '../../web/modules/scene.js';
 
 const merged = (id, s, e, lane = 1, hemisphere = 'upper') => ({ id, name: id, state: 'merged', hemisphere, lane, startSpineIndex: s, endSpineIndex: e });
 const open = (id, s, e, hemisphere = 'upper', lane = 1) => ({ id, name: id, state: 'open', hemisphere, lane, startSpineIndex: s, endSpineIndex: e });
@@ -78,4 +78,10 @@ test('nodeVisual: latest node is biggest and highlighted; merge/head variants', 
   assert.deepEqual(nodeVisual({ isMerge: true }, 1, 3), { isLatest: false, className: 'svg-node-circle merge-node', r: 7 });
   assert.deepEqual(nodeVisual({ isHead: true }, 0, 3), { isLatest: false, className: 'svg-node-circle head-node', r: 5.5 });
   assert.deepEqual(nodeVisual({ isMerge: true }, 2, 3), { isLatest: true, className: 'svg-node-circle merge-node head-node', r: 8.5 });
+});
+
+test('spineNodeLabel: compacts repetitive Merge pull request and Merge branch subjects', () => {
+  assert.equal(spineNodeLabel('Merge pull request #169 from syhgorath/feat/btn-spinner'), '#169 btn-spinner');
+  assert.equal(spineNodeLabel("Merge branch 'fix/auth'"), 'merge fix/auth');
+  assert.equal(spineNodeLabel('feat: normal commit'), 'feat: normal commit');
 });
