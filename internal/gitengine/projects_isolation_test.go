@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"gitarc/internal/model"
 )
@@ -21,6 +22,7 @@ func isoHome(t *testing.T) {
 	h := t.TempDir()
 	t.Setenv("HOME", h)
 	t.Setenv("USERPROFILE", h)
+	t.Cleanup(func() { settleBackground(20 * time.Second) })
 }
 
 func isoSame(a, b string) bool {

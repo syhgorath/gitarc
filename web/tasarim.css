@@ -4457,8 +4457,15 @@ body.no-project .loading-hint {
 .svg-queue-landing-txt { font-family: var(--mono); font-size: 9.5px; font-weight: 700; fill: var(--warn); text-anchor: middle; }
 @media (prefers-reduced-motion: no-preference) {
   .svg-queue-target-path { animation: queue-target-flow 1.2s linear infinite; }
+  .svg-companion-route-path { animation: queue-target-flow 1.4s linear infinite; }
 }
 @keyframes queue-target-flow { to { stroke-dashoffset: -24; } }
+
+/* Yerel eşlik kartından hedef PR'a giden kesik rota oku */
+.svg-companion-route { pointer-events: none; }
+.svg-companion-route-path { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 5; stroke-linecap: round; opacity: .9; }
+.svg-companion-arrow-head { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.svg-companion-route-txt { font-family: var(--mono); font-size: 9.5px; font-weight: 700; fill: var(--accent); text-anchor: start; }
 
 /* Hata Radarı: işlem hatası kartları (günlükteki hatalar) */
 .radar-card.action-failure .rc-count { font-family: var(--mono); font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--warn-border); color: var(--warn); background: var(--warn-weak); }
