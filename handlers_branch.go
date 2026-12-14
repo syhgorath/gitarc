@@ -168,6 +168,21 @@ func (a *App) handleGetDiff(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, diff)
 }
 
+func (a *App) handleDropStash(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Ref string `json:"ref"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	snap, err := a.mgr.DropStash(req.Ref)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, snap)
+}
+
 func (a *App) handleDismissProposal(w http.ResponseWriter, r *http.Request) {
 	snap, err := a.mgr.DismissProposal()
 	if err != nil {

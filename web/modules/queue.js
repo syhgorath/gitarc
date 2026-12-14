@@ -4,6 +4,7 @@
 import { state, el } from './state.js';
 import { apiCall } from './api.js';
 import { showToast, runWithBtnBusy } from './utils.js';
+import { t, getLang } from './i18n.js';
 
 const view = { order: [], included: new Set(), seq: 0, stepSeq: 0, onApply: null };
 
@@ -23,10 +24,10 @@ export function pruneQueueView(order, included, snap) {
 /** Adımın görünümü: durum rozeti metni/tonu ve ayrıntı satırları (saf model, testlenebilir). */
 export function queueStepModel(it) {
   const status = it.status === 'clean'
-    ? { text: '✓ Temiz', tone: 'ok' }
+    ? { text: t('queue.clean'), tone: 'ok' }
     : it.status === 'conflict'
-      ? { text: '⚠ Çakışır', tone: 'warn' }
-      : { text: '? Bilinmiyor', tone: '' };
+      ? { text: t('queue.conflict'), tone: 'warn' }
+      : { text: t('queue.unknown'), tone: '' };
   const details = [];
   if (it.status !== 'clean' && it.reason) details.push(it.reason);
   if (it.conflictFiles?.length) details.push(`Çakışan dosyalar: ${it.conflictFiles.join(', ')}`);
@@ -136,9 +137,13 @@ export function runStatusModel(run) {
 
 /** Plan başlığı: kuyruğun nerede durduğunu tek cümlede söyler. */
 export function queueSummaryText(plan) {
-  if (!plan || !plan.items?.length) return 'Kuyruğa girecek açık PR/dal yok.';
-  if (plan.stopsAt === 0) return `✓ ${plan.items.length} dalın tamamı sırayla temiz birleşir.`;
-  return `${plan.mergeable} dal sorunsuz birleşir; kuyruk ${plan.stopsAt}. sırada durur.`;
+  if (!plan || !plan.items?.length) return t('queue.summaryEmpty');
+  if (plan.stopsAt === 0) return getLang() === 'en'
+    ? `✓ All ${plan.items.length} branch(es) merge cleanly in order.`
+    : `✓ ${plan.items.length} dalın tamamı sırayla temiz birleşir.`;
+  return getLang() === 'en'
+    ? `${plan.mergeable} branch(es) merge cleanly; queue stops at #${plan.stopsAt}.`
+    : `${plan.mergeable} dal sorunsuz birleşir; kuyruk ${plan.stopsAt}. sırada durur.`;
 }
 
 function appendText(parent, tag, text, cls) {
@@ -164,7 +169,7 @@ function renderCandidates() {
   const truncNote = openPRsTruncationNote(state.snapshot);
   if (truncNote) appendText(box, 'div', truncNote, 'prot-note');
   if (!view.order.length) {
-    appendText(box, 'div', 'Kuyruğa girecek açık PR yok.', 'prot-note');
+    appendText(box, 'div', t('modal.queue.empty'), 'prot-note');
     return;
   }
   view.order.forEach((id, idx) => {
@@ -215,7 +220,7 @@ function renderPlan(plan, errorText) {
     const runBtn = document.createElement('button');
     runBtn.type = 'button';
     runBtn.className = 'btn ghost sm queue-run-btn';
-    runBtn.textContent = '▶ Kuyruğu çalıştır (ilk sorunda durur)';
+    runBtn.textContent = t('modal.queue.runBtn');
     runBtn.disabled = Boolean(run.active);
     runBtn.addEventListener('click', () => showRunPlan());
     box.appendChild(runBtn);
@@ -235,7 +240,7 @@ function renderPlan(plan, errorText) {
       const stepBtn = document.createElement('button');
       stepBtn.type = 'button';
       stepBtn.className = 'btn ghost sm queue-step-btn';
-      stepBtn.textContent = '▶ Sıradaki adımı planla';
+      stepBtn.textContent = t('modal.queue.stepBtn');
       stepBtn.addEventListener('click', () => showStepPlan(it, step));
       step.appendChild(stepBtn);
     }
@@ -546,7 +551,7 @@ export async function refreshQueuePlan() {
     renderPlan({ items: [], stopsAt: 0, notes: [] });
     return;
   }
-  if (el.queueResult) { el.queueResult.textContent = ''; appendText(el.queueResult, 'div', '⏳ Plan hesaplanıyor...', 'prot-note'); }
+  if (el.queueResult) { el.queueResult.textContent = ''; appendText(el.queueResult, 'div', t('modal.queue.calculating'), 'prot-note'); }
   try {
     const plan = await planCall(ids);
     if (my === view.seq) renderPlan(plan);

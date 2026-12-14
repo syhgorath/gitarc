@@ -67,10 +67,10 @@ test('badgeModel priority: CI failed > conflict > CI running > origin gone > low
   assert.equal(badgeModel(open('a', { originGone: true })).text, 'origin: gone');
   assert.equal(badgeModel(open('a', { state: 'gone' })).text, 'origin: gone');
   const lower = (extra) => badgeModel(open('a', { hemisphere: 'lower', ...extra }));
-  assert.equal(lower({ id: 'local-wip-working-tree' }).text, 'Yerel Taslak · Uncommitted');
-  assert.equal(lower({ aheadMain: 0, uncommittedCount: 0 }).text, '✓ main ile Senkronize');
-  assert.equal(lower({ aheadMain: 0, uncommittedCount: 3 }).text, '🌱 Yeni Yerel Dal');
-  assert.equal(lower({ aheadMain: 2 }).text, 'Yarım Parabol · Local');
+  assert.equal(lower({ id: 'local-wip-working-tree' }).text, 'Uncommitted · No PR');
+  assert.equal(lower({ aheadMain: 0, uncommittedCount: 0 }).text, '✓ Synced with main');
+  assert.equal(lower({ aheadMain: 0, uncommittedCount: 3 }).text, '🌱 Fresh Local Branch');
+  assert.equal(lower({ aheadMain: 2 }).text, 'Committed · No PR');
   assert.equal(lower({}).tone, 'purple');
   assert.deepEqual(badgeModel(open('a', { pr: pr(4, 'APPROVED') })), { tone: 'sky', pulse: false, text: 'PR #4 · APPROVED' });
   assert.equal(badgeModel(open('a')).text, 'Remote Ray');
@@ -149,7 +149,7 @@ test('openCardModel assembles class, title, badge, sub text and alerts', () => {
   assert.match(m.html, /<div class="cap-alerts">/);
   assert.equal(m.isWorkingTreeWip, false);
   assert.equal(openCardModel(open('local-wip-working-tree', { hemisphere: 'lower' }), { tone: 'x' }).isWorkingTreeWip, true);
-  assert.match(openCardModel(open('local-wip-working-tree', { hemisphere: 'lower' }), { tone: 'x' }).html, /✏️ Çalışma Alanı/);
+  assert.match(openCardModel(open('local-wip-working-tree', { hemisphere: 'lower' }), { tone: 'x' }).html, /✏️ Working Tree/);
   assert.doesNotMatch(openCardModel(open('plain', { hasLocal: true }), { tone: 'x' }).html, /cap-alerts/, 'no alerts container when there is nothing to warn about');
 });
 
@@ -204,8 +204,8 @@ test('whereModel: local chip says missing / equal / ahead and dirty / HEAD', () 
   assert.equal(whereModel(ob({ aheadMain: 3, uncommittedCount: 2 })).local.text, '💻 ↑3 · 2 dirty');
   assert.equal(whereModel(ob({ aheadMain: 1, isHead: true })).local.text, '💻 ↑1 · HEAD');
   const wip = whereModel({ id: 'local-wip-working-tree', name: 'wip', state: 'open', hemisphere: 'lower', hasLocal: true, uncommittedCount: 4 });
-  assert.equal(wip.remote.text, '☁ Uzakta yok');
-  assert.equal(wip.local.text, '💻 4 dosya');
+  assert.equal(wip.remote.text, '☁ No remote');
+  assert.equal(wip.local.text, '💻 4 files');
 });
 
 test('the open card carries the Uzak / Yerel row and escapes hostile data', () => {

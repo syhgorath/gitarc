@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { state } from '../../web/modules/state.js';
 import { MAIN_Y } from '../../web/modules/constants.js';
 import { layoutSpinePositions, layoutBranchCrowd, layoutOpenApexPositions } from '../../web/modules/layout.js';
-import { selectVisibleBranches, drawOrder, computeSceneBounds, remnantGeometry, nodeVisual, spineNodeLabel } from '../../web/modules/scene.js';
+import { selectVisibleBranches, drawOrder, computeSceneBounds, remnantGeometry, companionRouteGeometry, nodeVisual, spineNodeLabel } from '../../web/modules/scene.js';
 
 const merged = (id, s, e, lane = 1, hemisphere = 'upper') => ({ id, name: id, state: 'merged', hemisphere, lane, startSpineIndex: s, endSpineIndex: e });
 const open = (id, s, e, hemisphere = 'upper', lane = 1) => ({ id, name: id, state: 'open', hemisphere, lane, startSpineIndex: s, endSpineIndex: e });
@@ -84,4 +84,15 @@ test('spineNodeLabel: compacts repetitive Merge pull request and Merge branch su
   assert.equal(spineNodeLabel('Merge pull request #169 from syhgorath/feat/btn-spinner'), '#169 btn-spinner');
   assert.equal(spineNodeLabel("Merge branch 'fix/auth'"), 'merge fix/auth');
   assert.equal(spineNodeLabel('feat: normal commit'), 'feat: normal commit');
+});
+
+test('companionRouteGeometry: connects lower local fix apex upward to parent PR apex', () => {
+  const aligned = companionRouteGeometry({ apexX: 500, apexY: 360 }, { apexX: 500, apexY: 180 });
+  assert.match(aligned.d, /^M 500 353 C 546 /);
+  assert.ok(aligned.mx > 500, 'vertically aligned route curves to the right of spine');
+  assert.ok(aligned.my > 180 && aligned.my < 360);
+
+  const offset = companionRouteGeometry({ apexX: 400, apexY: 360 }, { apexX: 540, apexY: 180 });
+  assert.match(offset.d, /^M 400 353 C 400 /);
+  assert.ok(offset.mx > 400 && offset.mx < 540);
 });

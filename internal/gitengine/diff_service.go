@@ -109,6 +109,20 @@ func (m *Manager) getDiffLive(live *repoEntry, target, diffType string) (model.D
 	target = strings.TrimSpace(target)
 	diffType = strings.TrimSpace(diffType)
 
+	if diffType == "stash" {
+		if err := validateStashRef(target); err != nil {
+			return model.DiffResult{}, err
+		}
+		out, _, err := runCmd(ctx, live.path, "git", "stash", "show", "-p", "--include-untracked", "--color=never", target)
+		if err != nil {
+			out, _, err = runCmd(ctx, live.path, "git", "stash", "show", "-p", "--color=never", target)
+			if err != nil {
+				return model.DiffResult{}, fmt.Errorf("stash diff alınamadı (%s): %w", target, err)
+			}
+		}
+		return ParseDiffOutput(out, target, "stash", "Stash "+target), nil
+	}
+
 	if target == "" || diffType == "working-tree" || target == "local-wip-working-tree" || target == "wip/working-tree" {
 		title := "Çalışma Alanı (Kaydedilmemiş Değişiklikler)"
 		out, _, err := runCmd(ctx, live.path, "git", "diff", "-M", "--color=never", "HEAD")

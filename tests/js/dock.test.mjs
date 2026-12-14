@@ -6,7 +6,7 @@ import { logBadgeModel } from '../../web/modules/dock.js';
 
 test('no errors: plain count, no red', () => {
   const m = logBadgeModel([{ level: 'ok' }, { level: 'info' }, { level: 'warn' }]);
-  assert.deepEqual(m, { count: 3, errors: 0, tone: '', title: 'Hata yok' });
+  assert.deepEqual(m, { count: 3, errors: 0, tone: '', title: 'No errors' });
 });
 
 test('any error turns the badge red and the tooltip says how many; the count stays the total', () => {
@@ -14,7 +14,7 @@ test('any error turns the badge red and the tooltip says how many; the count sta
   assert.equal(m.count, 3);
   assert.equal(m.errors, 2);
   assert.equal(m.tone, 'danger');
-  assert.equal(m.title, '2 hata içeriyor');
+  assert.equal(m.title, '2 error(s)');
 });
 
 test('empty and missing input', () => {
@@ -100,7 +100,7 @@ test('action failures: limit and missing input', () => {
 });
 
 // ---- çözülmüş eski hatalar ve kalıcı kapatma ----
-import { isResolvedError, loadRadarDismissed, saveRadarDismissed, radarDismissedKey } from '../../web/modules/dock.js';
+import { isResolvedError, loadRadarDismissed, saveRadarDismissed, radarDismissedKey, buildCIFailurePrompt } from '../../web/modules/dock.js';
 
 const okLog = (id, action, message, extra = {}) => ({ id: `log-${id}`, level: 'ok', action, message, timestamp: '21:00:0' + id, ...extra });
 
@@ -134,4 +134,34 @@ test('kapatılan kartlar proje başına kalıcı: yeniden yükleyince geri gelme
   assert.deepEqual(loadRadarDismissed(storage, 'proj-c'), {});
   assert.deepEqual(loadRadarDismissed(null, 'x'), {});
   assert.doesNotThrow(() => saveRadarDismissed(null, 'x', { a: 'b' }));
+});
+
+test('buildCIFailurePrompt: formats branch, PR, workflow/step, digest and log for PR and main CI failures', () => {
+  const prPrompt = buildCIFailurePrompt(
+    { kind: 'ci_failure', branchName: 'feat/auth', url: 'https://github.com/org/repo/actions/runs/99' },
+    {
+      name: 'feat/auth',
+      pr: {
+        number: 42,
+        title: 'Add OAuth',
+        ci: { workflowName: 'CI', failedStep: 'go test', failureSummary: 'TestAuth failed', rawLog: '--- FAIL: TestAuth (0.1s)\nexpected 200' },
+      },
+    },
+    { name: 'GitArc', defaultBranch: 'main' },
+  );
+  assert.match(prPrompt, /feat\/auth/);
+  assert.match(prPrompt, /PR #42: Add OAuth/);
+  assert.match(prPrompt, /CI › go test/);
+  assert.match(prPrompt, /TestAuth failed/);
+  assert.match(prPrompt, /--- FAIL: TestAuth/);
+  assert.match(prPrompt, /do not open a separate PR/);
+
+  const mainPrompt = buildCIFailurePrompt(
+    { kind: 'main_ci_failure', branchName: 'main', detail: 'main build broken', url: 'https://github.com/org/repo/actions/runs/100' },
+    null,
+    { name: 'GitArc', defaultBranch: 'main' },
+  );
+  assert.match(mainPrompt, /default branch `main`/);
+  assert.match(mainPrompt, /main build broken/);
+  assert.match(mainPrompt, /runs\/100/);
 });

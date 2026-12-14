@@ -2,6 +2,7 @@
 import { state, el } from './state.js';
 import { esc, truncate, showToast } from './utils.js';
 import { apiCall } from './api.js';
+import { t, getLang, localizeServerText } from './i18n.js';
 
 // Radar kartındaki CI özeti: önce ayıklanan GERÇEK hata (test adı + dosya:satır + mesaj), yoksa ham logun atlanmamış ilk satırları.
 export function ciSnippetOf(ci) {
@@ -54,7 +55,7 @@ export function logBadgeModel(logs) {
     count: list.length,
     errors,
     tone: errors > 0 ? 'danger' : '',
-    title: errors > 0 ? `${errors} hata içeriyor` : 'Hata yok',
+    title: errors > 0 ? (getLang() === 'en' ? `${errors} error(s)` : `${errors} hata içeriyor`) : t('dock.noErrors'),
   };
 }
 
@@ -85,16 +86,16 @@ export function renderDockStreams() {
   if (el.dockLogsStream) {
     el.dockLogsStream.innerHTML = '';
     if (logs.length === 0) {
-      el.dockLogsStream.innerHTML = '<div class="empty-detail">Henüz sistem veya Git logu yok.</div>';
+      el.dockLogsStream.innerHTML = `<div class="empty-detail">${esc(t('dock.emptyLogs'))}</div>`;
     } else {
       logs.slice(0, 50).forEach((l) => {
         const item = document.createElement('div');
         item.className = `dock-log-item ${l.level || 'info'}`;
         item.innerHTML = `
           <span class="dock-log-time">${esc(l.timestamp || '')}</span>
-          <span class="dock-log-act">${esc(l.action || '')}</span>
-          <span class="dock-log-msg">${esc(l.message || '')}</span>
-          ${l.detail ? `<span class="dock-log-detail">${esc(truncate(l.detail, 60))}</span>` : ''}
+          <span class="dock-log-act">${esc(localizeServerText(l.action || ''))}</span>
+          <span class="dock-log-msg">${esc(localizeServerText(l.message || ''))}</span>
+          ${l.detail ? `<span class="dock-log-detail">${esc(truncate(localizeServerText(l.detail), 60))}</span>` : ''}
         `;
         el.dockLogsStream.appendChild(item);
       });
@@ -104,16 +105,16 @@ export function renderDockStreams() {
   if (el.dockActionsStream) {
     el.dockActionsStream.innerHTML = '';
     if (actionLogs.length === 0) {
-      el.dockActionsStream.innerHTML = '<div class="empty-detail">Henüz tamamlanmış bir işlem yok. Başarılı işlemler (birleştirme, dal güncelleme, kuyruk koşusu…) burada görünür; hatalar Hata Radarı ve Sistem Loglarındadır.</div>';
+      el.dockActionsStream.innerHTML = `<div class="empty-detail">${esc(t('dock.emptyActions'))}</div>`;
     } else {
       actionLogs.forEach((a) => {
         const item = document.createElement('div');
         item.className = 'dock-log-item ok';
         item.innerHTML = `
           <span class="dock-log-time">${esc(a.timestamp || '')}</span>
-          <span class="dock-log-act">${esc(a.action || '')}</span>
-          <span class="dock-log-msg">${esc(a.branch ? a.branch + ' · ' : '')}${esc(a.message || '')}</span>
-          ${a.detail ? `<span class="dock-log-detail">${esc(truncate(a.detail, 60))}</span>` : ''}
+          <span class="dock-log-act">${esc(localizeServerText(a.action || ''))}</span>
+          <span class="dock-log-msg">${esc(a.branch ? a.branch + ' · ' : '')}${esc(localizeServerText(a.message || ''))}</span>
+          ${a.detail ? `<span class="dock-log-detail">${esc(truncate(localizeServerText(a.detail), 60))}</span>` : ''}
         `;
         el.dockActionsStream.appendChild(item);
       });
@@ -185,24 +186,24 @@ function buildFailureCard(c, callbacks) {
   const card = document.createElement('div');
   card.className = `radar-card ${c.severity} action-failure`;
   const badgeClass = c.severity === 'critical' ? 'danger' : 'warn';
-  const badgeLabel = c.severity === 'critical' ? '🚨 KRİTİK' : '⚠️ UYARI';
+  const badgeLabel = c.severity === 'critical' ? t('radar.critical') : t('radar.warn');
   card.innerHTML = `
       <div class="rc-header">
         <div class="rc-title-group">
-          <span class="rc-badge ${badgeClass}">${badgeLabel} · İşlem Hatası</span>
+          <span class="rc-badge ${badgeClass}">${badgeLabel} · ${esc(t('radar.actionError'))}</span>
           ${c.branch ? `<span class="rc-branch-badge">${esc(c.branch)}</span>` : ''}
-          <strong class="rc-title">${esc(c.title)}</strong>
+          <strong class="rc-title">${esc(localizeServerText(c.title))}</strong>
           ${c.count > 1 ? `<span class="rc-count" title="Aynı hata ${c.count} kez oldu">×${c.count}</span>` : ''}
         </div>
         <div class="rc-actions">
-          ${c.isQueue && onOpenQueue ? '<button type="button" class="rc-action-btn" data-act="open-queue">🚦 Kuyruk Penceresini Aç</button>' : ''}
-          <button type="button" class="rc-action-btn rc-dismiss" data-act="dismiss" aria-label="Kartı kapat" title="Kapat (aynı hata yeniden olursa tekrar görünür)">✕</button>
+          ${c.isQueue && onOpenQueue ? `<button type="button" class="rc-action-btn" data-act="open-queue">${esc(t('radar.openQueue'))}</button>` : ''}
+          <button type="button" class="rc-action-btn rc-dismiss" data-act="dismiss" aria-label="Dismiss" title="Dismiss">✕</button>
         </div>
       </div>
       <div class="rc-body">
-        <div class="rc-detail-text">${esc(c.message)}</div>
-        ${c.detail ? `<div class="rc-ci-snippet">${esc(truncate(c.detail, 240))}</div>` : ''}
-        <div class="rc-detail-text rc-time">${esc(c.time)} · ${esc(c.action)}</div>
+        <div class="rc-detail-text">${esc(localizeServerText(c.message))}</div>
+        ${c.detail ? `<div class="rc-ci-snippet">${esc(truncate(localizeServerText(c.detail), 240))}</div>` : ''}
+        <div class="rc-detail-text rc-time">${esc(c.time)} · ${esc(localizeServerText(c.action))}</div>
       </div>`;
   card.querySelector('[data-act="open-queue"]')?.addEventListener('click', (ev) => { ev.stopPropagation(); onOpenQueue(); });
   card.querySelector('[data-act="dismiss"]')?.addEventListener('click', (ev) => {
@@ -218,8 +219,54 @@ function buildFailureCard(c, callbacks) {
   return card;
 }
 
+export function buildCIFailurePrompt(diag, branch, repo) {
+  const lines = [];
+  const repoName = repo?.name || '';
+  const branchName = branch?.name || diag?.branchName || repo?.defaultBranch || 'main';
+  const prNum = branch?.pr?.number;
+  const prTitle = branch?.pr?.title || '';
+  const ci = branch?.pr?.ci || null;
+  const isMain = diag?.kind === 'main_ci_failure';
+
+  lines.push(isMain
+    ? `Fix the failing CI check on the default branch \`${branchName}\`${repoName ? ` in ${repoName}` : ''}.`
+    : `Fix the failing CI check on branch \`${branchName}\`${prNum ? ` (PR #${prNum}${prTitle ? `: ${prTitle}` : ''})` : ''}${repoName ? ` in ${repoName}` : ''}.`);
+  lines.push('');
+  if (ci?.workflowName || ci?.failedStep) {
+    lines.push(`- Workflow / Step: ${[ci.workflowName, ci.failedStep].filter(Boolean).join(' › ')}`);
+  }
+  const runUrl = diag?.url || ci?.url || '';
+  if (runUrl) lines.push(`- CI Run URL: ${runUrl}`);
+  const snippet = ciSnippetOf(ci);
+  if (snippet) {
+    lines.push('');
+    lines.push('### Failure Summary');
+    lines.push('```');
+    lines.push(snippet);
+    lines.push('```');
+  }
+  const rawLog = (ci?.rawLog || ci?.failedLog || '').trim();
+  if (rawLog) {
+    const trimmed = rawLog.length > 2000 ? rawLog.slice(-2000) : rawLog;
+    lines.push('');
+    lines.push('### CI Log Excerpt');
+    lines.push('```');
+    lines.push(trimmed);
+    lines.push('```');
+  } else if (!snippet && diag?.detail) {
+    lines.push('');
+    lines.push('### Details');
+    lines.push(diag.detail.trim());
+  }
+  lines.push('');
+  lines.push(isMain
+    ? 'Please identify the root cause, fix the failing test/check, verify locally, and prepare a fix.'
+    : 'Please identify the root cause on this branch, fix the failing test/check, verify locally, and update this existing PR branch (do not open a separate PR).');
+  return lines.join('\n');
+}
+
 export function renderRadar(callbacks = {}) {
-  const { onSelectBranch, onOpenConflictStudio, onPruneGone } = callbacks;
+  const { onSelectBranch, onOpenConflictStudio, onPruneGone, onOpenDiff, onDropStash } = callbacks;
   const diags = state.snapshot?.diagnostics || [];
   const repoId = state.snapshot?.repo?.id;
   if (repoId && state.radarDismissedFor !== repoId) { // proje değişti/ilk çizim: bu projenin kalıcı kapatmalarını yükle
@@ -235,7 +282,7 @@ export function renderRadar(callbacks = {}) {
   if (diags.length === 0 && failures.length === 0) {
     const clean = document.createElement('div');
     clean.className = 'empty-detail';
-    clean.textContent = 'Radar temiz — çakışma, Cross-PR, CI veya işlem hatası yok.';
+    clean.textContent = t('dock.radarClean');
     el.radarList.appendChild(clean);
     renderDockStreams();
     return;
@@ -251,23 +298,25 @@ export function renderRadar(callbacks = {}) {
     card.className = `radar-card ${sev}`;
 
     let badgeClass = 'warn';
-    let badgeLabel = '⚠️ UYARI';
+    let badgeLabel = t('radar.warn');
     if (sev === 'critical') {
       badgeClass = 'danger';
-      badgeLabel = '🚨 KRİTİK';
+      badgeLabel = t('radar.critical');
     } else if (sev === 'info') {
       badgeClass = 'sky';
-      badgeLabel = 'ℹ️ BİLGİ';
+      badgeLabel = t('radar.info');
     }
 
-    let kindLabel = '';
-    if (d.kind === 'ci_failure') kindLabel = 'CI Test Hatası';
-    else if (d.kind === 'conflict') kindLabel = 'Merge Çakışması';
-    else if (d.kind === 'cross_pr') kindLabel = 'Cross-PR Çarpışması';
-    else if (d.kind === 'prune_candidate') kindLabel = 'Silinmiş/Kalıntı Dal';
-    else if (d.kind === 'main_ci_failure') kindLabel = 'Omurga Testleri Kırık';
-    else if (d.kind === 'stale_branch') kindLabel = 'Eskimiş Dal';
-    else if (d.kind === 'stash') kindLabel = 'Stash';
+    const kindMap = {
+      ci_failure: 'radar.kind.ci_failure',
+      conflict: 'radar.kind.conflict',
+      cross_pr: 'radar.kind.cross_pr',
+      prune_candidate: 'radar.kind.prune_candidate',
+      main_ci_failure: 'radar.kind.main_ci_failure',
+      stale_branch: 'radar.kind.stale_branch',
+      stash: 'radar.kind.stash',
+    };
+    const kindLabel = kindMap[d.kind] ? t(kindMap[d.kind]) : '';
 
     const files = d.files || b?.conflict?.files || [];
     let filesHtml = '';
@@ -277,44 +326,66 @@ export function renderRadar(callbacks = {}) {
 
     const ciSnippet = ciSnippetOf(b?.pr?.ci);
 
-    let actBtnText = '🎯 Odaklan & İncele';
+    let actBtnText = t('radar.act.inspect');
     let actAction = 'select';
     if (d.kind === 'conflict') {
-      actBtnText = '⚡ Çakışma Stüdyosu';
+      actBtnText = t('radar.act.studio');
       actAction = 'studio';
     } else if (d.kind === 'ci_failure') {
-      actBtnText = '🔍 CI Hatasını Gör';
+      actBtnText = t('radar.act.ci');
       actAction = 'select';
     } else if (d.kind === 'prune_candidate' && b?.worktreePath) {
-      actBtnText = '🎯 Dalı İncele'; // başka klasörde açık: git silmeyi reddeder, temizle düğmesi hata verirdi
+      actBtnText = t('radar.act.branch'); // başka klasörde açık: git silmeyi reddeder, temizle düğmesi hata verirdi
       actAction = 'select';
     } else if (d.kind === 'prune_candidate') {
-      actBtnText = '🧹 Dalı Temizle';
+      actBtnText = t('radar.act.prune');
       actAction = 'prune';
     } else if (d.kind === 'stash') {
       actBtnText = '';
       actAction = '';
     } else if (d.kind === 'main_ci_failure') {
-      actBtnText = '🔗 Çalıştırmayı Aç';
+      actBtnText = t('radar.act.openRun');
       actAction = 'open-url';
     }
 
     const suggestedCmd = b?.suggestedCmd || d.actionHint || '';
+    const isCI = d.kind === 'ci_failure' || d.kind === 'main_ci_failure';
+    const stashes = d.kind === 'stash' ? (state.snapshot?.repo?.stashes || []) : [];
+    const teamMode = Boolean(state.snapshot?.repo?.teamMode);
+
+    let stashRowsHtml = '';
+    if (d.kind === 'stash' && stashes.length > 0) {
+      stashRowsHtml = `
+        <div class="rc-stash-list">
+          ${stashes.map((s) => `
+            <div class="rc-stash-row">
+              <code class="rc-stash-ref">${esc(s.ref)}</code>
+              <span class="rc-stash-msg" title="${esc(s.message)}">${esc(s.message)}</span>
+              <div class="rc-stash-btns">
+                ${onOpenDiff ? `<button type="button" class="rc-action-btn" data-stash-diff="${esc(s.ref)}">${esc(t('radar.act.stashDiff'))}</button>` : ''}
+                ${onDropStash && !teamMode ? `<button type="button" class="rc-action-btn rc-danger-btn" data-stash-drop="${esc(s.ref)}">${esc(t('radar.act.stashDrop'))}</button>` : ''}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="rc-detail-text">${esc(t('radar.stashNote'))}</div>`;
+    }
 
     card.innerHTML = `
       <div class="rc-header">
         <div class="rc-title-group">
           <span class="rc-badge ${badgeClass}">${badgeLabel}${kindLabel ? ' · ' + kindLabel : ''}</span>
-          <span class="rc-branch-badge">${esc(d.branchName || 'Genel')}</span>
-          <strong class="rc-title">${esc(d.title)}</strong>
+          <span class="rc-branch-badge">${esc(d.branchName || t('radar.general'))}</span>
+          <strong class="rc-title">${esc(localizeServerText(d.title))}</strong>
         </div>
         <div class="rc-actions">
+          ${isCI ? `<button type="button" class="rc-action-btn rc-ai-btn" data-act="copy-ai-prompt">${esc(t('radar.act.copyAiPrompt'))}</button>` : ''}
           ${actAction ? `<button type="button" class="rc-action-btn" data-act="${actAction}" data-branch="${esc(d.branchId || '')}" data-url="${esc(d.url || '')}">${actBtnText}</button>` : ''}
         </div>
       </div>
       <div class="rc-body">
-        <div class="rc-detail-text">${esc(d.detail)}</div>
-        ${filesHtml ? `<div class="rc-files-row"><span class="rc-files-label">Etkilenen Dosyalar:</span> ${filesHtml}</div>` : ''}
+        ${stashRowsHtml || `<div class="rc-detail-text">${esc(localizeServerText(d.detail))}</div>`}
+        ${filesHtml ? `<div class="rc-files-row"><span class="rc-files-label">${esc(t('radar.affectedFiles'))}</span> ${filesHtml}</div>` : ''}
         ${ciSnippet ? `<div class="rc-ci-snippet">${esc(ciSnippet)}</div>` : ''}
         ${suggestedCmd ? `
           <div class="rc-cmd-row">
@@ -325,21 +396,51 @@ export function renderRadar(callbacks = {}) {
       </div>
     `;
 
-    card.querySelector('button[data-act]')?.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      const act = ev.currentTarget.dataset.act;
-      const brId = ev.currentTarget.dataset.branch;
-      if (act === 'open-url') {
-        const url = ev.currentTarget.dataset.url || '';
-        if (url.startsWith('https://')) window.open(url, '_blank', 'noopener');
-        else showToast('Çalıştırma bağlantısı bulunamadı', 'warn');
-      } else if (act === 'studio' && brId && onOpenConflictStudio) {
-        onOpenConflictStudio(brId);
-      } else if (act === 'prune' && onPruneGone) {
-        onPruneGone();
-      } else if (brId && onSelectBranch) {
-        onSelectBranch(brId);
-      }
+    card.querySelectorAll('button[data-act]').forEach((btn) => {
+      btn.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        const act = ev.currentTarget.dataset.act;
+        const brId = ev.currentTarget.dataset.branch;
+        if (act === 'copy-ai-prompt') {
+          const prompt = buildCIFailurePrompt(d, b, state.snapshot?.repo);
+          try {
+            await navigator.clipboard.writeText(prompt);
+            showToast(t('radar.toast.aiPromptCopied'), 'ok');
+          } catch {
+            showToast('Pano izni verilemedi', 'warn');
+          }
+          return;
+        }
+        if (act === 'open-url') {
+          const url = ev.currentTarget.dataset.url || '';
+          if (url.startsWith('https://')) window.open(url, '_blank', 'noopener');
+          else showToast('Çalıştırma bağlantısı bulunamadı', 'warn');
+        } else if (act === 'studio' && brId && onOpenConflictStudio) {
+          onOpenConflictStudio(brId);
+        } else if (act === 'prune' && onPruneGone) {
+          onPruneGone();
+        } else if (brId && onSelectBranch) {
+          onSelectBranch(brId);
+        }
+      });
+    });
+
+    card.querySelectorAll('button[data-stash-diff]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const ref = ev.currentTarget.dataset.stashDiff;
+        if (ref && onOpenDiff) onOpenDiff(ref, 'stash');
+      });
+    });
+
+    card.querySelectorAll('button[data-stash-drop]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const ref = ev.currentTarget.dataset.stashDrop;
+        if (!ref || !onDropStash) return;
+        if (!window.confirm(`${ref}\n\n${t('radar.confirm.stashDrop')}`)) return;
+        onDropStash(ref, ev.currentTarget);
+      });
     });
 
     card.querySelector('.copy-cmd-btn')?.addEventListener('click', async (ev) => {

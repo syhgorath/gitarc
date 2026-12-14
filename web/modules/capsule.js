@@ -8,6 +8,7 @@ import { state } from './state.js';
 import { XHTML_NS, FO_W, FO_H, MERGED_FO_W, MERGED_FO_H, CARD_APEX_OVERHANG } from './constants.js';
 import { esc, truncate, svgEl, isWorkingTreeBranch, diffArgsFor, prHeadline } from './utils.js';
 import { mergeIntentBadge, needsUpdateBeforeMerge, queueRunBadge, ciPendingForMerge } from './syncsteps.js';
+import { t } from './i18n.js';
 
 export function capsulePositionForApex(b, apexX, apexY) {
   if (b.state === 'merged') {
@@ -89,13 +90,13 @@ export function badgeModel(b) {
   } else if (f.isLower) {
     tone = 'purple';
     if (f.isWorkingTreeWip) {
-      text = 'Yerel Taslak · Uncommitted';
+      text = t('cap.badge.wip');
     } else if (f.isSyncedLocal) {
-      text = '✓ main ile Senkronize';
+      text = t('cap.badge.synced');
     } else if (f.isFreshLocal) {
-      text = '🌱 Yeni Yerel Dal';
+      text = t('cap.badge.fresh');
     } else {
-      text = 'Yarım Parabol · Local';
+      text = t('cap.badge.local');
     }
   }
   return { tone, pulse, text };
@@ -109,14 +110,14 @@ export function whereModel(b) {
   const ahead = b.aheadMain || 0;
 
   let remote;
-  if (f.isWorkingTreeWip) remote = { text: '☁ Uzakta yok', tone: 'muted', title: 'Kaydedilmemiş çalışma: henüz uzakta bir karşılığı yok' };
+  if (f.isWorkingTreeWip) remote = { text: t('cap.noRemote'), tone: 'muted', title: 'Uncommitted work: not on remote yet' };
   else if (b.originGone || b.state === 'gone') remote = { text: '☁ Uzakta silinmiş', tone: 'warn', title: 'Uzak dal silinmiş (origin: gone)' };
   else if (b.pr?.number) remote = { text: `☁ PR #${b.pr.number}`, tone: 'sky', title: `Uzakta açık Pull Request #${b.pr.number}` };
   else if (b.hasRemote) remote = { text: '☁ Uzak: var', tone: 'sky', title: `origin/${b.name} mevcut (PR yok)` };
   else remote = { text: '☁ Uzakta yok', tone: 'muted', title: 'Bu dal henüz GitHub\'a pushlanmamış' };
 
   let local;
-  if (f.isWorkingTreeWip) local = { text: `💻 ${dirty} dosya`, tone: 'purple', title: `${dirty} kaydedilmemiş dosya` };
+  if (f.isWorkingTreeWip) local = { text: `💻 ${dirty} ${t('cap.filesWord')}`, tone: 'purple', title: `${dirty} ${t('cap.filesWord')}` };
   else if (!b.hasLocal) local = { text: '💻 Yerelde yok', tone: 'muted', title: 'Bu dalın yerel kopyası yok' };
   else {
     const parts = [];
@@ -273,7 +274,7 @@ export function openCardModel(b, ctx) {
   const qr = ctx.queueRun;
   const html = `
     <div class="cap-head">
-      <span class="cap-title" title="${esc(b.name)}">${f.isWorkingTreeWip ? '✏️ Çalışma Alanı' : esc(truncate(b.name, 18))}</span>
+      <span class="cap-title" title="${esc(b.name)}">${f.isWorkingTreeWip ? t('cap.workingTree') : esc(truncate(b.name, 18))}</span>
       ${authorBadgeHtml}
       <span class="cap-badge ${badge.tone} ${badge.pulse ? 'running-pulse' : ''}">${esc(badge.text)}</span>
     </div>

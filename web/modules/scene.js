@@ -130,6 +130,32 @@ export function queueLandingGeometry(geom, lastSpineX) {
   return { d, landingX, landingY: MAIN_Y };
 }
 
+// Yerel eşlik dalından ("dal (yerel)") hedef üst PR'a giden kesik rota yayı (saf geometri, DOM yok).
+export function companionRouteGeometry(localGeom, parentGeom) {
+  const sx = localGeom.apexX;
+  const sy = localGeom.apexY - 7;
+  const ex = parentGeom.apexX;
+  const ey = parentGeom.apexY + 9;
+  const dy = sy - ey;
+  let cx1; let cy1; let cx2; let cy2;
+  if (Math.abs(ex - sx) < 40) {
+    // Dikey olarak neredeyse aynı hizada: omurga düğümünün sağından zarifçe dolanır
+    cx1 = sx + 46;
+    cy1 = sy - dy * 0.32;
+    cx2 = ex + 46;
+    cy2 = ey + dy * 0.32;
+  } else {
+    const midY = (sy + ey) / 2;
+    cx1 = sx;
+    cy1 = midY;
+    cx2 = ex;
+    cy2 = midY;
+  }
+  const mx = 0.125 * sx + 0.375 * cx1 + 0.375 * cx2 + 0.125 * ex;
+  const my = 0.125 * sy + 0.375 * cy1 + 0.375 * cy2 + 0.125 * ey;
+  return { d: `M ${sx} ${sy} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${ex} ${ey}`, mx, my };
+}
+
 // Omurgadaki bir commit düğümünün görünümü (DOM yok).
 export function nodeVisual(n, idx, total) {
   const isLatest = idx === total - 1;
@@ -169,6 +195,9 @@ function renderDefs() {
     </filter>
     <marker id="queue-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M2 1L8 5L2 9" class="svg-queue-arrow-head"/>
+    </marker>
+    <marker id="companion-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M2 1L8 5L2 9" class="svg-companion-arrow-head"/>
     </marker>
     <linearGradient id="main-rail-grad" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#238636" stop-opacity="0.45"/>
@@ -327,6 +356,29 @@ function renderQueueTarget(snap, visibleBranches, layouts, nodes, arcLayer) {
   });
 }
 
+// Yerel eşlik kartı (parentBranch set) → üst raydaki hedef PR'a giden kesik bağlantı rotası:
+// "yereldeki bu düzeltme/commit şu açık PR'ı güncelleyecek" ilişkisini tuvalde tek bakışta gösterir.
+function renderCompanionRoutes(visibleBranches, layouts, arcLayer) {
+  const byName = new Map();
+  visibleBranches.forEach((b) => {
+    if (b.state === 'open' && !b.parentBranch && matchesFilter(b)) byName.set(b.name, b);
+  });
+  visibleBranches.forEach((b) => {
+    if (b.state !== 'open' || !b.parentBranch || !matchesFilter(b)) return;
+    const parent = byName.get(b.parentBranch);
+    if (!parent) return;
+    const localGeom = computeBranchGeometry(b, null, null, layouts.apexLayout, layouts.branchCrowdLayout);
+    const parentGeom = computeBranchGeometry(parent, null, null, layouts.apexLayout, layouts.branchCrowdLayout);
+    const r = companionRouteGeometry(localGeom, parentGeom);
+    const g = svgEl('g', { class: 'svg-companion-route', 'data-branch-id': b.id, 'data-target-branch': parent.name });
+    const label = parent.pr?.number ? `⬆ PR #${parent.pr.number}` : '⬆ Push';
+    g.appendChild(svgEl('title', {}, `${b.name} → ${parent.name}${parent.pr?.number ? ` (PR #${parent.pr.number})` : ''}`));
+    g.appendChild(svgEl('path', { d: r.d, class: 'svg-companion-route-path', 'marker-end': 'url(#companion-arrow)' }));
+    g.appendChild(svgEl('text', { x: r.mx + 8, y: r.my + 3, class: 'svg-companion-route-txt' }, label));
+    arcLayer.appendChild(g);
+  });
+}
+
 // Omurgadaki commit düğümleri
 function renderNodes(nodes, onSelectNode, ciBadge = null) {
   const nodeLayer = svgEl('g', { id: 'node-layer' });
@@ -436,6 +488,7 @@ export function renderSVG(callbacks = {}) {
     renderBranchShapes(b, { apexLayout, branchCrowdLayout }, arcLayer, capsuleLayer, callbacks);
   });
   renderQueueTarget(snap, visibleBranches, { apexLayout, branchCrowdLayout }, nodes, arcLayer);
+  renderCompanionRoutes(visibleBranches, { apexLayout, branchCrowdLayout }, arcLayer);
   el.svg.appendChild(arcLayer);
 
   renderSpineRail(sceneW, snap.repo?.defaultBranch || 'main');

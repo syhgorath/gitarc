@@ -133,7 +133,7 @@ test('KPI chip values always equal the number of branches the same filter shows 
     const value = Number(c._h.match(/<strong>(\d+)<\/strong>/)[1]);
     return [label, value];
   }));
-  const byFilter = { 'Benim Dallarım': 'mine', 'Yerel (Local)': 'lower', 'Çakışma / Cross-PR': 'issues', 'CI Hatası': 'ci_fail', 'Birleşmiş / Gone': 'gone', 'Uzak (PR)': 'upper' };
+  const byFilter = { 'My Branches': 'mine', Local: 'lower', 'Conflicts / Cross-PR': 'issues', 'CI Failed': 'ci_fail', 'Merged / Gone': 'gone', 'Remote (PR)': 'upper' };
   for (const [labelPart, key] of Object.entries(byFilter)) {
     const label = [...chips.keys()].find((l) => l.includes(labelPart));
     assert.ok(label, `chip "${labelPart}" must exist`);
@@ -142,7 +142,7 @@ test('KPI chip values always equal the number of branches the same filter shows 
     const shown = FIXTURE.filter((b) => matchesFilter(b)).length;
     assert.equal(chips.get(label), shown, `chip "${label}" (${chips.get(label)}) must equal branches shown by filter "${key}" (${shown})`);
   }
-  // "Tümü" is the total, "Dirty" is a FILE count by design.
-  assert.equal(chips.get('Tümü'), FIXTURE.length);
-  assert.equal(chips.get('Değişiklik (Dirty)'), 3);
+  // "All" is the total, "Dirty" is a FILE count by design.
+  assert.equal(chips.get('All'), FIXTURE.length);
+  assert.equal(chips.get('Dirty'), 3);
 });

@@ -203,7 +203,7 @@ try {
   await step('Sürüm rozeti güncelleme kartını açar; "Yeni sürüm var mı?" denetler; ulaşılamayınca "güncel" DEMEZ', async () => {
     await click('#btn-update-check');
     await expect(visible('#security-update-modal'), 'sürüm rozeti pencereyi açmadı');
-    await expect(`document.getElementById('sec-update-status').textContent.includes('Henüz denetlenmedi')`, 'denetim yapılmadan "güncel" yazıyor');
+    await expect(`/Not checked yet|Henüz denetlenmedi/.test(document.getElementById('sec-update-status').textContent)`, 'denetim yapılmadan "güncel" yazıyor');
     await click('#btn-run-update-check');
     await expect(`document.getElementById('sec-update-status').textContent.includes('Denetlenemedi')`, 'ulaşılamayan sürüm kaynağı "denetlenemedi" demedi');
     await expect(hidden('#btn-apply-update'), 'denetlenemediyse "Güncelle" düğmesi GÖRÜNMEMELİ');
@@ -219,9 +219,9 @@ try {
     // Düğme plan gelene kadar gizlidir: GÖRÜNÜR olmasını beklemek, "Temel" planının geldiğinin kanıtıdır (önceki profilin
     // eski düğmesine tıklayıp yarışa girmeyelim).
     await expect(visible('#btn-enable-protection'), 'Uygula düğmesi görünmedi');
-    await expect(`document.getElementById('btn-enable-protection').textContent.includes('Değişikliği Uygula') && !document.getElementById('btn-enable-protection').disabled`, 'Uygula düğmesi açılmadı');
+    await expect(`/Apply .*Change|Değişikliği Uygula/.test(document.getElementById('btn-enable-protection').textContent) && !document.getElementById('btn-enable-protection').disabled`, 'Uygula düğmesi açılmadı');
     await click('#btn-enable-protection');
-    await expect(`document.getElementById('btn-protect-branch').textContent.includes('Korumalı')`, 'uygulama sonrası düğme "Korumalı" olmadı');
+    await expect(`/Protected|Korumalı/.test(document.getElementById('btn-protect-branch').textContent)`, 'uygulama sonrası düğme "Korumalı" olmadı');
     await expect(hidden('#btn-enable-protection'), 'uygulanacak bir şey kalmadı, Uygula düğmesi gizlenmeliydi');
     await click('#sec-close');
     await expect(hidden('#security-update-modal'), 'Koruma penceresi kapanmadı');
@@ -256,8 +256,8 @@ try {
     })()`, 'yanlış proje kimliğiyle gelen istek 409 repo_mismatch ile reddedilmedi');
   });
   await step('Çakışma Stüdyosu radar kartından açılır ve kapanır', async () => {
-    await expect(`[...document.querySelectorAll('.radar-card button')].some((x) => x.textContent.includes('Çakışma Stüdyosu'))`, 'radarda çakışma kartı yok');
-    await b.eval(`[...document.querySelectorAll('.radar-card button')].find((x) => x.textContent.includes('Çakışma Stüdyosu')).click()`);
+    await expect(`!!document.querySelector('.radar-card button[data-act="studio"]')`, 'radarda çakışma kartı yok');
+    await b.eval(`document.querySelector('.radar-card button[data-act="studio"]').click()`);
     await expect(visible('#conflict-studio-modal'), 'stüdyo açılmadı');
     // Strateji düğmeleri GERÇEKTEN tıklanır (işleyicileri kaybolmuştu; hiç yakalanmamıştı): seçim değişir, önizleme ve rozet güncellenir.
     await click('#studio-strategy-bar [data-strat="theirs"]');

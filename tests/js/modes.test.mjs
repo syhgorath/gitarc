@@ -11,7 +11,7 @@ test('a live repo shows neither the welcome card nor the demo strip', () => {
 
 test('mode none shows the welcome card and the label says so', () => {
   assert.deepEqual(modeView({ mode: 'none' }), { noProject: true, demo: false });
-  assert.equal(modeLabel({ mode: 'none' }, false), 'Proje yok');
+  assert.equal(modeLabel({ mode: 'none' }, false), 'No project');
 });
 
 test('the simulation is always marked as a demo (never mistaken for a real repo)', () => {

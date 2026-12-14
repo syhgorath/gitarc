@@ -31,6 +31,11 @@ func settleBackground(limit time.Duration) {
 			}
 			st.mu.Unlock()
 		}
+		ghMergedMu.Lock()
+		if len(ghMergedInflight) > 0 {
+			busy = true
+		}
+		ghMergedMu.Unlock()
 		if !busy {
 			return
 		}

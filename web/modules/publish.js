@@ -4,6 +4,7 @@
 import { state, el } from './state.js';
 import { apiCall } from './api.js';
 import { showToast } from './utils.js';
+import { t } from './i18n.js';
 
 const view = { order: [], included: new Set(), plan: null, running: false, startQueue: true, onApply: null, seq: 0 };
 
@@ -76,9 +77,9 @@ function renderPublish(errorText = '') {
   box.textContent = '';
   if (errorText) { appendText(box, 'div', errorText, 'layer-line'); return; }
   const plan = view.plan;
-  if (!plan) { appendText(box, 'div', 'Plan hesaplanıyor…', 'layer-line'); return; }
+  if (!plan) { appendText(box, 'div', t('modal.publish.calculating'), 'layer-line'); return; }
   if (view.order.length === 0) {
-    appendText(box, 'div', 'Yayınlanacak yerel dal yok (pushlanmamış commit\'i olan açık dal bulunamadı).', 'layer-line');
+    appendText(box, 'div', t('modal.publish.empty'), 'layer-line');
     return;
   }
   const rows = document.createElement('div');
@@ -124,7 +125,7 @@ function renderPublish(errorText = '') {
   qcb.checked = view.startQueue;
   qcb.addEventListener('change', () => { view.startQueue = qcb.checked; renderPublish(); });
   qWrap.append(qcb);
-  appendText(qWrap, 'span', ' PR\'lar açılınca kuyruk koşusunu da başlat (CI bekler, sırayla birleştirir, ilk sorunda durur)');
+  appendText(qWrap, 'span', t('modal.publish.queueOpt'));
   box.appendChild(qWrap);
 
   const act = publishActionModel(plan, view.startQueue);
@@ -132,7 +133,7 @@ function renderPublish(errorText = '') {
   const go = document.createElement('button');
   go.type = 'button';
   go.className = `btn primary publish-go${view.running ? ' btn-busy' : ''}`;
-  go.textContent = view.running ? 'Yayınlanıyor…' : act.label;
+  go.textContent = view.running ? t('modal.publish.running') : act.label;
   go.disabled = !act.enabled || view.running;
   go.addEventListener('click', runPublish);
   box.appendChild(go);

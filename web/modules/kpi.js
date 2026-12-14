@@ -5,6 +5,7 @@
 import { state, el } from './state.js';
 import { esc } from './utils.js';
 import { filterContext, countMatching, dirtyFileCount } from './filters.js';
+import { t } from './i18n.js';
 
 // Snapshot'tan çip tanımlarını ve sayaçları üretir (DOM yok).
 export function buildKpiModel(snapshot) {
@@ -26,13 +27,13 @@ export function buildKpiModel(snapshot) {
   const allTitle = `Tümü (${branches.length} düğüm):\n• ${localCount} yerel dal (klasik 'git branch' sayısı)\n• ${mergedPRCount} GitHub birleşmiş PR parabolü\n• ${branches.length - localCount - mergedPRCount} diğer uzak/sanal dal.`;
 
   const defs = [
-    { key: 'all', label: 'Tümü', val: branches.length, tone: '', title: allTitle },
-    { key: 'mine', label: '👤 Benim Dallarım (@me)', val: mineCount, tone: mineCount ? 'accent' : '', title: 'Giriş yapan kullanıcıya ait açık dallar' },
-    { key: 'lower', label: 'Yerel (Local)', val: lowerCount, tone: lowerCount ? 'purple' : '', title: 'PR açılmamış açık yerel dallar' },
-    { key: 'dirty', label: 'Değişiklik (Dirty)', val: dirtyCount, tone: dirtyCount ? 'warn' : '', title: `Çalışma ağacında ${dirtyCount} adet kaydedilmemiş dosya var.` },
-    { key: 'issues', label: 'Çakışma / Cross-PR', val: conflictCount, tone: conflictCount ? 'warn' : '', title: 'Çakışan veya aynı dosyaları değiştiren açık dallar' },
-    { key: 'ci_fail', label: 'CI Hatası', val: failCount, tone: failCount ? 'danger' : '', title: 'CI testleri başarısız olan dallar' },
-    { key: 'gone', label: 'Birleşmiş / Gone', val: goneCount, tone: goneCount ? 'ok' : '', title: 'Main ile birleşmiş veya uzaktaki dalı silinmiş temizleme adayları' },
+    { key: 'all', label: t('kpi.all'), val: branches.length, tone: '', title: allTitle },
+    { key: 'mine', label: t('kpi.mine'), val: mineCount, tone: mineCount ? 'accent' : '', title: 'Giriş yapan kullanıcıya ait açık dallar' },
+    { key: 'lower', label: t('kpi.lower'), val: lowerCount, tone: lowerCount ? 'purple' : '', title: 'PR açılmamış açık yerel dallar' },
+    { key: 'dirty', label: t('kpi.dirty'), val: dirtyCount, tone: dirtyCount ? 'warn' : '', title: `Çalışma ağacında ${dirtyCount} adet kaydedilmemiş dosya var.` },
+    { key: 'issues', label: t('kpi.issues'), val: conflictCount, tone: conflictCount ? 'warn' : '', title: 'Çakışan veya aynı dosyaları değiştiren açık dallar' },
+    { key: 'ci_fail', label: t('kpi.ciFail'), val: failCount, tone: failCount ? 'danger' : '', title: 'CI testleri başarısız olan dallar' },
+    { key: 'gone', label: t('kpi.gone'), val: goneCount, tone: goneCount ? 'ok' : '', title: 'Main ile birleşmiş veya uzaktaki dalı silinmiş temizleme adayları' },
   ];
 
   return {
@@ -64,6 +65,6 @@ export function renderKPIs(onFilterChange = null) {
   const prBadge = document.createElement('span');
   prBadge.className = `kpi-pill ${model.upperCount ? 'accent' : 'is-zero'}`;
   prBadge.title = "GitHub üzerinde açık olan Pull Request'ler";
-  prBadge.innerHTML = `<span>Uzak (PR)</span><strong>${model.upperCount}</strong>`;
+  prBadge.innerHTML = `<span>${esc(t('kpi.upper'))}</span><strong>${model.upperCount}</strong>`;
   el.kpiPills.appendChild(prBadge);
 }

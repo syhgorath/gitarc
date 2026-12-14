@@ -11,6 +11,7 @@ import (
 // tüm dosyalara uygulanıyordu; bu yüzden böyle karışık bir çözüm stüdyoyla yapılamıyordu (yalnızca her şeyi elle yazarak).
 func TestResolveConflictAppliesAStrategyPerFile(t *testing.T) {
 	isoHome(t)
+	newGHStub(t)
 	dir, run := newGitHubLikeRepo(t)
 	write := func(name, body string) {
 		t.Helper()

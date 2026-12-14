@@ -221,6 +221,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/working-tree/commit", a.guard(a.handleCommitWorkingTree))
 	mux.HandleFunc("/api/working-tree/diff-stat", a.guard(a.handleDiffStat))
 	mux.HandleFunc("/api/diff", a.guard(a.handleGetDiff))
+	mux.HandleFunc("/api/stash/drop", a.guard(a.handleDropStash))
 	mux.HandleFunc("/api/working-tree/discard", a.guard(a.handleDiscardWorkingTree))
 	mux.HandleFunc("/api/proposal/dismiss", a.guard(a.handleDismissProposal))
 	mux.HandleFunc("/api/proposal/approve", a.guard(a.handleApproveProposal))
