@@ -1,0 +1,182 @@
+package main
+
+import (
+	"net/http"
+)
+
+// handleBranchUpdatePlan: PR dalının ana dala göre güncellenmesinin SALT OKUNUR planı.
+func (a *App) handleBranchUpdatePlan(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		BranchID string `json:"branchId"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	plan, err := a.mgr.BranchUpdatePlan(req.BranchID)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, plan)
+}
+
+// handleBranchUpdate: planı uygular (uzak PR dalına PUSH eder); yalnızca planın parmak iziyle (confirm) çalışır.
+func (a *App) handleBranchUpdate(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		BranchID string `json:"branchId"`
+		Confirm  string `json:"confirm"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	snap, err := a.mgr.UpdateBranchFromBase(req.BranchID, req.Confirm)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, snap)
+}
+
+// handleQueueStepPlan: kuyruğun bir dalı için sıradaki adımın (güncelle / birleştir / bekle / engel) SALT OKUNUR planı.
+func (a *App) handleQueueStepPlan(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		BranchID string `json:"branchId"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	plan, err := a.mgr.QueueStepPlan(req.BranchID)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, plan)
+}
+
+// handleQueueStep: planın TEK adımını uygular (uzak PR dalına push ya da PR birleştirme); yalnızca planın parmak iziyle çalışır.
+func (a *App) handleQueueStep(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		BranchID string `json:"branchId"`
+		Confirm  string `json:"confirm"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	snap, err := a.mgr.QueueStepApply(req.BranchID, req.Confirm)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, snap)
+}
+
+// handleQueueRunPlan: kuyruğu OTOMATİK çalıştırmanın SALT OKUNUR planı (yalnızca sorunsuz önek; ilk sorunda durur).
+func (a *App) handleQueueRunPlan(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		BranchIDs []string `json:"branchIds"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	plan, err := a.mgr.QueueRunPlan(req.BranchIDs)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, plan)
+}
+
+// handleQueueRunStart: onaylanan planı arka planda çalıştırır; yalnızca planın parmak iziyle (confirm) başlar.
+func (a *App) handleQueueRunStart(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		BranchIDs []string `json:"branchIds"`
+		Confirm   string   `json:"confirm"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	run, err := a.mgr.StartQueueRun(req.BranchIDs, req.Confirm)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, run)
+}
+
+// handleQueueRunStop: çalışan koşuyu durdurur (güvenliği artırır; her zaman serbest).
+func (a *App) handleQueueRunStop(w http.ResponseWriter, r *http.Request) {
+	var req struct{}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	run, err := a.mgr.StopQueueRun()
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, run)
+}
+
+// handleQueueRunStatus: etkin projenin son koşusu (yoksa null).
+func (a *App) handleQueueRunStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSONError(w, http.StatusMethodNotAllowed, "GET bekleniyor")
+		return
+	}
+	run, err := a.mgr.QueueRunStatus()
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, run)
+}
+
+// handleQueuePlan: seçilen dalların sırayla main'e birleşmesinin SALT OKUNUR planı (boş liste = tüm açık PR'lar).
+func (a *App) handleQueuePlan(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		BranchIDs []string `json:"branchIds"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	plan, err := a.mgr.QueuePlan(req.BranchIDs)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, plan)
+}
+
+// handlePublishPlan: "Toplu yayınla" planı (SALT OKUNUR). branchIds boşsa tüm yayınlanabilir yerel dallar.
+func (a *App) handlePublishPlan(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		BranchIDs []string `json:"branchIds"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	plan, err := a.mgr.PublishPlan(req.BranchIDs)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, plan)
+}
+
+// handlePublishRun: planı yürütür (her dalı pushla, PR yoksa aç, istenirse kuyruk koşusunu başlat). confirm = planın parmak izi.
+func (a *App) handlePublishRun(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		BranchIDs  []string `json:"branchIds"`
+		Confirm    string   `json:"confirm"`
+		StartQueue bool     `json:"startQueue"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	res, err := a.mgr.PublishRun(req.BranchIDs, req.Confirm, req.StartQueue)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}

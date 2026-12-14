@@ -131,8 +131,8 @@ function renderPublish(errorText = '') {
   if (act.hint) appendText(box, 'div', act.hint, 'layer-line publish-hint');
   const go = document.createElement('button');
   go.type = 'button';
-  go.className = 'btn primary publish-go';
-  go.textContent = view.running ? '⏳ Yayınlanıyor…' : act.label;
+  go.className = `btn primary publish-go${view.running ? ' btn-busy' : ''}`;
+  go.textContent = view.running ? 'Yayınlanıyor…' : act.label;
   go.disabled = !act.enabled || view.running;
   go.addEventListener('click', runPublish);
   box.appendChild(go);

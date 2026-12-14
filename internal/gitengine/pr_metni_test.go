@@ -9,6 +9,7 @@ import (
 )
 
 func TestAddedChangelogBulletsOnlyTakesAddedBulletLines(t *testing.T) {
+	t.Parallel()
 	diff := strings.Join([]string{
 		"diff --git a/CHANGELOG.md b/CHANGELOG.md", "--- a/CHANGELOG.md", "+++ b/CHANGELOG.md", "@@ -1,3 +1,5 @@",
 		" ## [Yayımlanmamış]", "- eski madde (bağlam satırı, EKLENMEDİ)", "-- silinen", "+- yeni madde bir", "+düz satır", "+- yeni madde iki",
@@ -23,6 +24,7 @@ func TestAddedChangelogBulletsOnlyTakesAddedBulletLines(t *testing.T) {
 }
 
 func TestCommitTypeComesFromTheBranchNameNeverFromTheVersion(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{"fix/x": "fix", "feat/a-b": "feat", "docs/y": "docs", "refactor/z": "refactor", "main": "chore", "wip/working-tree": "chore", "kullanici/x": "chore", "": "chore"}
 	for in, want := range cases {
 		if got := commitTypeFor(in, []string{"main.go"}); got != want {
@@ -42,6 +44,7 @@ func TestCommitTypeComesFromTheBranchNameNeverFromTheVersion(t *testing.T) {
 }
 
 func TestComposeUsesOnlyReliableSourcesAndNeverInventsFeatVersion(t *testing.T) {
+	t.Parallel()
 	files := []string{"internal/selfupdate/selfupdate.go", "CHANGELOG.md"}
 	// 1) CHANGELOG'a eklenen madde varsa başlık ondan
 	_, title, body := composeCommitAndPR("feat/selfupdate", files, changeSummary{
@@ -81,6 +84,7 @@ func TestComposeUsesOnlyReliableSourcesAndNeverInventsFeatVersion(t *testing.T) 
 
 // Gerçek hata: CHANGELOG'un en üstünde ESKİ maddeler dururken yeni dalın eklediği madde başka bölümdeydi; öneri eski maddelerden geliyordu.
 func TestSuggestionDescribesThisBranchNotTheTopOfTheChangelog(t *testing.T) {
+	t.Parallel()
 	dir, run := newTempRepo(t)
 	changelog := "# Changelog\n\n## [Yayımlanmamış]\n\n### Belgeler\n- **MIT lisansı eklendi:** eski madde\n- **README rozetleri:** eski madde\n- **Sponsor düğmesi:** eski madde\n\n### Eklenenler\n- ilk eski eklenen\n"
 	if err := os.WriteFile(filepath.Join(dir, "CHANGELOG.md"), []byte(changelog), 0o644); err != nil {
@@ -131,6 +135,7 @@ func TestSuggestionDescribesThisBranchNotTheTopOfTheChangelog(t *testing.T) {
 
 // Çalışma ağacı: yalnızca KAYDEDİLMEMİŞ CHANGELOG eklemesi öneriye girer.
 func TestWorkingTreeSuggestionUsesOnlyUncommittedChangelogAdditions(t *testing.T) {
+	t.Parallel()
 	dir, run := newTempRepo(t)
 	if err := os.WriteFile(filepath.Join(dir, "CHANGELOG.md"), []byte("## [Yayımlanmamış]\n- **eski:** madde\n"), 0o644); err != nil {
 		t.Fatal(err)

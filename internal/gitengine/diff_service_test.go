@@ -5,6 +5,7 @@ import (
 )
 
 func TestParseDiffOutput(t *testing.T) {
+	t.Parallel()
 	raw := `diff --git a/main.go b/main.go
 index 1111111..2222222 100644
 --- a/main.go
@@ -50,6 +51,7 @@ index 0000000..3333333
 }
 
 func TestGetDiffSimLocked(t *testing.T) {
+	t.Parallel()
 	mgr := NewManager("")
 	res, err := mgr.GetDiff("feat/mock", "branch")
 	if err != nil {

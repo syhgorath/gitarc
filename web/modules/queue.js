@@ -3,9 +3,9 @@
 // güvenilmeyen metindir: yalnızca textContent / DOM API ile yazılır.
 import { state, el } from './state.js';
 import { apiCall } from './api.js';
-import { showToast } from './utils.js';
+import { showToast, runWithBtnBusy } from './utils.js';
 
-const view = { order: [], included: new Set(), seq: 0, onApply: null };
+const view = { order: [], included: new Set(), seq: 0, stepSeq: 0, onApply: null };
 
 /** Kuyruğa girebilecek dallar: açık PR'lar, PR numarasına göre (sunucudaki varsayılanla aynı). */
 export function queueCandidates(snap) {
@@ -256,6 +256,7 @@ async function stepApplyCall(branchId, confirm) {
 
 /** Kuyruğun sıradaki dalı için TEK adımı (güncelle / birleştir) planlar; "Onayla" yalnızca gösterilen planın parmak iziyle uygular. */
 async function showStepPlan(it, step) {
+  const my = ++view.stepSeq;
   step.querySelector('.queue-stepplan')?.remove();
   const panel = document.createElement('div');
   panel.className = 'queue-update queue-stepplan';
@@ -263,6 +264,7 @@ async function showStepPlan(it, step) {
   appendText(panel, 'div', '⏳ Adım planı hesaplanıyor (GitHub CI durumu okunuyor)...', 'prot-note');
   try {
     const plan = await stepPlanCall(it.branchId);
+    if (my !== view.stepSeq) return;
     const m = stepPlanModel(plan);
     panel.textContent = '';
     appendText(panel, 'div', m.title, 'queue-update-title');
@@ -272,8 +274,7 @@ async function showStepPlan(it, step) {
       btn.type = 'button';
       btn.className = 'btn warn sm queue-step-confirm';
       btn.textContent = m.confirmText;
-      btn.addEventListener('click', async () => {
-        btn.disabled = true;
+      btn.addEventListener('click', () => runWithBtnBusy(btn, plan.action === 'merge' ? 'Birleştiriliyor...' : 'Güncelleniyor...', async () => {
         try {
           const snap = await stepApplyCall(it.branchId, plan.fingerprint);
           if (view.onApply) view.onApply(snap);
@@ -282,7 +283,7 @@ async function showStepPlan(it, step) {
           showToast(err.message, 'danger');
         }
         refreshQueuePlan();
-      });
+      }));
       panel.appendChild(btn);
     } else {
       const again = document.createElement('button');
@@ -293,12 +294,13 @@ async function showStepPlan(it, step) {
       panel.appendChild(again);
     }
   } catch (err) {
+    if (my !== view.stepSeq) return;
     panel.textContent = '';
     appendText(panel, 'div', err.message || String(err), 'prot-note');
   }
 }
 
-const run = { timer: null, panel: null, active: false, seq: 0, dismissed: new Set(), expanded: new Set(), shownId: '' };
+const run = { timer: null, panel: null, active: false, seq: 0, planSeq: 0, dismissed: new Set(), expanded: new Set(), shownId: '' };
 
 function ensureRunPanel() {
   if (run.panel && run.panel.isConnected) return run.panel;
@@ -417,10 +419,9 @@ function renderRun(runObj, opts = {}) {
     stop.type = 'button';
     stop.className = 'btn danger sm queue-run-stop';
     stop.textContent = '■ Durdur';
-    stop.addEventListener('click', async () => {
-      stop.disabled = true;
+    stop.addEventListener('click', () => runWithBtnBusy(stop, 'Durduruluyor...', async () => {
       try { renderRun(await runStopCall()); await finishRunUI(); } catch (err) { showToast(err.message, 'danger'); }
-    });
+    }));
     actions.appendChild(stop);
   } else {
     const hide = document.createElement('button');
@@ -445,11 +446,10 @@ async function pollRun() {
   try {
     const r = await runStatusCall();
     if (my !== run.seq) return;
-    const wasActive = run.active;
     renderRun(r);
     if (r && r.status !== 'running') {
       stopRunPolling();
-      if (wasActive || r) await finishRunUI();
+      await finishRunUI();
     }
   } catch { /* geçici hata: sonraki turda yeniden denenir */ }
 }
@@ -461,12 +461,14 @@ function startRunPolling() {
 
 /** Koşu planını gösterir; "Onayla" yalnızca gösterilen planın parmak iziyle başlatır. */
 async function showRunPlan() {
+  const my = ++run.planSeq;
   const panel = ensureRunPanel();
   const ids = selectedIds();
   panel.textContent = '';
   appendText(panel, 'div', '⏳ Koşu planı hesaplanıyor...', 'prot-note');
   try {
     const plan = await runPlanCall(ids);
+    if (my !== run.planSeq) return;
     const m = runPlanModel(plan);
     panel.textContent = '';
     appendText(panel, 'div', m.title, 'queue-update-title');
@@ -476,8 +478,7 @@ async function showRunPlan() {
       btn.type = 'button';
       btn.className = 'btn warn sm queue-run-confirm';
       btn.textContent = m.confirmText;
-      btn.addEventListener('click', async () => {
-        btn.disabled = true;
+      btn.addEventListener('click', () => runWithBtnBusy(btn, 'Koşu başlatılıyor...', async () => {
         try {
           const started = await runStartCall(ids, plan.fingerprint);
           renderRun(started);
@@ -485,12 +486,12 @@ async function showRunPlan() {
           showToast('▶ Kuyruk koşusu başladı; ilk sorunda durur', 'ok');
         } catch (err) {
           showToast(err.message, 'danger');
-          btn.disabled = false;
         }
-      });
+      }));
       panel.appendChild(btn);
     }
   } catch (err) {
+    if (my !== run.planSeq) return;
     panel.textContent = '';
     appendText(panel, 'div', err.message || String(err), 'prot-note');
   }
