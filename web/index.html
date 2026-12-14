@@ -30,12 +30,6 @@
         <span class="head-chip" id="head-chip" hidden></span>
       </div>
 
-      <div class="legend-bar" aria-label="Ray renk açıklamaları">
-        <span class="leg-chip leg-sky"><i class="leg-line sky"></i> Uzak: GitHub Remote / PR</span>
-        <span class="leg-chip leg-purple"><i class="leg-line dashed-purple"></i> Yerel: sadece local</span>
-        <span class="leg-chip leg-green"><i class="leg-ring green"></i> Tam Parabol = Merged</span>
-      </div>
-
       <div class="topbar-spacer"></div>
 
       <div class="toolbar-actions">
@@ -43,14 +37,16 @@
           <input type="checkbox" id="toggle-merged-arches" checked>
           <span>Birleşmiş</span>
         </label>
-        <button type="button" class="btn warn" id="btn-prune-gone" title="Uzakta silinmiş veya birleşmiş dalları temizle">🧹 Temizle <span class="badge-count" id="prune-count">0</span></button>
         <button type="button" class="btn ghost" id="btn-main-ci" hidden title="Merge sonrası omurga testleri">main CI</button>
+        <button type="button" class="btn ghost" id="btn-protect-branch" title="GitHub main dal koruma ve güvenlik durumu">🛡️ Koruma</button>
+        <span class="toolbar-sep" aria-hidden="true"></span>
         <button type="button" class="btn ghost" id="btn-publish" title="Toplu yayınla: yerel dalları tek onayla pushla, PR aç ve kuyruk koşusunu başlat">🚀 Yayınla</button>
         <button type="button" class="btn ghost" id="btn-queue" title="Merge kuyruğu: PR'ları sırayla main'e birleştirmenin salt okunur planı ve onayınla uygulanan sıradaki adım">🚦 Kuyruk</button>
-        <button type="button" class="btn ghost" id="btn-protect-branch" title="GitHub main dal koruma ve güvenlik durumu">🛡️ Koruma</button>
+        <button type="button" class="btn ghost" id="btn-prune-gone" title="Uzakta silinmiş veya birleşmiş dalları temizle">🧹 Temizle <span class="badge-count" id="prune-count">0</span></button>
+        <button type="button" class="btn emerald" id="btn-new-branch" title="main omurgasından yeni parabolik dal aç">+ Yeni Dal</button>
+        <span class="toolbar-sep" aria-hidden="true"></span>
         <button type="button" class="btn ghost" id="btn-mcp-connect" title="AI &amp; MCP bağlantısını yapılandır">🔌 MCP</button>
         <button type="button" class="btn ghost sm" id="btn-start-tour" title="Tur: GitArc etkileşimli kullanım turunu başlat" aria-label="Tur">🎓</button>
-        <button type="button" class="btn emerald" id="btn-new-branch" title="main omurgasından yeni parabolik dal aç">+ Yeni Dal</button>
         <button type="button" class="icon-btn" id="btn-theme" title="Tema değiştir (Koyu / Açık)" aria-label="Tema değiştir">◐</button>
       </div>
     </header>
@@ -59,9 +55,7 @@
       <div class="kpi-pills" id="kpi-pills"></div>
       <div class="lens-tools">
         <input type="search" id="lens-path-input" class="input-control sm mono" placeholder="📂 Klasör/dosya merceği (örn: internal/mcp)" aria-label="Klasör veya dosya merceği">
-        <span class="kpi-pill mono" id="perf-cache-badge" title="Mega-repo SHA önbellek isabet sayısı">⚡ 0 cache</span>
       </div>
-      <div class="drag-hint" id="drag-hint">💡 Açık bir dal kapsülünü ortadaki <strong>main</strong> hattına sürükleyip bırakarak parabolü kapatabilirsin</div>
     </section>
 
     <main class="workspace">
@@ -77,7 +71,7 @@
             <!-- Sol üst: Uzak açıklaması/süzgeci + omurga dalı, Geçmiş ve Uzun Ömürlü çipleri (eski tasarımdaki gibi tuvalin üstünde) -->
             <div class="canvas-overlay-top">
               <button type="button" class="hemi-pill upper-pill" id="btn-upper-ray" title="Uzak: GitHub Remote &amp; PR hatlarını odakla / filtrele">
-                ☁ UZAK · REMOTE / PULL REQUEST<span class="ray-pill-count" id="upper-ray-pill-count"></span>
+                ☁ Uzak (PR)<span class="ray-pill-count" id="upper-ray-pill-count"></span>
               </button>
 
               <div class="history-lane-wrap" id="base-picker-wrap">
@@ -122,7 +116,7 @@
             <!-- Sol alt: Yerel açıklaması/süzgeci -->
             <div class="canvas-overlay-bottom">
               <button type="button" class="hemi-pill lower-pill" id="btn-lower-ray" title="Yerel: yerel çalışma &amp; taslak hatlarını odakla / filtrele">
-                ▫ YEREL · SADECE LOCAL (KESİKLİ HER PARABOL)<span class="ray-pill-count" id="lower-ray-pill-count"></span>
+                ▫ Yerel (Local)<span class="ray-pill-count" id="lower-ray-pill-count"></span>
               </button>
             </div>
 

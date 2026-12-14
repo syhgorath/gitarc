@@ -49,7 +49,8 @@ export function renderKPIs(onFilterChange = null) {
   model.defs.forEach((d) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `kpi-pill ${d.tone} ${state.filter === d.key ? 'active' : ''}`;
+    const isZero = d.key !== 'all' && d.val === 0;
+    btn.className = `kpi-pill ${d.tone} ${state.filter === d.key ? 'active' : ''} ${isZero ? 'is-zero' : ''}`.trim();
     if (d.title) btn.title = d.title;
     btn.innerHTML = `<span>${esc(d.label)}</span><strong>${d.val}</strong>`;
     btn.addEventListener('click', () => {
@@ -61,12 +62,8 @@ export function renderKPIs(onFilterChange = null) {
   });
 
   const prBadge = document.createElement('span');
-  prBadge.className = `kpi-pill ${model.upperCount ? 'accent' : ''}`;
+  prBadge.className = `kpi-pill ${model.upperCount ? 'accent' : 'is-zero'}`;
   prBadge.title = "GitHub üzerinde açık olan Pull Request'ler";
   prBadge.innerHTML = `<span>Uzak (PR)</span><strong>${model.upperCount}</strong>`;
   el.kpiPills.appendChild(prBadge);
-
-  if (el.dragHint) {
-    el.dragHint.innerHTML = model.hintHtml;
-  }
 }
