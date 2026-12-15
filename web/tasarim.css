@@ -3760,6 +3760,8 @@ body {
 .tour-dot {
   width: 7px;
   height: 7px;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
   background: var(--surface-3);
   transition: all 0.18s;
@@ -3772,6 +3774,65 @@ body {
   background: var(--accent);
   box-shadow: 0 0 6px var(--accent);
 }
+
+/* Interactive How-To mini visual diagrams inside Tour card */
+.tour-flow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.tour-arrow {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.tour-legend-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.tour-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.tour-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  font-family: var(--mono);
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.tour-pill.ok { color: var(--emerald); border-color: rgba(63, 185, 80, 0.45); background: rgba(63, 185, 80, 0.1); }
+.tour-pill.sky, .tour-pill.accent { color: var(--accent); border-color: rgba(88, 166, 255, 0.45); background: rgba(88, 166, 255, 0.1); }
+.tour-pill.purple { color: var(--purple); border-color: rgba(163, 113, 247, 0.45); background: rgba(163, 113, 247, 0.1); }
+.tour-pill.warn { color: var(--warn); border-color: rgba(210, 153, 34, 0.45); background: rgba(210, 153, 34, 0.1); }
+.tour-pill.danger { color: var(--danger); border-color: rgba(248, 81, 73, 0.45); background: rgba(248, 81, 73, 0.1); }
 
 /* =============================================================================
    KOD DEĞİŞİKLİKLERİ (DIFF VIEWER) MODAL & AUTHOR BADGES

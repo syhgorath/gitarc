@@ -20,7 +20,7 @@ import {
   openAddProjectModal, closeAddProjectModal, handleAddProjectSubmit, handleRemoveCurrentProject,
   handleBrowseFolderClick, handleFallbackFolderPicker
 } from './modules/project-modals.js';
-import { startCockpitTour, closeTour, nextTourStep, prevTourStep } from './modules/tour.js';
+import { startCockpitTour, closeTour, nextTourStep, prevTourStep, refreshTourLanguage } from './modules/tour.js';
 import { openMCPConnectModal, closeMCPConnectModal, buildMCPConfigText } from './modules/mcp-modal.js';
 import { openDiffViewer, closeDiffViewer, initDiffViewerListeners } from './modules/diff-viewer.js';
 import { refreshProtectionPlan, applyShownProtection } from './modules/protection.js';
@@ -360,6 +360,7 @@ async function bootstrap() {
     renderSVG(cb);
     renderInspector(cb);
     renderRadar(cb);
+    refreshTourLanguage();
   });
 
   // UI Event Bindings

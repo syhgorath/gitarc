@@ -1,6 +1,6 @@
 # GitArc — Parabolik Git & PR Yaşam Döngüsü Kokpiti
 
-**[English](README.md)** · **[Türkçe](README.tr.md)**
+**[English](README.md)** · **[Türkçe](README.tr.md)** · **[Kullanım Rehberi](docs/HOW_TO.tr.md)**
 
 [![CI](https://github.com/syhgorath/gitarc/actions/workflows/ci.yml/badge.svg)](https://github.com/syhgorath/gitarc/actions/workflows/ci.yml)
 [![Sürüm](https://img.shields.io/github/v/release/syhgorath/gitarc)](https://github.com/syhgorath/gitarc/releases/latest)

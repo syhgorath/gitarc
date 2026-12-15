@@ -5,6 +5,7 @@ import { normalizeLang, getLang, setLang, toggleLang, initLang, t, localizeServe
 import { buildKpiModel } from '../../web/modules/kpi.js';
 import { modeLabel } from '../../web/modules/topbar.js';
 import { logBadgeModel } from '../../web/modules/dock.js';
+import { getTourSteps } from '../../web/modules/tour.js';
 
 test('i18n defaults to en, toggles to tr, persists, and translates KPI/topbar/dock labels', () => {
   const store = new Map();
@@ -61,4 +62,22 @@ test('localizeServerText translates common Turkish server radar/log strings in E
   assert.equal(localizeServerText('Push & PR Aç başarısız', 'en'), 'Push & PR Aç failed');
   assert.equal(localizeServerText('Push & PR Aç', 'en'), 'Push & Open PR');
   assert.equal(localizeServerText('Unutulmuş olabilecek 1 stash kaydı', 'tr'), 'Unutulmuş olabilecek 1 stash kaydı');
+});
+
+test('interactive How-To tour has matching EN/TR steps and docs/HOW_TO guides cross-link', () => {
+  const enSteps = getTourSteps('en');
+  const trSteps = getTourSteps('tr');
+  assert.equal(enSteps.length, 7);
+  assert.equal(trSteps.length, 7);
+  assert.equal(enSteps[0].badge, 'Step 1 / 7');
+  assert.equal(trSteps[0].badge, 'Adım 1 / 7');
+  assert.match(enSteps[2].title, /New Branch/);
+  assert.match(trSteps[2].title, /Yeni Dal/);
+  for (const s of [...enSteps, ...trSteps]) {
+    assert.doesNotMatch(s.body, /style=/i, 'tour HTML must obey strict CSP (no inline styles)');
+  }
+  const howEn = fs.readFileSync(new URL('../../docs/HOW_TO.md', import.meta.url), 'utf8');
+  const howTr = fs.readFileSync(new URL('../../docs/HOW_TO.tr.md', import.meta.url), 'utf8');
+  assert.match(howEn, /HOW_TO\.tr\.md/);
+  assert.match(howTr, /HOW_TO\.md/);
 });
