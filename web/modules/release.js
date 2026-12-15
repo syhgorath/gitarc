@@ -67,34 +67,40 @@ function renderScriptStudio(plan) {
   const cfg = plan.config || {};
   const discovered = plan.discoveredScripts || [];
   const params = cfg.params || [];
+  const textParams = params.filter((p) => p.type !== 'boolean');
+  const boolParams = params.filter((p) => p.type === 'boolean');
   const scriptOpts = discovered.map((s) => `<option value="${esc(s)}" ${cfg.script === s ? 'selected' : ''}>${esc(s)}</option>`).join('');
-  const paramsHtml = params.length
-    ? `<div class="rel-params-grid">${params.map((p) => (p.type === 'boolean'
-      ? `<label class="rel-param-check"><input type="checkbox" data-rel-param="${esc(p.key)}" ${p.default === 'true' ? 'checked' : ''}><span>${esc(p.label)} <code class="mono">${esc(p.key)}</code></span></label>`
-      : `<label class="field-label"><span>${esc(p.label)} <code class="mono">${esc(p.key)}</code></span><input type="text" class="input-control mono" data-rel-param="${esc(p.key)}" value="${esc(p.default || '')}"></label>`
-    )).join('')}</div>`
+
+  const textHtml = textParams.length
+    ? `<div class="rel-text-params">${textParams.map((p) => `
+        <label class="rel-inline-field" title="${esc(p.key)}">
+          <span class="rel-field-lbl">${esc(p.label)}</span>
+          <input type="text" class="input-control mono sm" data-rel-param="${esc(p.key)}" value="${esc(p.default || '')}">
+        </label>`).join('')}</div>`
+    : '';
+
+  const boolHtml = boolParams.length
+    ? `<div class="rel-bool-strip">${boolParams.map((p) => `
+        <label class="rel-param-check" title="${esc(p.key)}">
+          <input type="checkbox" data-rel-param="${esc(p.key)}" ${p.default === 'true' ? 'checked' : ''}>
+          <span>${esc(p.label)}</span>
+        </label>`).join('')}</div>`
+    : '';
+
+  const paramsHtml = (textHtml || boolHtml)
+    ? `${textHtml}${boolHtml}`
     : `<div class="rel-hint">${esc(t('rel.script.noParams'))}</div>`;
 
   return `
     <div class="rel-script-studio">
-      <div class="rel-script-head">
-        <strong>${esc(t('rel.script.studioTitle'))}</strong>
-        <span class="chip accent sm mono">.gitarc.json</span>
-      </div>
-      <div class="rel-row">
+      <div class="rel-script-bar">
+        <span class="rel-script-title">${esc(t('rel.script.studioTitle'))}</span>
         ${discovered.length ? `
-          <label class="field-label rel-grow">
-            <span>${esc(t('rel.script.discovered'))}</span>
-            <select id="rel-script-select" class="select-control mono">
-              <option value="">— ${esc(t('rel.script.choose'))} —</option>
-              ${scriptOpts}
-            </select>
-          </label>
-        ` : ''}
-        <label class="field-label rel-grow">
-          <span>${esc(t('rel.script.pathLabel'))}</span>
-          <input type="text" id="rel-script-path" class="input-control mono" value="${esc(cfg.script || '')}" placeholder="./scripts/create-release.sh" autocomplete="off">
-        </label>
+          <select id="rel-script-select" class="select-control mono sm rel-script-sel" title="${esc(t('rel.script.discovered'))}">
+            <option value="">— ${esc(t('rel.script.choose'))} —</option>
+            ${scriptOpts}
+          </select>` : ''}
+        <input type="text" id="rel-script-path" class="input-control mono sm rel-script-inp" value="${esc(cfg.script || '')}" placeholder="./scripts/create-release.sh" title="${esc(t('rel.script.pathLabel'))}" autocomplete="off">
         <button type="button" class="btn ghost sm" id="rel-save-cfg-btn">${esc(t('rel.script.saveBtn'))}</button>
       </div>
       ${paramsHtml}
@@ -122,34 +128,33 @@ function renderPlan(plan) {
     : '';
 
   host.innerHTML = `
-    <div class="rel-meta mono">${esc(releaseStatusSummary(plan))}</div>
-    <div class="rel-row">
-      <label class="field-label rel-grow">
-        <span>${esc(t('rel.versionLabel'))}</span>
-        <input type="text" id="rel-version-input" class="input-control mono" value="${esc(plan.version)}" placeholder="v0.10.1" autocomplete="off">
-      </label>
-      <div class="rel-bumps">
-        <button type="button" class="btn ghost sm mono" data-bump="${esc(plan.suggestedPatch)}">Patch ${esc(plan.suggestedPatch)}</button>
-        <button type="button" class="btn ghost sm mono" data-bump="${esc(plan.suggestedMinor)}">Minor ${esc(plan.suggestedMinor)}</button>
-        <button type="button" class="btn ghost sm mono" data-bump="${esc(plan.suggestedMajor)}">Major ${esc(plan.suggestedMajor)}</button>
+    <div class="rel-top-strip">
+      <div class="rel-ver-group">
+        <input type="text" id="rel-version-input" class="input-control mono sm rel-ver-inp" value="${esc(plan.version)}" placeholder="v0.10.1" aria-label="${esc(t('rel.versionLabel'))}" autocomplete="off">
+        <div class="rel-bumps">
+          <button type="button" class="btn ghost sm mono" data-bump="${esc(plan.suggestedPatch)}">Patch ${esc(plan.suggestedPatch)}</button>
+          <button type="button" class="btn ghost sm mono" data-bump="${esc(plan.suggestedMinor)}">Minor ${esc(plan.suggestedMinor)}</button>
+          <button type="button" class="btn ghost sm mono" data-bump="${esc(plan.suggestedMajor)}">Major ${esc(plan.suggestedMajor)}</button>
+        </div>
       </div>
+      <div class="rel-meta mono">${esc(releaseStatusSummary(plan))}</div>
     </div>
     <div class="rel-modes">
-      <label class="rel-mode-choice">
+      <label class="rel-mode-choice ${plan.action === 'tag_release' ? 'active' : ''}">
         <input type="radio" name="rel-action" value="tag_release" ${plan.action === 'tag_release' ? 'checked' : ''}>
         <div>
           <div class="rel-mode-title">${esc(t('rel.mode.tag.title'))}</div>
           <div class="rel-mode-desc">${esc(t('rel.mode.tag.desc'))}</div>
         </div>
       </label>
-      <label class="rel-mode-choice">
+      <label class="rel-mode-choice ${plan.action === 'release_pr' ? 'active' : ''}">
         <input type="radio" name="rel-action" value="release_pr" ${plan.action === 'release_pr' ? 'checked' : ''}>
         <div>
           <div class="rel-mode-title">${esc(t('rel.mode.pr.title'))}</div>
           <div class="rel-mode-desc">${esc(t('rel.mode.pr.desc'))}</div>
         </div>
       </label>
-      <label class="rel-mode-choice">
+      <label class="rel-mode-choice ${plan.action === 'run_script' ? 'active' : ''}">
         <input type="radio" name="rel-action" value="run_script" ${plan.action === 'run_script' ? 'checked' : ''}>
         <div>
           <div class="rel-mode-title">${esc(t('rel.mode.script.title'))}</div>
@@ -158,15 +163,15 @@ function renderPlan(plan) {
       </label>
     </div>
     ${renderScriptStudio(plan)}
-    <label class="field-label">
-      <span>${esc(t('rel.notesLabel'))}</span>
+    <details class="rel-notes-details">
+      <summary class="rel-notes-summary">${esc(t('rel.notesLabel'))}</summary>
       <textarea id="rel-notes-input" class="input-control mono rel-notes" rows="4">${esc(plan.notes || '')}</textarea>
-    </label>
+    </details>
     ${blockersHtml}
     ${warningsHtml}
-    ${stepsHtml}
-    <div class="rel-actions">
-      <button type="button" class="btn emerald" id="rel-apply-btn" ${canApplyRelease(plan) ? '' : 'disabled'}>${esc(releaseActionLabel(plan))}</button>
+    <div class="rel-footer-bar">
+      <div class="rel-steps-inline mono">${esc((plan.steps || []).join(' · '))}</div>
+      <button type="button" class="btn emerald sm" id="rel-apply-btn" ${canApplyRelease(plan) ? '' : 'disabled'}>${esc(releaseActionLabel(plan))}</button>
     </div>
     <div id="rel-result" class="rel-result" hidden></div>
   `;
@@ -252,7 +257,10 @@ async function applyShownRelease(btnEl) {
         const stepsHtml = (res.parsedSteps || []).length
           ? `<div class="rel-step-chips">${res.parsedSteps.map((s) => `<span class="rel-step-chip">✓ ${esc(s)}</span>`).join('')}</div>`
           : '';
-        box.innerHTML = `<div><strong>${esc(res.message)}</strong></div>${stepsHtml}${res.url ? `<div class="mono">${esc(res.url)}</div>` : ''}${res.output ? `<pre class="rel-output mono">${esc(res.output)}</pre>` : ''}`;
+        const rawOutHtml = res.output
+          ? `<details class="rel-raw-details"><summary>Log</summary><pre class="rel-output mono">${esc(res.output)}</pre></details>`
+          : '';
+        box.innerHTML = `<div><strong>${esc(res.message)}</strong></div>${stepsHtml}${res.url ? `<div class="mono">${esc(res.url)}</div>` : ''}${rawOutHtml}`;
       }
     } catch (err) {
       showToast(err.message, 'danger');

@@ -483,16 +483,15 @@
 
     <!-- MODAL: RELEASE STÜDYOSU -->
     <div class="modal-backdrop" id="release-modal" hidden>
-      <div class="modal-card modal-lg modal-scroll" role="dialog" aria-modal="true" aria-labelledby="release-modal-title">
+      <div class="modal-card modal-lg modal-scroll rel-modal-card" role="dialog" aria-modal="true" aria-labelledby="release-modal-title">
         <div class="modal-head">
           <h3 id="release-modal-title"><span class="modal-dot"></span><span data-i18n="modal.release.title">🏷️ Release Studio</span></h3>
           <button type="button" class="icon-close" id="release-close" aria-label="Close">✕</button>
         </div>
         <div class="modal-body">
-          <div class="layer-line" data-i18n="modal.release.desc">Creates a Tag &amp; GitHub Release, opens a Release PR (dates CHANGELOG.md in an isolated worktree), or runs your repo's custom .gitarc.json release script after fingerprint confirmation.</div>
           <div class="release-body" id="release-body" aria-live="polite"></div>
           <div class="modal-foot">
-            <button type="button" class="btn ghost" id="release-close-btn" data-i18n="common.close">Close</button>
+            <button type="button" class="btn ghost sm" id="release-close-btn" data-i18n="common.close">Close</button>
           </div>
         </div>
       </div>
