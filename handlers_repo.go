@@ -132,3 +132,37 @@ func (a *App) handleResetSimulation(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, a.mgr.ResetSimulation())
 }
+
+func (a *App) handleReleasePlan(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Version string `json:"version"`
+		Action  string `json:"action"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	plan, err := a.mgr.ReleasePlan(req.Version, req.Action)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, plan)
+}
+
+func (a *App) handleReleaseApply(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Version string `json:"version"`
+		Action  string `json:"action"`
+		Notes   string `json:"notes"`
+		Confirm string `json:"confirm"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	res, err := a.mgr.ApplyRelease(req.Version, req.Action, req.Notes, req.Confirm)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}

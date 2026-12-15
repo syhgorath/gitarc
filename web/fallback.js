@@ -220,6 +220,23 @@
             aheadMain: 1, behindMain: 1, uncommittedCount: 0, lastCommitMsg: 'poc: vt100 wasm parser bindings',
             changedFiles: ['web/vendor/xterm.wasm'],
           },
+          {
+            id: 'local-wip-working-tree', name: 'wip/working-tree', hemisphere: 'lower', state: 'open',
+            startSpineIndex: 8, endSpineIndex: 8, baseSha: '9f10b77',
+            hasRemote: false, remoteRef: '',
+            hasLocal: true, localSha: '9f10b77', isHead: false,
+            aheadMain: 0, behindMain: 0, uncommittedCount: 2, lastCommitMsg: 'wip: draft changes on main',
+            changedFiles: ['README.md', 'web/app.js'],
+          },
+          {
+            id: 'local-wip-fix-runner-race-detector', name: 'fix/runner-race-detector (yerel)', parentBranch: 'fix/runner-race-detector',
+            hemisphere: 'lower', state: 'open',
+            startSpineIndex: 5, endSpineIndex: 8, baseSha: '6d44f08',
+            hasRemote: false, remoteRef: '',
+            hasLocal: true, localSha: 'd42b991', isHead: false,
+            aheadMain: 0, behindMain: 0, uncommittedCount: 2, lastCommitMsg: 'fix(runner): protect map access with mutex',
+            changedFiles: ['go/internal/runner/race.go'],
+          },
         ],
         diagnostics: [],
         logs: [
@@ -933,6 +950,37 @@
         });
         sim.branches = next;
         return recompute();
+      },
+      releasePlan(version, action) {
+        const latestTag = `v${sim.repo.appVersion || '0.10.0'}`;
+        const m = /^v(\d+)\.(\d+)\.(\d+)/.exec(latestTag);
+        const maj = m ? Number(m[1]) : 0; const min = m ? Number(m[2]) : 10; const pat = m ? Number(m[3]) : 0;
+        const suggestedPatch = `v${maj}.${min}.${pat + 1}`;
+        const suggestedMinor = `v${maj}.${min + 1}.0`;
+        const suggestedMajor = `v${maj + 1}.0.0`;
+        const ver = String(version || '').trim() || suggestedPatch;
+        const act = ['tag_release', 'release_pr', 'run_script'].includes(action) ? action : 'tag_release';
+        const blockers = [];
+        if (!/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(ver)) blockers.push(`geçersiz sürüm biçimi ("${ver}")`);
+        if (act === 'run_script') blockers.push('.gitarc.json içinde release.script tanımlı değil (demo)');
+        const headSha = sim.nodes[sim.nodes.length - 1]?.shortSha || '9f10b77';
+        const ready = blockers.length === 0;
+        return {
+          mode: 'offline', defaultBranch: sim.repo.defaultBranch || 'main', currentBranch: sim.repo.defaultBranch || 'main',
+          headSha, headClean: true, mainCiState: 'SUCCESS', latestTag,
+          suggestedPatch, suggestedMinor, suggestedMajor, version: ver, action: act,
+          notes: '- Demo release notes collected from CHANGELOG.md',
+          config: { mode: 'tag_release', changelog: 'CHANGELOG.md' },
+          steps: [`[Demo] ${ver} için ${act} akışı simüle edilir`],
+          blockers, warnings: [], ready,
+          fingerprint: ready ? `offline-${headSha}-${ver}-${act}` : '',
+        };
+      },
+      applyRelease(version, action, notes, confirm) {
+        const plan = this.releasePlan(version, action);
+        if (!plan.ready) throw new Error(`release uygulanamaz: ${plan.blockers.join('; ')}`);
+        if (!confirm || confirm !== plan.fingerprint) throw new Error('release planı değişti veya onaylanmadı');
+        return { ok: true, version: plan.version, action: plan.action, tag: plan.version, message: `✓ Demo: ${plan.version} (${plan.action}) simüle edildi`, snapshot: recompute() };
       },
       dropStash(ref) {
         if (!/^stash@\{\d{1,4}\}$/.test(String(ref || '').trim())) {

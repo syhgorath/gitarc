@@ -42,6 +42,7 @@
         <span class="toolbar-sep" aria-hidden="true"></span>
         <button type="button" class="btn ghost" id="btn-publish" data-i18n="topbar.publish" title="Toplu yayınla: yerel dalları tek onayla pushla, PR aç ve kuyruk koşusunu başlat">🚀 Yayınla</button>
         <button type="button" class="btn ghost" id="btn-queue" data-i18n="topbar.queue" title="Merge kuyruğu: PR'ları sırayla main'e birleştirmenin salt okunur planı ve onayınla uygulanan sıradaki adım">🚦 Kuyruk</button>
+        <button type="button" class="btn ghost" id="btn-release" data-i18n="topbar.release" title="Release Stüdyosu: SemVer tag, Release PR veya .gitarc.json özel release scripti">🏷️ Release</button>
         <button type="button" class="btn ghost" id="btn-prune-gone" title="Uzakta silinmiş veya birleşmiş dalları temizle"><span data-i18n="topbar.prune">🧹 Temizle</span> <span class="badge-count" id="prune-count">0</span></button>
         <button type="button" class="btn emerald" id="btn-new-branch" data-i18n="topbar.newBranch" title="main omurgasından yeni parabolik dal aç">+ Yeni Dal</button>
         <span class="toolbar-sep" aria-hidden="true"></span>
@@ -475,6 +476,23 @@
           <div class="publish-body" id="publish-body" aria-live="polite"></div>
           <div class="modal-foot">
             <button type="button" class="btn ghost" id="publish-close-btn" data-i18n="common.close">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: RELEASE STÜDYOSU -->
+    <div class="modal-backdrop" id="release-modal" hidden>
+      <div class="modal-card modal-lg modal-scroll" role="dialog" aria-modal="true" aria-labelledby="release-modal-title">
+        <div class="modal-head">
+          <h3 id="release-modal-title"><span class="modal-dot"></span><span data-i18n="modal.release.title">🏷️ Release Studio</span></h3>
+          <button type="button" class="icon-close" id="release-close" aria-label="Close">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="layer-line" data-i18n="modal.release.desc">Creates a Tag &amp; GitHub Release, opens a Release PR (dates CHANGELOG.md in an isolated worktree), or runs your repo's custom .gitarc.json release script after fingerprint confirmation.</div>
+          <div class="release-body" id="release-body" aria-live="polite"></div>
+          <div class="modal-foot">
+            <button type="button" class="btn ghost" id="release-close-btn" data-i18n="common.close">Close</button>
           </div>
         </div>
       </div>
