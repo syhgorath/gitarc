@@ -1,19 +1,23 @@
 #!/bin/sh
-# Reusable signed release script for GitArc (and any Go/CLI repository).
-# Driven by GitArc Release Studio via environment variables:
-#   GITARC_RELEASE_VERSION  e.g. v0.10.1
-#   SIGN_KEY_PATH           local private key path (NEVER stored inside the repo)
-#   GENERATE_KEY            "true" to generate an Ed25519 key pair if missing
-#   DRY_RUN                 "true" to build & sign locally into dist/ without pushing/uploading
+# Multi-platform signed release script compatible with GitArc's built-in selfupdate (ssh-keygen -Y sign).
+# Works for GitArc and any Go/CLI repository via GitArc Release Studio (.gitarc.json).
+#
+# Environment variables (configured visually in GitArc Release Studio):
+#   GITARC_RELEASE_VERSION  e.g. v0.11.0
+#   SIGN_KEY_PATH           local ssh-ed25519 private key path (NEVER stored inside the repo)
+#   GENERATE_KEY            "true" to create an ssh-ed25519 key pair if missing
+#   SIGN_NAMESPACE          SSHSIG namespace (default: gitarc-release)
+#   DRY_RUN                 "true" to build & sign into dist/ without pushing/publishing
 set -eu
 
 VERSION="${GITARC_RELEASE_VERSION:-${1:-}}"
 if [ -z "$VERSION" ]; then
-  echo "error: release version required (e.g. v0.10.1)" >&2
+  echo "error: release version required (e.g. v0.11.0)" >&2
   exit 1
 fi
-
-KEY_PATH="${SIGN_KEY_PATH:-$HOME/.config/gitarc/release_ed25519.pem}"
+BARE_VER="${VERSION#v}"
+NAMESPACE="${SIGN_NAMESPACE:-gitarc-release}"
+KEY_PATH="${SIGN_KEY_PATH:-$HOME/.config/gitarc/gitarc_release_ed25519}"
 KEY_PATH="$(echo "$KEY_PATH" | sed "s|^~|$HOME|")"
 PUB_PATH="${KEY_PATH}.pub"
 GEN_KEY="${GENERATE_KEY:-true}"
@@ -21,41 +25,57 @@ IS_DRY="${DRY_RUN:-true}"
 
 echo "::step::Version $VERSION verified"
 
-# 1. Ensure signing key exists locally (private key stays strictly outside the repo with 0600)
+# 1. Ensure ssh-ed25519 signing key exists locally (private key stays strictly outside the repo with 0600)
 if [ ! -f "$KEY_PATH" ]; then
   if [ "$GEN_KEY" = "true" ]; then
     mkdir -p "$(dirname "$KEY_PATH")"
-    openssl genpkey -algorithm ED25519 -out "$KEY_PATH" >/dev/null 2>&1
+    ssh-keygen -t ed25519 -N "" -C "$NAMESPACE" -f "$KEY_PATH" >/dev/null 2>&1
     chmod 600 "$KEY_PATH"
-    openssl pkey -in "$KEY_PATH" -pubout -out "$PUB_PATH" >/dev/null 2>&1
-    echo "::step::Ed25519 signing key generated ($PUB_PATH)"
+    echo "::step::ssh-ed25519 signing key generated ($PUB_PATH)"
   else
     echo "error: signing key not found at $KEY_PATH (enable GENERATE_KEY=true to create one)" >&2
     exit 1
   fi
 else
-  echo "::step::Existing signing key verified"
+  echo "::step::Existing ssh-ed25519 signing key verified"
 fi
 
-# 2. Build artifact into dist/
+if [ -f "$PUB_PATH" ]; then
+  PUB_KEY_LINE="$(awk '{print $1 " " $2}' "$PUB_PATH")"
+  echo "Allowed signers line (add once to internal/selfupdate/release_signers):"
+  echo "  $NAMESPACE namespaces=\"$NAMESPACE\" $PUB_KEY_LINE"
+fi
+
+# 2. Cross-compile 5 platforms (matching selfupdate.Updater.AssetName: <repo>-<ver>-<os>-<arch>[.exe])
 DIST_DIR="dist/$VERSION"
+rm -rf "$DIST_DIR"
 mkdir -p "$DIST_DIR"
-BIN_NAME="$(basename "$(pwd)" | tr '[:upper:]' '[:lower:]')"
+BIN_PREFIX="$(basename "$(pwd)" | tr '[:upper:]' '[:lower:]')"
+
 if [ -f "go.mod" ]; then
-  go build -o "$DIST_DIR/$BIN_NAME" .
-  echo "::step::Binary built ($DIST_DIR/$BIN_NAME)"
+  for target in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64; do
+    GOOS="${target%/*}"
+    GOARCH="${target#*/}"
+    EXT=""
+    if [ "$GOOS" = "windows" ]; then EXT=".exe"; fi
+    OUT="$DIST_DIR/${BIN_PREFIX}-${BARE_VER}-${GOOS}-${GOARCH}${EXT}"
+    CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath -o "$OUT" .
+    ssh-keygen -Y sign -f "$KEY_PATH" -n "$NAMESPACE" "$OUT" >/dev/null 2>&1
+  done
+  echo "::step::5 platform binaries built & signed with ssh-keygen ($NAMESPACE)"
 else
-  echo "$VERSION" > "$DIST_DIR/RELEASE_VERSION.txt"
-  echo "::step::Artifact prepared ($DIST_DIR)"
+  OUT="$DIST_DIR/${BIN_PREFIX}-${BARE_VER}.txt"
+  echo "$VERSION" > "$OUT"
+  ssh-keygen -Y sign -f "$KEY_PATH" -n "$NAMESPACE" "$OUT" >/dev/null 2>&1
+  echo "::step::Artifact built & signed ($OUT)"
 fi
 
-# 3. Checksums + Ed25519 signature
+# 3. Checksums
 (cd "$DIST_DIR" && shasum -a 256 * > SHA256SUMS.txt)
-openssl pkeyutl -sign -inkey "$KEY_PATH" -rawin -in "$DIST_DIR/SHA256SUMS.txt" -out "$DIST_DIR/SHA256SUMS.txt.sig"
-echo "::step::SHA256SUMS.txt signed with Ed25519"
+echo "::step::SHA256SUMS.txt generated"
 
 if [ "$IS_DRY" = "true" ]; then
-  echo "::step::Dry-run complete (artifacts ready in $DIST_DIR, nothing pushed)"
+  echo "::step::Dry-run complete (signed artifacts ready in $DIST_DIR, nothing pushed)"
   exit 0
 fi
 
@@ -63,7 +83,7 @@ git tag -a "$VERSION" -m "Release $VERSION"
 git push origin "$VERSION"
 if command -v gh >/dev/null 2>&1; then
   gh release create "$VERSION" "$DIST_DIR/"* --title "$VERSION" --notes "${GITARC_RELEASE_NOTES:-Release $VERSION}"
-  echo "::step::GitHub Release $VERSION published with signed artifacts"
+  echo "::step::GitHub Release $VERSION published with signed 5-platform binaries"
 else
   echo "::step::Tag $VERSION pushed (gh CLI not found; upload $DIST_DIR manually)"
 fi

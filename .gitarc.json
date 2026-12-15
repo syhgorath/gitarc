@@ -6,19 +6,19 @@
     "params": [
       {
         "key": "SIGN_KEY_PATH",
-        "label": "Signing Key Path (local, outside repo)",
+        "label": "SSH Signing Key Path (local, outside repo)",
         "type": "text",
-        "default": "~/.config/gitarc/release_ed25519.pem"
+        "default": "~/.config/gitarc/gitarc_release_ed25519"
       },
       {
         "key": "GENERATE_KEY",
-        "label": "Auto-generate Ed25519 key if missing",
+        "label": "Auto-generate ssh-ed25519 key if missing",
         "type": "boolean",
         "default": "true"
       },
       {
         "key": "DRY_RUN",
-        "label": "Dry-run (build & sign into dist/ without pushing)",
+        "label": "Dry-run (build & sign 5 platforms into dist/ without pushing)",
         "type": "boolean",
         "default": "true"
       }
