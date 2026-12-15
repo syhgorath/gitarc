@@ -42,8 +42,19 @@ fi
 
 if [ -f "$PUB_PATH" ]; then
   PUB_KEY_LINE="$(awk '{print $1 " " $2}' "$PUB_PATH")"
-  echo "Allowed signers line (add once to internal/selfupdate/release_signers):"
-  echo "  $NAMESPACE namespaces=\"$NAMESPACE\" $PUB_KEY_LINE"
+  SIGNER_ENTRY="$NAMESPACE namespaces=\"$NAMESPACE\" $PUB_KEY_LINE"
+  SIGNERS_FILE="internal/selfupdate/release_signers"
+  if [ "${AUTO_REGISTER_SIGNER:-true}" = "true" ] && [ -f "$SIGNERS_FILE" ]; then
+    if ! grep -Fq "$PUB_KEY_LINE" "$SIGNERS_FILE"; then
+      printf '\n%s\n' "$SIGNER_ENTRY" >> "$SIGNERS_FILE"
+      echo "::step::Public key auto-registered in $SIGNERS_FILE (commit & PR to activate self-update)"
+    else
+      echo "::step::Public key already registered in $SIGNERS_FILE"
+    fi
+  else
+    echo "Allowed signers line:"
+    echo "  $SIGNER_ENTRY"
+  fi
 fi
 
 # 2. Cross-compile 5 platforms (matching selfupdate.Updater.AssetName: <repo>-<ver>-<os>-<arch>[.exe])

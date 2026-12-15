@@ -17,6 +17,12 @@
         "default": "true"
       },
       {
+        "key": "AUTO_REGISTER_SIGNER",
+        "label": "Auto-register public key into release_signers",
+        "type": "boolean",
+        "default": "true"
+      },
+      {
         "key": "DRY_RUN",
         "label": "Dry-run (build & sign 5 platforms into dist/ without pushing)",
         "type": "boolean",
