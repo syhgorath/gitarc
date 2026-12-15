@@ -66,10 +66,11 @@ function renderScriptStudio(plan) {
   if (plan.action !== 'run_script') return '';
   const cfg = plan.config || {};
   const discovered = plan.discoveredScripts || [];
+  const suggestedScript = cfg.script || discovered.find((s) => /release/i.test(s)) || '';
   const params = cfg.params || [];
   const textParams = params.filter((p) => p.type !== 'boolean');
   const boolParams = params.filter((p) => p.type === 'boolean');
-  const scriptOpts = discovered.map((s) => `<option value="${esc(s)}" ${cfg.script === s ? 'selected' : ''}>${esc(s)}</option>`).join('');
+  const scriptOpts = discovered.map((s) => `<option value="${esc(s)}" ${suggestedScript === s ? 'selected' : ''}>${esc(s)}</option>`).join('');
 
   const textHtml = textParams.length
     ? `<div class="rel-text-params">${textParams.map((p) => `
@@ -100,7 +101,7 @@ function renderScriptStudio(plan) {
             <option value="">— ${esc(t('rel.script.choose'))} —</option>
             ${scriptOpts}
           </select>` : ''}
-        <input type="text" id="rel-script-path" class="input-control mono sm rel-script-inp" value="${esc(cfg.script || '')}" placeholder="./scripts/create-release.sh" title="${esc(t('rel.script.pathLabel'))}" autocomplete="off">
+        <input type="text" id="rel-script-path" class="input-control mono sm rel-script-inp" value="${esc(suggestedScript)}" placeholder="./scripts/create-release.sh" title="${esc(t('rel.script.pathLabel'))}" autocomplete="off">
         <button type="button" class="btn ghost sm" id="rel-save-cfg-btn">${esc(t('rel.script.saveBtn'))}</button>
       </div>
       ${paramsHtml}

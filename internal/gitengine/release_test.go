@@ -148,3 +148,23 @@ func TestReleaseCustomScriptAndPathGuard(t *testing.T) {
 		t.Fatalf("expected parsed ::step:: lines, got: %+v", res.ParsedSteps)
 	}
 }
+
+func TestDiscoverRepoScriptsFindsRootAndSubdirReleaseScriptsFirst(t *testing.T) {
+	dir := t.TempDir()
+	for _, rel := range []string{"create-release.sh", "scripts/other.sh", "tools/release/make-release.sh", "unrelated.sh"} {
+		full := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := discoverRepoScripts(dir)
+	if len(got) != 3 {
+		t.Fatalf("expected 3 scripts (excluding unrelated root script), got: %+v", got)
+	}
+	if got[0] != "./create-release.sh" || got[1] != "./tools/release/make-release.sh" {
+		t.Fatalf("release-named scripts should be sorted first: %+v", got)
+	}
+}

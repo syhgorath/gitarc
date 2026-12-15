@@ -88,24 +88,72 @@ func loadReleaseConfig(repoPath string) model.ReleaseConfig {
 	return cfg.Release
 }
 
-// discoverRepoScripts scans `scripts/` inside repoPath for executable/script candidates.
+// discoverRepoScripts scans repo root (release-named scripts) and common script dirs (scripts/, tools/, bin/, hack/, build/, .github/scripts/)
+// up to 2 levels deep, sorting scripts with "release" in their name first.
 func discoverRepoScripts(repoPath string) []string {
-	entries, err := os.ReadDir(filepath.Join(repoPath, "scripts"))
-	if err != nil {
-		return nil
-	}
-	var out []string
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
-		}
-		name := e.Name()
+	isScriptExt := func(name string) bool {
 		low := strings.ToLower(name)
-		if strings.HasSuffix(low, ".sh") || strings.HasSuffix(low, ".py") || strings.HasSuffix(low, ".mjs") {
-			out = append(out, "./scripts/"+name)
+		for _, ext := range []string{".sh", ".py", ".mjs", ".ps1", ".cmd", ".bat"} {
+			if strings.HasSuffix(low, ext) {
+				return true
+			}
+		}
+		return false
+	}
+	seen := map[string]bool{}
+	var releaseFirst, others []string
+	add := func(rel string) {
+		rel = "./" + filepath.ToSlash(strings.TrimPrefix(rel, "./"))
+		if seen[rel] {
+			return
+		}
+		seen[rel] = true
+		if strings.Contains(strings.ToLower(filepath.Base(rel)), "release") {
+			releaseFirst = append(releaseFirst, rel)
+		} else {
+			others = append(others, rel)
 		}
 	}
-	return out
+	// 1. Repo root: only scripts whose name mentions "release" (avoid listing unrelated root helpers)
+	if entries, err := os.ReadDir(repoPath); err == nil {
+		for _, e := range entries {
+			if !e.IsDir() && isScriptExt(e.Name()) && strings.Contains(strings.ToLower(e.Name()), "release") {
+				add(e.Name())
+			}
+		}
+	}
+	// 2. Common script directories (up to 2 levels deep)
+	scanDir := func(relDir string, depth int) {
+		var walk func(d string, lvl int)
+		walk = func(d string, lvl int) {
+			if lvl > depth {
+				return
+			}
+			entries, err := os.ReadDir(filepath.Join(repoPath, d))
+			if err != nil {
+				return
+			}
+			for _, e := range entries {
+				name := e.Name()
+				sub := filepath.Join(d, name)
+				if e.IsDir() {
+					if name == ".git" || name == "node_modules" || name == "vendor" || name == "dist" {
+						continue
+					}
+					walk(sub, lvl+1)
+					continue
+				}
+				if isScriptExt(name) {
+					add(sub)
+				}
+			}
+		}
+		walk(relDir, 0)
+	}
+	for _, dir := range []string{"scripts", "tools", "bin", "hack", "build", filepath.Join(".github", "scripts")} {
+		scanDir(dir, 1)
+	}
+	return append(releaseFirst, others...)
 }
 
 // parseReleaseSteps extracts structured `::step::...` or `✓ ...` progress lines from script output.
