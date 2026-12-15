@@ -3,3 +3,5 @@
 #
 # Bu dosya ikiliye GÖMÜLÜR (go:embed). Anahtar yoksa kendini güncelleme KAPALIDIR (fail-closed).
 # Özel anahtar ASLA repoya, CI'a ya da sohbete konmaz; yalnızca bakımcının makinesinde durur (bkz. docs/RELEASING.md).
+
+gitarc-release namespaces="gitarc-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIMChfp7wU8nCB6OtoQZFUHFwvldNfkLxCjyi8LlygPS
