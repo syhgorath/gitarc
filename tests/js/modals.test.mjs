@@ -28,7 +28,7 @@ test('getActiveStudioFile falls back to the first file', () => {
 });
 
 test('tour steps are numbered consistently', () => {
-  TOUR_STEPS.forEach((s, i) => assert.equal(s.badge, `Adım ${i + 1} / ${TOUR_STEPS.length}`));
+  TOUR_STEPS.forEach((s, i) => assert.equal(s.badge, `Step ${i + 1} / ${TOUR_STEPS.length}`));
 });
 
 test('MCP config uses the live repo path and never a personal path', () => {

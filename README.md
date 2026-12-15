@@ -1,6 +1,6 @@
 # GitArc — Parabolic Git & PR Lifecycle Cockpit
 
-**[English](README.md)** · **[Türkçe](README.tr.md)**
+**[English](README.md)** · **[Türkçe](README.tr.md)** · **[How-To Guide](docs/HOW_TO.md)**
 
 [![CI](https://github.com/syhgorath/gitarc/actions/workflows/ci.yml/badge.svg)](https://github.com/syhgorath/gitarc/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/syhgorath/gitarc)](https://github.com/syhgorath/gitarc/releases/latest)
