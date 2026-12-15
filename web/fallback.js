@@ -970,17 +970,22 @@
           headSha, headClean: true, mainCiState: 'SUCCESS', latestTag,
           suggestedPatch, suggestedMinor, suggestedMajor, version: ver, action: act,
           notes: '- Demo release notes collected from CHANGELOG.md',
-          config: { mode: 'tag_release', changelog: 'CHANGELOG.md' },
+          config: sim.releaseConfig || { mode: 'tag_release', changelog: 'CHANGELOG.md', params: [] },
+          discoveredScripts: ['./scripts/create-release.sh'],
           steps: [`[Demo] ${ver} için ${act} akışı simüle edilir`],
           blockers, warnings: [], ready,
           fingerprint: ready ? `offline-${headSha}-${ver}-${act}` : '',
         };
       },
+      saveReleaseConfig(config) {
+        sim.releaseConfig = { ...(config || {}) };
+        return this.releasePlan('', 'run_script');
+      },
       applyRelease(version, action, notes, confirm) {
         const plan = this.releasePlan(version, action);
         if (!plan.ready) throw new Error(`release uygulanamaz: ${plan.blockers.join('; ')}`);
         if (!confirm || confirm !== plan.fingerprint) throw new Error('release planı değişti veya onaylanmadı');
-        return { ok: true, version: plan.version, action: plan.action, tag: plan.version, message: `✓ Demo: ${plan.version} (${plan.action}) simüle edildi`, snapshot: recompute() };
+        return { ok: true, version: plan.version, action: plan.action, tag: plan.version, parsedSteps: ['Plan doğrulandı', `${plan.version} yayınlandı`], message: `✓ Demo: ${plan.version} (${plan.action}) simüle edildi`, snapshot: recompute() };
       },
       dropStash(ref) {
         if (!/^stash@\{\d{1,4}\}$/.test(String(ref || '').trim())) {

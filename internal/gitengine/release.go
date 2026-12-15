@@ -17,7 +17,10 @@ import (
 	"gitarc/internal/model"
 )
 
-var reReleaseSemVer = regexp.MustCompile(`^v([0-9]+)\.([0-9]+)\.([0-9]+)(?:-[0-9A-Za-z.-]+)?$`)
+var (
+	reReleaseSemVer = regexp.MustCompile(`^v([0-9]+)\.([0-9]+)\.([0-9]+)(?:-[0-9A-Za-z.-]+)?$`)
+	reParamKey      = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,40}$`)
+)
 
 // validateReleaseVersion strictly accepts SemVer tags like `v0.10.1` or `v1.2.0-rc.1`.
 func validateReleaseVersion(v string) error {
@@ -60,7 +63,116 @@ func loadReleaseConfig(repoPath string) model.ReleaseConfig {
 	cfg.Release.Script = strings.TrimSpace(cfg.Release.Script)
 	cfg.Release.Changelog = strings.TrimSpace(cfg.Release.Changelog)
 	cfg.Release.PreCheck = strings.TrimSpace(cfg.Release.PreCheck)
+	var cleanParams []model.ReleaseParam
+	for _, p := range cfg.Release.Params {
+		k := strings.TrimSpace(p.Key)
+		if !reParamKey.MatchString(k) {
+			continue
+		}
+		typ := strings.TrimSpace(p.Type)
+		if typ != "boolean" {
+			typ = "text"
+		}
+		lbl := strings.TrimSpace(p.Label)
+		if lbl == "" {
+			lbl = k
+		}
+		cleanParams = append(cleanParams, model.ReleaseParam{
+			Key:     k,
+			Label:   lbl,
+			Type:    typ,
+			Default: strings.TrimSpace(p.Default),
+		})
+	}
+	cfg.Release.Params = cleanParams
 	return cfg.Release
+}
+
+// discoverRepoScripts scans `scripts/` inside repoPath for executable/script candidates.
+func discoverRepoScripts(repoPath string) []string {
+	entries, err := os.ReadDir(filepath.Join(repoPath, "scripts"))
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		low := strings.ToLower(name)
+		if strings.HasSuffix(low, ".sh") || strings.HasSuffix(low, ".py") || strings.HasSuffix(low, ".mjs") {
+			out = append(out, "./scripts/"+name)
+		}
+	}
+	return out
+}
+
+// parseReleaseSteps extracts structured `::step::...` or `✓ ...` progress lines from script output.
+func parseReleaseSteps(output string) []string {
+	var steps []string
+	for _, line := range strings.Split(output, "\n") {
+		trim := strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(trim, "::step::"):
+			if s := strings.TrimSpace(strings.TrimPrefix(trim, "::step::")); s != "" {
+				steps = append(steps, s)
+			}
+		case strings.HasPrefix(trim, "✓ "):
+			steps = append(steps, strings.TrimSpace(strings.TrimPrefix(trim, "✓ ")))
+		}
+	}
+	return steps
+}
+
+// SaveReleaseConfig validates and writes the `release` block of `.gitarc.json` in the active repo.
+func (m *Manager) SaveReleaseConfig(cfg model.ReleaseConfig) (model.ReleasePlan, error) {
+	if m.NoProject() {
+		return model.ReleasePlan{}, fmt.Errorf("henüz açık bir proje yok")
+	}
+	if m.IsTeamMode() {
+		return model.ReleasePlan{}, fmt.Errorf("Team Server modunda .gitarc.json değiştirilemez")
+	}
+	cfg.Script = strings.TrimSpace(cfg.Script)
+	cfg.Changelog = strings.TrimSpace(cfg.Changelog)
+	cfg.Mode = strings.TrimSpace(cfg.Mode)
+	for i := range cfg.Params {
+		cfg.Params[i].Key = strings.TrimSpace(cfg.Params[i].Key)
+		if !reParamKey.MatchString(cfg.Params[i].Key) {
+			return model.ReleasePlan{}, fmt.Errorf("geçersiz parametre anahtarı: %q (yalnızca A-Z, 0-9, _)", cfg.Params[i].Key)
+		}
+		if cfg.Params[i].Type != "boolean" {
+			cfg.Params[i].Type = "text"
+		}
+		if strings.TrimSpace(cfg.Params[i].Label) == "" {
+			cfg.Params[i].Label = cfg.Params[i].Key
+		}
+	}
+
+	live, ok := m.activeLiveRepo()
+	if !ok {
+		return m.releasePlanSim("", "run_script")
+	}
+	if cfg.Script != "" {
+		if _, err := resolveRepoScript(live.path, cfg.Script); err != nil {
+			return model.ReleasePlan{}, err
+		}
+	}
+	cfgPath := filepath.Join(live.path, ".gitarc.json")
+	doc := map[string]any{}
+	if raw, err := os.ReadFile(cfgPath); err == nil {
+		_ = json.Unmarshal(raw, &doc)
+	}
+	doc["release"] = cfg
+	encoded, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return model.ReleasePlan{}, err
+	}
+	if err := os.WriteFile(cfgPath, append(encoded, '\n'), 0o644); err != nil {
+		return model.ReleasePlan{}, fmt.Errorf(".gitarc.json yazılamadı: %w", err)
+	}
+	m.recordLog("ok", "Release Ayarı", cfg.Script, ".gitarc.json güncellendi", "")
+	return m.releasePlanLive(live, "", "run_script")
 }
 
 // resolveRepoScript ensures a configured release script stays strictly inside repoPath.
@@ -236,10 +348,11 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action string) (mode
 		SuggestedPatch: patch,
 		SuggestedMinor: minor,
 		SuggestedMajor: major,
-		Version:        ver,
-		Action:         act,
-		Notes:          notes,
-		Config:         cfg,
+		Version:           ver,
+		Action:            act,
+		Notes:             notes,
+		Config:            cfg,
+		DiscoveredScripts: discoverRepoScripts(live.path),
 	}
 	if snap.Repo.MainCI != nil {
 		plan.MainCIState = snap.Repo.MainCI.State
@@ -348,7 +461,7 @@ func (m *Manager) releasePlanSim(version, action string) (model.ReleasePlan, err
 }
 
 // ApplyRelease executes the planned release action after verifying the plan fingerprint.
-func (m *Manager) ApplyRelease(version, action, notes, confirm string) (model.ReleaseResult, error) {
+func (m *Manager) ApplyRelease(version, action, notes, confirm string, paramValues map[string]string) (model.ReleaseResult, error) {
 	plan, err := m.ReleasePlan(version, action)
 	if err != nil {
 		return model.ReleaseResult{}, err
@@ -365,22 +478,23 @@ func (m *Manager) ApplyRelease(version, action, notes, confirm string) (model.Re
 	}
 
 	if live, ok := m.activeLiveRepo(); ok {
-		return m.applyReleaseLive(live, plan, finalNotes)
+		return m.applyReleaseLive(live, plan, finalNotes, paramValues)
 	}
 	// Simulation mode
 	m.recordLog("ok", "Release", plan.Version, fmt.Sprintf("Demo release (%s) oluşturuldu", plan.Action), "")
 	snap, _ := m.Snapshot()
 	return model.ReleaseResult{
-		OK:       true,
-		Version:  plan.Version,
-		Action:   plan.Action,
-		Tag:      plan.Version,
-		Message:  fmt.Sprintf("✓ Demo: %s (%s) simüle edildi", plan.Version, plan.Action),
-		Snapshot: snap,
+		OK:          true,
+		Version:     plan.Version,
+		Action:      plan.Action,
+		Tag:         plan.Version,
+		ParsedSteps: []string{"Demo plan doğrulandı", plan.Version + " yayınlandı"},
+		Message:     fmt.Sprintf("✓ Demo: %s (%s) simüle edildi", plan.Version, plan.Action),
+		Snapshot:    snap,
 	}, nil
 }
 
-func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, notes string) (model.ReleaseResult, error) {
+func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, notes string, paramValues map[string]string) (model.ReleaseResult, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
@@ -511,11 +625,22 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 		}
 		cmd := exec.CommandContext(ctx, scriptAbs, plan.Version)
 		cmd.Dir = live.path
-		cmd.Env = append(os.Environ(),
+		env := append(os.Environ(),
 			"GITARC_RELEASE_VERSION="+plan.Version,
 			"GITARC_RELEASE_NOTES="+notes,
 			"GITARC_DEFAULT_BRANCH="+plan.DefaultBranch,
 		)
+		// Sadece .gitarc.json içinde beyan edilen parametre anahtarları iletilir (key allowlist).
+		for _, p := range plan.Config.Params {
+			val := p.Default
+			if paramValues != nil {
+				if v, ok := paramValues[p.Key]; ok {
+					val = strings.TrimSpace(v)
+				}
+			}
+			env = append(env, p.Key+"="+val)
+		}
+		cmd.Env = env
 		rawOut, err := cmd.CombinedOutput()
 		outStr := strings.TrimSpace(string(rawOut))
 		if err != nil {
@@ -526,13 +651,14 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 		m.recordLog("ok", "Release Script", plan.Version, fmt.Sprintf("%s çalıştırıldı", plan.Config.Script), outStr)
 		snap, _ := m.Snapshot()
 		return model.ReleaseResult{
-			OK:       true,
-			Version:  plan.Version,
-			Action:   plan.Action,
-			Tag:      plan.Version,
-			Output:   outStr,
-			Message:  fmt.Sprintf("✓ %s başarıyla çalıştırıldı (%s)", plan.Config.Script, plan.Version),
-			Snapshot: snap,
+			OK:          true,
+			Version:     plan.Version,
+			Action:      plan.Action,
+			Tag:         plan.Version,
+			Output:      outStr,
+			ParsedSteps: parseReleaseSteps(outStr),
+			Message:     fmt.Sprintf("✓ %s başarıyla çalıştırıldı (%s)", plan.Config.Script, plan.Version),
+			Snapshot:    snap,
 		}, nil
 	}
 
