@@ -26,6 +26,7 @@ import { openDiffViewer, closeDiffViewer, initDiffViewerListeners } from './modu
 import { refreshProtectionPlan, applyShownProtection } from './modules/protection.js';
 import { openQueueModal, closeQueueModal } from './modules/queue.js';
 import { openPublishModal, closePublishModal } from './modules/publish.js';
+import { openReleaseModal, closeReleaseModal } from './modules/release.js';
 import { mergeBranch } from './modules/merge.js';
 import { promoteCopy } from './modules/inspector-model.js';
 
@@ -396,21 +397,24 @@ async function bootstrap() {
     }
   });
 
-  document.getElementById('modal-cancel')?.addEventListener('click', () => {
+  const closeNewBranchModal = () => {
     if (el.modal) el.modal.hidden = true;
-  });
+  };
+  document.getElementById('modal-close')?.addEventListener('click', closeNewBranchModal);
+  document.getElementById('modal-cancel')?.addEventListener('click', closeNewBranchModal);
 
   el.newBranchForm?.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const name = el.newBranchName.value.trim();
-    const base = el.newBranchBase.value;
+    const hemisphere = el.newBranchForm.querySelector('input[name="branch-mode"]:checked')?.value || 'lower';
+    const fromSha = el.newBranchBase.value;
     const submitBtn = el.newBranchForm.querySelector('button[type="submit"]');
 
     await runWithBtnBusy(submitBtn, 'Oluşturuluyor...', async () => {
       try {
         const snap = state.offlineMode
-          ? (window.LocalFallbackEngine ? window.LocalFallbackEngine.createBranch(name, base) : state.snapshot)
-          : await apiCall('/api/branch/create', 'POST', { name, baseSha: base });
+          ? (window.LocalFallbackEngine ? window.LocalFallbackEngine.createBranch(name, hemisphere, fromSha) : state.snapshot)
+          : await apiCall('/api/branch/create', 'POST', { name, hemisphere, fromSha });
         el.modal.hidden = true;
         applySnapshot(snap);
         selectBranch(name);
@@ -548,6 +552,8 @@ async function bootstrap() {
   // Merge kuyruğu planı penceresi
   el.btnPublish?.addEventListener('click', () => openPublishModal(applySnapshot));
   ['publish-close', 'publish-close-btn'].forEach((id) => document.getElementById(id)?.addEventListener('click', closePublishModal));
+  document.getElementById('btn-release')?.addEventListener('click', () => openReleaseModal(applySnapshot));
+  ['release-close', 'release-close-btn'].forEach((id) => document.getElementById(id)?.addEventListener('click', closeReleaseModal));
   el.btnQueue?.addEventListener('click', () => openQueueModal(applySnapshot));
   ['queue-close', 'queue-close-btn'].forEach((id) => document.getElementById(id)?.addEventListener('click', closeQueueModal));
 

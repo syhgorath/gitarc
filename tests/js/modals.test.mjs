@@ -1,6 +1,7 @@
 // Zero-dependency tests for the modal modules split out of modals.js. Run: node --test tests/js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 const { state } = await import('../../web/modules/state.js');
 const { studioPreviewForStrategy, getActiveStudioFile } = await import('../../web/modules/conflict-studio.js');
@@ -29,6 +30,13 @@ test('getActiveStudioFile falls back to the first file', () => {
 
 test('tour steps are numbered consistently', () => {
   TOUR_STEPS.forEach((s, i) => assert.equal(s.badge, `Step ${i + 1} / ${TOUR_STEPS.length}`));
+});
+
+test('new branch modal wires both #modal-close (X) and #modal-cancel and sends hemisphere + fromSha', () => {
+  const src = readFileSync(new URL('../../web/app.js', import.meta.url), 'utf8');
+  assert.match(src, /getElementById\('modal-close'\)\?\.addEventListener\('click'/);
+  assert.match(src, /getElementById\('modal-cancel'\)\?\.addEventListener\('click'/);
+  assert.match(src, /\/api\/branch\/create',\s*'POST',\s*\{\s*name,\s*hemisphere,\s*fromSha\s*\}/);
 });
 
 test('MCP config uses the live repo path and never a personal path', () => {

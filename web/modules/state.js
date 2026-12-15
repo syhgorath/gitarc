@@ -82,7 +82,8 @@ export function initElements() {
     'studio-diff-meta', 'studio-diff-fullscreen', 'studio-diff-content',
     'diff-viewer-modal', 'diff-modal-close', 'diff-modal-foot-close', 'diff-stats-badge', 'diff-files-count', 'diff-files-list',
     'diff-target-label', 'diff-viewer-container', 'btn-copy-diff',
-    'studio-col-left', 'studio-col-mid', 'studio-col-right'
+    'studio-col-left', 'studio-col-mid', 'studio-col-right',
+    'btn-release', 'release-modal', 'release-body', 'release-close', 'release-close-btn'
   ];
 
   ids.forEach((id) => {

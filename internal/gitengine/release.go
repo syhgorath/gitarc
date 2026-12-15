@@ -1,0 +1,540 @@
+package gitengine
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"gitarc/internal/model"
+)
+
+var reReleaseSemVer = regexp.MustCompile(`^v([0-9]+)\.([0-9]+)\.([0-9]+)(?:-[0-9A-Za-z.-]+)?$`)
+
+// validateReleaseVersion strictly accepts SemVer tags like `v0.10.1` or `v1.2.0-rc.1`.
+func validateReleaseVersion(v string) error {
+	v = strings.TrimSpace(v)
+	if !reReleaseSemVer.MatchString(v) {
+		return fmt.Errorf("geçersiz sürüm biçimi (%q); örn: v0.10.1 veya v1.0.0-rc.1", v)
+	}
+	return nil
+}
+
+// bumpSemVer computes patch, minor, and major candidates from the latest tag.
+func bumpSemVer(latestTag string) (patch, minor, major string) {
+	m := reReleaseSemVer.FindStringSubmatch(strings.TrimSpace(latestTag))
+	if len(m) < 4 {
+		return "v0.1.0", "v0.1.0", "v1.0.0"
+	}
+	maj, _ := strconv.Atoi(m[1])
+	min, _ := strconv.Atoi(m[2])
+	pat, _ := strconv.Atoi(m[3])
+	return fmt.Sprintf("v%d.%d.%d", maj, min, pat+1),
+		fmt.Sprintf("v%d.%d.0", maj, min+1),
+		fmt.Sprintf("v%d.0.0", maj+1)
+}
+
+type gitarcProjectFile struct {
+	Release model.ReleaseConfig `json:"release"`
+}
+
+// loadReleaseConfig reads optional `.gitarc.json` from the repository root.
+func loadReleaseConfig(repoPath string) model.ReleaseConfig {
+	data, err := os.ReadFile(filepath.Join(repoPath, ".gitarc.json"))
+	if err != nil {
+		return model.ReleaseConfig{}
+	}
+	var cfg gitarcProjectFile
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return model.ReleaseConfig{}
+	}
+	cfg.Release.Mode = strings.TrimSpace(cfg.Release.Mode)
+	cfg.Release.Script = strings.TrimSpace(cfg.Release.Script)
+	cfg.Release.Changelog = strings.TrimSpace(cfg.Release.Changelog)
+	cfg.Release.PreCheck = strings.TrimSpace(cfg.Release.PreCheck)
+	return cfg.Release
+}
+
+// resolveRepoScript ensures a configured release script stays strictly inside repoPath.
+func resolveRepoScript(repoPath, scriptRel string) (string, error) {
+	scriptRel = strings.TrimSpace(scriptRel)
+	if scriptRel == "" {
+		return "", fmt.Errorf(".gitarc.json içinde release.script tanımlı değil")
+	}
+	if filepath.IsAbs(scriptRel) {
+		return "", fmt.Errorf("release.script depo içi göreli yol olmalıdır (örn. ./scripts/create-release.sh)")
+	}
+	absRepo, err := filepath.Abs(repoPath)
+	if err != nil {
+		return "", err
+	}
+	absScript, err := filepath.Abs(filepath.Join(absRepo, scriptRel))
+	if err != nil {
+		return "", err
+	}
+	rel, err := filepath.Rel(absRepo, absScript)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("release.script depo dışına çıkamaz: %q", scriptRel)
+	}
+	info, err := os.Stat(absScript)
+	if err != nil || info.IsDir() {
+		return "", fmt.Errorf("release.script bulunamadı veya klasör: %q", scriptRel)
+	}
+	return absScript, nil
+}
+
+// extractChangelogUnreleased returns the body under `## [Yayımlanmamış]` or `## [Unreleased]`.
+func extractChangelogUnreleased(content string) string {
+	lines := strings.Split(content, "\n")
+	inSection := false
+	var out []string
+	for _, l := range lines {
+		trim := strings.TrimSpace(l)
+		if strings.HasPrefix(trim, "## ") {
+			if inSection {
+				break
+			}
+			low := strings.ToLower(trim)
+			if strings.Contains(low, "[yayımlanmamış]") || strings.Contains(low, "[unreleased]") {
+				inSection = true
+				continue
+			}
+		}
+		if inSection {
+			out = append(out, l)
+		}
+	}
+	return strings.TrimSpace(strings.Join(out, "\n"))
+}
+
+// promoteChangelogSection turns `## [Yayımlanmamış]` / `## [Unreleased]` into a dated release heading
+// and inserts a fresh empty unreleased heading above it.
+func promoteChangelogSection(content, version, dateStr string) (string, bool) {
+	bare := strings.TrimPrefix(strings.TrimSpace(version), "v")
+	lines := strings.Split(content, "\n")
+	for i, l := range lines {
+		trim := strings.TrimSpace(l)
+		if !strings.HasPrefix(trim, "## ") {
+			continue
+		}
+		low := strings.ToLower(trim)
+		if strings.Contains(low, "[yayımlanmamış]") || strings.Contains(low, "[unreleased]") {
+			heading := trim
+			replacement := []string{
+				heading,
+				"",
+				fmt.Sprintf("## [%s] - %s", bare, dateStr),
+			}
+			next := make([]string, 0, len(lines)+2)
+			next = append(next, lines[:i]...)
+			next = append(next, replacement...)
+			next = append(next, lines[i+1:]...)
+			return strings.Join(next, "\n"), true
+		}
+	}
+	return content, false
+}
+
+func normalizeReleaseAction(action string, cfg model.ReleaseConfig) string {
+	switch strings.TrimSpace(action) {
+	case "tag_release", "release_pr", "run_script":
+		return strings.TrimSpace(action)
+	}
+	if cfg.Mode == "tag_release" || cfg.Mode == "release_pr" || cfg.Mode == "run_script" {
+		return cfg.Mode
+	}
+	if cfg.Script != "" {
+		return "run_script"
+	}
+	return "tag_release"
+}
+
+func releaseFingerprint(headSHA, version, action, script string) string {
+	sum := sha256.Sum256([]byte(headSHA + "|" + version + "|" + action + "|" + script))
+	return hex.EncodeToString(sum[:8])
+}
+
+// ReleasePlan builds a read-only release preview with fingerprint confirmation.
+func (m *Manager) ReleasePlan(version, action string) (model.ReleasePlan, error) {
+	if m.NoProject() {
+		return model.ReleasePlan{}, fmt.Errorf("henüz açık bir proje yok")
+	}
+	if live, ok := m.activeLiveRepo(); ok {
+		return m.releasePlanLive(live, version, action)
+	}
+	return m.releasePlanSim(version, action)
+}
+
+func (m *Manager) releasePlanLive(live *repoEntry, version, action string) (model.ReleasePlan, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	snap, err := m.Snapshot()
+	if err != nil {
+		return model.ReleasePlan{}, err
+	}
+	cfg := loadReleaseConfig(live.path)
+	act := normalizeReleaseAction(action, cfg)
+
+	latestTag := ""
+	if out, _, err := runCmd(ctx, live.path, "git", "describe", "--tags", "--abbrev=0"); err == nil {
+		latestTag = strings.TrimSpace(out)
+	}
+	patch, minor, major := bumpSemVer(latestTag)
+	ver := strings.TrimSpace(version)
+	if ver == "" {
+		ver = patch
+	}
+
+	headSHA := ""
+	if out, _, err := runCmd(ctx, live.path, "git", "rev-parse", "--short=7", "HEAD"); err == nil {
+		headSHA = strings.TrimSpace(out)
+	}
+
+	defBranch := snap.Repo.DefaultBranch
+	if defBranch == "" {
+		defBranch = "main"
+	}
+	curBranch := snap.Repo.CurrentBranch
+	headClean := snap.Repo.DirtyCount == 0
+
+	// Release notes from CHANGELOG.md unreleased section, falling back to recent commits.
+	changelogName := cfg.Changelog
+	if changelogName == "" {
+		changelogName = "CHANGELOG.md"
+	}
+	notes := ""
+	if raw, err := os.ReadFile(filepath.Join(live.path, changelogName)); err == nil {
+		notes = extractChangelogUnreleased(string(raw))
+	}
+	if notes == "" {
+		rng := "HEAD"
+		if latestTag != "" {
+			rng = latestTag + "..HEAD"
+		}
+		if out, _, err := runCmd(ctx, live.path, "git", "log", rng, "--oneline", "-n", "25"); err == nil {
+			notes = strings.TrimSpace(out)
+		}
+	}
+
+	plan := model.ReleasePlan{
+		Mode:           "live",
+		DefaultBranch:  defBranch,
+		CurrentBranch:  curBranch,
+		HeadSHA:        headSHA,
+		HeadClean:      headClean,
+		MainCIState:    "",
+		LatestTag:      latestTag,
+		SuggestedPatch: patch,
+		SuggestedMinor: minor,
+		SuggestedMajor: major,
+		Version:        ver,
+		Action:         act,
+		Notes:          notes,
+		Config:         cfg,
+	}
+	if snap.Repo.MainCI != nil {
+		plan.MainCIState = snap.Repo.MainCI.State
+	}
+
+	if err := validateReleaseVersion(ver); err != nil {
+		plan.Blockers = append(plan.Blockers, err.Error())
+	} else {
+		if _, _, err := runCmd(ctx, live.path, "git", "rev-parse", "--verify", "--quiet", "refs/tags/"+ver); err == nil {
+			plan.Blockers = append(plan.Blockers, fmt.Sprintf("'%s' etiketi zaten mevcut", ver))
+		}
+	}
+	if m.IsTeamMode() {
+		plan.Blockers = append(plan.Blockers, "Team Server modunda release oluşturma kapalıdır")
+	}
+	if !headClean {
+		plan.Blockers = append(plan.Blockers, fmt.Sprintf("Çalışma alanında %d kaydedilmemiş dosya var; önce commit veya temizlik yapın", snap.Repo.DirtyCount))
+	}
+	if headSHA == "" {
+		plan.Blockers = append(plan.Blockers, "Depoda henüz commit yok")
+	}
+	if curBranch != "" && curBranch != defBranch {
+		plan.Warnings = append(plan.Warnings, fmt.Sprintf("Şu an '%s' dalındasınız (varsayılan dal: '%s')", curBranch, defBranch))
+	}
+	if plan.MainCIState == "FAILURE" {
+		plan.Warnings = append(plan.Warnings, fmt.Sprintf("%s CI durumu FAILURE görünüyor; yine de devam etmeden önce kontrol edin", defBranch))
+	}
+
+	switch act {
+	case "tag_release":
+		plan.Steps = []string{
+			fmt.Sprintf("git tag -a %s -m \"Release %s\"", ver, ver),
+			fmt.Sprintf("git push origin %s", ver),
+			fmt.Sprintf("gh release create %s (GitHub uzak deposu ve gh varsa)", ver),
+		}
+	case "release_pr":
+		plan.Steps = []string{
+			fmt.Sprintf("İzole worktree içinde release/%s dalı açılır (aktif çalışma alanına dokunulmaz)", ver),
+			fmt.Sprintf("%s içindeki [Yayımlanmamış]/[Unreleased] başlığı [%s] olarak tarihlenir", changelogName, strings.TrimPrefix(ver, "v")),
+			fmt.Sprintf("git push -u origin release/%s + gh pr create", ver),
+		}
+	case "run_script":
+		if _, err := resolveRepoScript(live.path, cfg.Script); err != nil {
+			plan.Blockers = append(plan.Blockers, err.Error())
+		} else {
+			plan.Steps = []string{
+				fmt.Sprintf("GITARC_RELEASE_VERSION=%s %s", ver, cfg.Script),
+			}
+		}
+	}
+
+	plan.Ready = len(plan.Blockers) == 0
+	if plan.Ready {
+		plan.Fingerprint = releaseFingerprint(headSHA, ver, act, cfg.Script)
+	}
+	return plan, nil
+}
+
+func (m *Manager) releasePlanSim(version, action string) (model.ReleasePlan, error) {
+	snap, err := m.Snapshot()
+	if err != nil {
+		return model.ReleasePlan{}, err
+	}
+	latestTag := "v" + AppVersion
+	patch, minor, major := bumpSemVer(latestTag)
+	ver := strings.TrimSpace(version)
+	if ver == "" {
+		ver = patch
+	}
+	cfg := model.ReleaseConfig{Mode: "tag_release", Changelog: "CHANGELOG.md"}
+	act := normalizeReleaseAction(action, cfg)
+	headSHA := "9f10b77"
+	if len(snap.Nodes) > 0 {
+		headSHA = snap.Nodes[len(snap.Nodes)-1].ShortSHA
+	}
+	plan := model.ReleasePlan{
+		Mode:           "simulation",
+		DefaultBranch:  snap.Repo.DefaultBranch,
+		CurrentBranch:  snap.Repo.DefaultBranch,
+		HeadSHA:        headSHA,
+		HeadClean:      true,
+		MainCIState:    "SUCCESS",
+		LatestTag:      latestTag,
+		SuggestedPatch: patch,
+		SuggestedMinor: minor,
+		SuggestedMajor: major,
+		Version:        ver,
+		Action:         act,
+		Notes:          "- Demo release notes collected from CHANGELOG.md",
+		Config:         cfg,
+		Steps: []string{
+			fmt.Sprintf("[Demo] %s için %s akışı simüle edilir", ver, act),
+		},
+	}
+	if err := validateReleaseVersion(ver); err != nil {
+		plan.Blockers = append(plan.Blockers, err.Error())
+	}
+	if act == "run_script" {
+		plan.Blockers = append(plan.Blockers, ".gitarc.json içinde release.script tanımlı değil (demo)")
+	}
+	plan.Ready = len(plan.Blockers) == 0
+	if plan.Ready {
+		plan.Fingerprint = releaseFingerprint(headSHA, ver, act, cfg.Script)
+	}
+	return plan, nil
+}
+
+// ApplyRelease executes the planned release action after verifying the plan fingerprint.
+func (m *Manager) ApplyRelease(version, action, notes, confirm string) (model.ReleaseResult, error) {
+	plan, err := m.ReleasePlan(version, action)
+	if err != nil {
+		return model.ReleaseResult{}, err
+	}
+	if !plan.Ready {
+		return model.ReleaseResult{}, fmt.Errorf("release uygulanamaz: %s", strings.Join(plan.Blockers, "; "))
+	}
+	if strings.TrimSpace(confirm) == "" || strings.TrimSpace(confirm) != plan.Fingerprint {
+		return model.ReleaseResult{}, fmt.Errorf("release planı değişti veya onaylanmadı; planı yeniden inceleyip onaylayın")
+	}
+	finalNotes := strings.TrimSpace(notes)
+	if finalNotes == "" {
+		finalNotes = plan.Notes
+	}
+
+	if live, ok := m.activeLiveRepo(); ok {
+		return m.applyReleaseLive(live, plan, finalNotes)
+	}
+	// Simulation mode
+	m.recordLog("ok", "Release", plan.Version, fmt.Sprintf("Demo release (%s) oluşturuldu", plan.Action), "")
+	snap, _ := m.Snapshot()
+	return model.ReleaseResult{
+		OK:       true,
+		Version:  plan.Version,
+		Action:   plan.Action,
+		Tag:      plan.Version,
+		Message:  fmt.Sprintf("✓ Demo: %s (%s) simüle edildi", plan.Version, plan.Action),
+		Snapshot: snap,
+	}, nil
+}
+
+func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, notes string) (model.ReleaseResult, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	hasOrigin := false
+	remoteURL := ""
+	if out, _, err := runCmd(ctx, live.path, "git", "remote", "get-url", "origin"); err == nil && strings.TrimSpace(out) != "" {
+		hasOrigin = true
+		remoteURL = strings.TrimSpace(out)
+	}
+	isGH := strings.Contains(strings.ToLower(remoteURL), "github.com")
+	_, ghErr := exec.LookPath("gh")
+	hasGH := isGH && ghErr == nil
+
+	switch plan.Action {
+	case "tag_release":
+		if out, _, err := runCmd(ctx, live.path, "git", "tag", "-a", plan.Version, "-m", "Release "+plan.Version); err != nil {
+			m.recordLog("error", "Release", plan.Version, "Tag oluşturulamadı", strings.TrimSpace(out))
+			return model.ReleaseResult{}, fmt.Errorf("tag oluşturulamadı: %s", strings.TrimSpace(out))
+		}
+		var outputs []string
+		outputs = append(outputs, "git tag -a "+plan.Version+" ok")
+		if hasOrigin {
+			if out, _, err := runCmd(ctx, live.path, "git", "push", "origin", plan.Version); err != nil {
+				m.recordLog("error", "Release", plan.Version, "Tag pushlanamadı", strings.TrimSpace(out))
+				return model.ReleaseResult{}, fmt.Errorf("tag oluşturuldu ama origin'e pushlanamadı: %s", strings.TrimSpace(out))
+			}
+			outputs = append(outputs, "git push origin "+plan.Version+" ok")
+		}
+		relURL := ""
+		if hasGH {
+			args := []string{"release", "create", plan.Version, "--title", plan.Version, "--notes", notes}
+			out, _, err := runCmd(ctx, live.path, "gh", args...)
+			if err != nil {
+				m.recordLog("error", "Release", plan.Version, "GitHub Release açılamadı", strings.TrimSpace(out))
+				return model.ReleaseResult{}, fmt.Errorf("tag pushlandı ama GitHub Release oluşturulamadı: %s", strings.TrimSpace(out))
+			}
+			relURL = strings.TrimSpace(out)
+			outputs = append(outputs, "gh release create: "+relURL)
+		}
+		InvalidateGHCache(live.path)
+		m.recordLog("ok", "Release", plan.Version, fmt.Sprintf("%s tag & release yayınlandı", plan.Version), relURL)
+		snap, _ := m.Snapshot()
+		return model.ReleaseResult{
+			OK:       true,
+			Version:  plan.Version,
+			Action:   plan.Action,
+			Tag:      plan.Version,
+			URL:      relURL,
+			Output:   strings.Join(outputs, "\n"),
+			Message:  fmt.Sprintf("✓ %s etiketi oluşturuldu ve yayınlandı", plan.Version),
+			Snapshot: snap,
+		}, nil
+
+	case "release_pr":
+		relBranch := "release/" + plan.Version
+		wtDir, err := os.MkdirTemp("", "gitarc-release-wt-*")
+		if err != nil {
+			return model.ReleaseResult{}, err
+		}
+		defer func() {
+			_, _, _ = runCmd(context.Background(), live.path, "git", "worktree", "remove", "--force", wtDir)
+			_ = os.RemoveAll(wtDir)
+		}()
+		if out, _, err := runCmd(ctx, live.path, "git", "worktree", "add", "-b", relBranch, wtDir, "HEAD"); err != nil {
+			return model.ReleaseResult{}, fmt.Errorf("izole release worktree açılamadı: %s", strings.TrimSpace(out))
+		}
+		changelogName := plan.Config.Changelog
+		if changelogName == "" {
+			changelogName = "CHANGELOG.md"
+		}
+		clPath := filepath.Join(wtDir, changelogName)
+		updated := false
+		if raw, err := os.ReadFile(clPath); err == nil {
+			if next, ok := promoteChangelogSection(string(raw), plan.Version, time.Now().Format("2006-01-02")); ok {
+				if err := os.WriteFile(clPath, []byte(next), 0o644); err != nil {
+					return model.ReleaseResult{}, err
+				}
+				updated = true
+			}
+		}
+		commitArgs := []string{"commit", "-m", "chore(release): prepare " + plan.Version}
+		if updated {
+			if out, _, err := runCmd(ctx, wtDir, "git", "add", changelogName); err != nil {
+				return model.ReleaseResult{}, fmt.Errorf("changelog stage edilemedi: %s", strings.TrimSpace(out))
+			}
+		} else {
+			commitArgs = append(commitArgs, "--allow-empty")
+		}
+		if out, _, err := runCmd(ctx, wtDir, "git", commitArgs...); err != nil {
+			return model.ReleaseResult{}, fmt.Errorf("release commit atılamadı: %s", strings.TrimSpace(out))
+		}
+		var outputs []string
+		outputs = append(outputs, "branch "+relBranch+" committed")
+		if hasOrigin {
+			if out, _, err := runCmd(ctx, wtDir, "git", "push", "-u", "origin", relBranch); err != nil {
+				return model.ReleaseResult{}, fmt.Errorf("release dalı pushlanamadı: %s", strings.TrimSpace(out))
+			}
+			outputs = append(outputs, "git push -u origin "+relBranch+" ok")
+		}
+		prURL := ""
+		if hasGH {
+			prArgs := append([]string{"pr", "create", "--head", relBranch, "--title", "chore(release): " + plan.Version, "--body", notes}, prBaseArgs(ctx, live.path, plan.DefaultBranch)...)
+			out, _, err := runCmd(ctx, wtDir, "gh", prArgs...)
+			if err != nil {
+				return model.ReleaseResult{}, fmt.Errorf("release dalı pushlandı ancak PR açılamadı: %s", strings.TrimSpace(out))
+			}
+			prURL = strings.TrimSpace(out)
+			outputs = append(outputs, "gh pr create: "+prURL)
+		}
+		InvalidateGHCache(live.path)
+		m.recordLog("ok", "Release PR", relBranch, fmt.Sprintf("%s için release PR hazırlandı", plan.Version), prURL)
+		snap, _ := m.Snapshot()
+		return model.ReleaseResult{
+			OK:       true,
+			Version:  plan.Version,
+			Action:   plan.Action,
+			Branch:   relBranch,
+			URL:      prURL,
+			Output:   strings.Join(outputs, "\n"),
+			Message:  fmt.Sprintf("✓ %s dalı oluşturuldu ve yayınlandı", relBranch),
+			Snapshot: snap,
+		}, nil
+
+	case "run_script":
+		scriptAbs, err := resolveRepoScript(live.path, plan.Config.Script)
+		if err != nil {
+			return model.ReleaseResult{}, err
+		}
+		cmd := exec.CommandContext(ctx, scriptAbs, plan.Version)
+		cmd.Dir = live.path
+		cmd.Env = append(os.Environ(),
+			"GITARC_RELEASE_VERSION="+plan.Version,
+			"GITARC_RELEASE_NOTES="+notes,
+			"GITARC_DEFAULT_BRANCH="+plan.DefaultBranch,
+		)
+		rawOut, err := cmd.CombinedOutput()
+		outStr := strings.TrimSpace(string(rawOut))
+		if err != nil {
+			m.recordLog("error", "Release Script", plan.Version, "Özel release scripti başarısız", outStr)
+			return model.ReleaseResult{}, fmt.Errorf("release scripti hata verdi: %v\n%s", err, outStr)
+		}
+		InvalidateGHCache(live.path)
+		m.recordLog("ok", "Release Script", plan.Version, fmt.Sprintf("%s çalıştırıldı", plan.Config.Script), outStr)
+		snap, _ := m.Snapshot()
+		return model.ReleaseResult{
+			OK:       true,
+			Version:  plan.Version,
+			Action:   plan.Action,
+			Tag:      plan.Version,
+			Output:   outStr,
+			Message:  fmt.Sprintf("✓ %s başarıyla çalıştırıldı (%s)", plan.Config.Script, plan.Version),
+			Snapshot: snap,
+		}, nil
+	}
+
+	return model.ReleaseResult{}, fmt.Errorf("desteklenmeyen release eylemi: %q", plan.Action)
+}

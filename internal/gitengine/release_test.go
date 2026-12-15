@@ -1,0 +1,126 @@
+package gitengine
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestReleasePlanAndTagApply(t *testing.T) {
+	isoHome(t)
+	newGHStub(t)
+	dir, run := newGitHubLikeRepo(t)
+	if err := os.WriteFile(filepath.Join(dir, "CHANGELOG.md"), []byte("# Changelog\n\n## [Yayımlanmamış]\n\n- **Yeni özellik:** deneme maddesi\n\n## [0.1.0] - 2026-01-01\n- ilk\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "CHANGELOG.md")
+	run("commit", "-m", "docs: changelog")
+	run("tag", "-a", "v0.1.0", "-m", "v0.1.0")
+	run("push", "-u", "origin", "main", "--tags")
+
+	mgr := switchLive(t, dir)
+	plan, err := mgr.ReleasePlan("", "tag_release")
+	if err != nil {
+		t.Fatalf("ReleasePlan error: %v", err)
+	}
+	if !plan.Ready || plan.Version != "v0.1.1" || plan.SuggestedMinor != "v0.2.0" || plan.SuggestedMajor != "v1.0.0" {
+		t.Fatalf("unexpected plan: %+v", plan)
+	}
+	if !strings.Contains(plan.Notes, "deneme maddesi") {
+		t.Fatalf("expected changelog notes, got: %q", plan.Notes)
+	}
+
+	// Wrong confirm must be rejected
+	if _, err := mgr.ApplyRelease("v0.1.1", "tag_release", "", "wrong-fp"); err == nil {
+		t.Fatal("wrong confirm must fail")
+	}
+	// Team mode must block release
+	mgr.SetTeamMode(true)
+	if pTeam, err := mgr.ReleasePlan("v0.1.1", "tag_release"); err != nil || pTeam.Ready {
+		t.Fatalf("team mode should block release: %+v %v", pTeam, err)
+	}
+	mgr.SetTeamMode(false)
+
+	res, err := mgr.ApplyRelease("v0.1.1", "tag_release", plan.Notes, plan.Fingerprint)
+	if err != nil {
+		t.Fatalf("ApplyRelease(tag_release) error: %v", err)
+	}
+	if !res.OK || res.Tag != "v0.1.1" {
+		t.Fatalf("unexpected result: %+v", res)
+	}
+	if out, _, err := runCmd(context.Background(), dir, "git", "tag", "-l", "v0.1.1"); err != nil || strings.TrimSpace(out) != "v0.1.1" {
+		t.Fatalf("tag v0.1.1 should exist locally: %q %v", out, err)
+	}
+}
+
+func TestReleasePRUpdatesChangelogInIsolatedWorktree(t *testing.T) {
+	isoHome(t)
+	newGHStub(t)
+	dir, run := newGitHubLikeRepo(t)
+	if err := os.WriteFile(filepath.Join(dir, "CHANGELOG.md"), []byte("# Changelog\n\n## [Unreleased]\n\n- feat: release studio\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "CHANGELOG.md")
+	run("commit", "-m", "docs: unreleased")
+	run("push", "-u", "origin", "main")
+
+	mgr := switchLive(t, dir)
+	plan, err := mgr.ReleasePlan("v0.2.0", "release_pr")
+	if err != nil || !plan.Ready {
+		t.Fatalf("ReleasePlan(release_pr) failed: %+v %v", plan, err)
+	}
+	res, err := mgr.ApplyRelease("v0.2.0", "release_pr", "", plan.Fingerprint)
+	if err != nil {
+		t.Fatalf("ApplyRelease(release_pr) failed: %v", err)
+	}
+	if !res.OK || res.Branch != "release/v0.2.0" {
+		t.Fatalf("unexpected release_pr result: %+v", res)
+	}
+	// Active working tree must remain on main (Zero-Touch!)
+	if cur := strings.TrimSpace(mustGit(t, dir, "branch", "--show-current")); cur != "main" {
+		t.Fatalf("active branch must remain main, got %q", cur)
+	}
+	// CHANGELOG on release/v0.2.0 must contain dated [0.2.0] heading
+	cl := mustGit(t, dir, "show", "release/v0.2.0:CHANGELOG.md")
+	if !strings.Contains(cl, "## [0.2.0] - ") || !strings.Contains(cl, "## [Unreleased]") {
+		t.Fatalf("CHANGELOG on release/v0.2.0 should be dated with fresh Unreleased header: %q", cl)
+	}
+}
+
+func TestReleaseCustomScriptAndPathGuard(t *testing.T) {
+	isoHome(t)
+	dir, run := newTempRepo(t)
+	scriptDir := filepath.Join(dir, "scripts")
+	if err := os.MkdirAll(scriptDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	scriptPath := filepath.Join(scriptDir, "create-release.sh")
+	if err := os.WriteFile(scriptPath, []byte("#!/bin/sh\necho \"RELEASED:$GITARC_RELEASE_VERSION:$1\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".gitarc.json"), []byte(`{"release":{"mode":"run_script","script":"./scripts/create-release.sh"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "-A")
+	run("commit", "-m", "chore: add release script")
+
+	// Path traversal must be rejected
+	if _, err := resolveRepoScript(dir, "../../etc/passwd"); err == nil {
+		t.Fatal("path traversal script must be rejected")
+	}
+
+	mgr := NewManager(dir)
+	plan, err := mgr.ReleasePlan("v1.0.0", "run_script")
+	if err != nil || !plan.Ready {
+		t.Fatalf("ReleasePlan(run_script) failed: %+v %v", plan, err)
+	}
+	res, err := mgr.ApplyRelease("v1.0.0", "run_script", "notes", plan.Fingerprint)
+	if err != nil {
+		t.Fatalf("ApplyRelease(run_script) failed: %v", err)
+	}
+	if !strings.Contains(res.Output, "RELEASED:v1.0.0:v1.0.0") {
+		t.Fatalf("expected script output, got: %q", res.Output)
+	}
+}
