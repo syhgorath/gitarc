@@ -4528,6 +4528,14 @@ body.no-project .loading-hint {
 .svg-companion-arrow-head { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .svg-companion-route-txt { font-family: var(--mono); font-size: 9.5px; font-weight: 700; fill: var(--accent); text-anchor: start; }
 
+/* Çalışma Alanı (main üzerindeki taslak): ayrı dal parabolü değil, dikey noktalı bağ + kesik çerçeveli kart */
+.svg-wip-tether { fill: none; stroke: var(--purple); stroke-width: 2; stroke-dasharray: 2 5; stroke-linecap: round; opacity: .88; cursor: pointer; }
+.svg-wip-tether.selected { stroke-width: 2.6; opacity: 1; }
+.svg-wip-tether.dimmed { opacity: .16; }
+.svg-wip-anchor { fill: var(--bg); stroke: var(--purple); stroke-width: 2; stroke-dasharray: 2.5 2; }
+.svg-wip-anchor.dimmed { opacity: .16; }
+.cap-card.is-wip { border-style: dashed; }
+
 /* Hata Radarı: işlem hatası kartları (günlükteki hatalar) */
 .radar-card.action-failure .rc-count { font-family: var(--mono); font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--warn-border); color: var(--warn); background: var(--warn-weak); }
 .radar-card.action-failure .rc-dismiss { min-width: 28px; font-weight: 800; }

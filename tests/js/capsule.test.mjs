@@ -67,7 +67,7 @@ test('badgeModel priority: CI failed > conflict > CI running > origin gone > low
   assert.equal(badgeModel(open('a', { originGone: true })).text, 'origin: gone');
   assert.equal(badgeModel(open('a', { state: 'gone' })).text, 'origin: gone');
   const lower = (extra) => badgeModel(open('a', { hemisphere: 'lower', ...extra }));
-  assert.equal(lower({ id: 'local-wip-working-tree' }).text, 'Uncommitted · No PR');
+  assert.equal(lower({ id: 'local-wip-working-tree' }).text, '📍 on main · Uncommitted');
   assert.equal(lower({ aheadMain: 0, uncommittedCount: 0 }).text, '✓ Synced with main');
   assert.equal(lower({ aheadMain: 0, uncommittedCount: 3 }).text, '🌱 Fresh Local Branch');
   assert.equal(lower({ aheadMain: 2 }).text, 'Committed · No PR');
@@ -148,8 +148,10 @@ test('openCardModel assembles class, title, badge, sub text and alerts', () => {
   assert.match(m.html, /👤 Ben/);
   assert.match(m.html, /<div class="cap-alerts">/);
   assert.equal(m.isWorkingTreeWip, false);
-  assert.equal(openCardModel(open('local-wip-working-tree', { hemisphere: 'lower' }), { tone: 'x' }).isWorkingTreeWip, true);
-  assert.match(openCardModel(open('local-wip-working-tree', { hemisphere: 'lower' }), { tone: 'x' }).html, /✏️ Working Tree/);
+  const wipCard = openCardModel(open('local-wip-working-tree', { hemisphere: 'lower' }), { tone: 'x' });
+  assert.equal(wipCard.isWorkingTreeWip, true);
+  assert.match(wipCard.className, /\bis-wip\b/, 'working tree card gets dashed draft class');
+  assert.match(wipCard.html, /✏️ Working Tree/);
   assert.doesNotMatch(openCardModel(open('plain', { hasLocal: true }), { tone: 'x' }).html, /cap-alerts/, 'no alerts container when there is nothing to warn about');
 });
 

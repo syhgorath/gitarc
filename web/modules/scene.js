@@ -156,6 +156,16 @@ export function companionRouteGeometry(localGeom, parentGeom) {
   return { d: `M ${sx} ${sy} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${ex} ${ey}`, mx, my };
 }
 
+// Çalışma Alanı (local-wip-working-tree) ayrı bir dal değildir: main HEAD düğümünün altından dikey/kısa noktalı bağ (tether) ile iner.
+export function workingTreeTetherGeometry(geom) {
+  const sx = geom.startX;
+  const sy = MAIN_Y + 10;
+  const ex = geom.apexX;
+  const ey = geom.apexY - 6;
+  const midY = (sy + ey) / 2;
+  return { d: `M ${sx} ${sy} C ${sx} ${midY}, ${ex} ${midY}, ${ex} ${ey}`, sx, sy, ex, ey };
+}
+
 // Omurgadaki bir commit düğümünün görünümü (DOM yok).
 export function nodeVisual(n, idx, total) {
   const isLatest = idx === total - 1;
@@ -276,6 +286,27 @@ function renderBranchShapes(b, { apexLayout, branchCrowdLayout }, arcLayer, caps
       fill: strokeColor,
       class: `svg-arc-area ${isSelected ? 'selected' : ''} ${visible ? '' : 'dimmed'}`,
     }));
+  }
+
+  const isWip = b.id === 'local-wip-working-tree' || b.name === 'wip/working-tree';
+
+  if (isWip) {
+    // Ayrı dal gibi parabol + yatay kuyruk çizme: main HEAD düğümüne dikey noktalı bağ + içi boş taslak halkası
+    const tether = workingTreeTetherGeometry(geom);
+    const tetherCls = ['svg-wip-tether', isSelected ? 'selected' : '', visible ? '' : 'dimmed'].filter(Boolean).join(' ');
+    const tetherPath = svgEl('path', { d: tether.d, class: tetherCls });
+    selectOnClick(tetherPath, b.id, onSelectBranch);
+    arcLayer.appendChild(tetherPath);
+
+    arcLayer.appendChild(svgEl('circle', {
+      cx: geom.apexX,
+      cy: geom.apexY,
+      r: isSelected ? 6 : 5,
+      class: `svg-wip-anchor ${visible ? '' : 'dimmed'}`,
+    }));
+
+    capsuleLayer.appendChild(buildCapsuleForeignObject(b, geom, isSelected, visible, tone, callbacks));
+    return;
   }
 
   const openCls = ['svg-arc-path', tone];

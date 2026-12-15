@@ -270,7 +270,7 @@ export function openCardModel(b, ctx) {
   const alertsHtml = alertsHtmlOf(b);
   const actionRowHtml = actionRowHtmlOf(b, ctx);
   const authorBadgeHtml = authorBadgeHtmlOf(b, ctx.currentUser);
-  const className = `cap-card ${ctx.tone} ${ctx.isSelected ? 'selected' : ''}`;
+  const className = `cap-card ${ctx.tone}${f.isWorkingTreeWip ? ' is-wip' : ''} ${ctx.isSelected ? 'selected' : ''}`;
   const qr = ctx.queueRun;
   const html = `
     <div class="cap-head">

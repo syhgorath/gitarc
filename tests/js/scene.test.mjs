@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { state } from '../../web/modules/state.js';
 import { MAIN_Y } from '../../web/modules/constants.js';
 import { layoutSpinePositions, layoutBranchCrowd, layoutOpenApexPositions } from '../../web/modules/layout.js';
-import { selectVisibleBranches, drawOrder, computeSceneBounds, remnantGeometry, companionRouteGeometry, nodeVisual, spineNodeLabel } from '../../web/modules/scene.js';
+import { selectVisibleBranches, drawOrder, computeSceneBounds, remnantGeometry, companionRouteGeometry, workingTreeTetherGeometry, nodeVisual, spineNodeLabel } from '../../web/modules/scene.js';
 
 const merged = (id, s, e, lane = 1, hemisphere = 'upper') => ({ id, name: id, state: 'merged', hemisphere, lane, startSpineIndex: s, endSpineIndex: e });
 const open = (id, s, e, hemisphere = 'upper', lane = 1) => ({ id, name: id, state: 'open', hemisphere, lane, startSpineIndex: s, endSpineIndex: e });
@@ -95,4 +95,13 @@ test('companionRouteGeometry: connects lower local fix apex upward to parent PR 
   const offset = companionRouteGeometry({ apexX: 400, apexY: 360 }, { apexX: 540, apexY: 180 });
   assert.match(offset.d, /^M 400 353 C 400 /);
   assert.ok(offset.mx > 400 && offset.mx < 540);
+});
+
+test('workingTreeTetherGeometry: anchors directly below main HEAD down to working tree apex', () => {
+  const t = workingTreeTetherGeometry({ startX: 600, apexX: 640, apexY: MAIN_Y + 90 });
+  assert.equal(t.sx, 600);
+  assert.equal(t.sy, MAIN_Y + 10);
+  assert.equal(t.ex, 640);
+  assert.equal(t.ey, MAIN_Y + 84);
+  assert.match(t.d, /^M 600 /);
 });
