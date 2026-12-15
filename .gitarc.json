@@ -1,0 +1,27 @@
+{
+  "release": {
+    "mode": "run_script",
+    "script": "./scripts/create-release.sh",
+    "changelog": "CHANGELOG.md",
+    "params": [
+      {
+        "key": "SIGN_KEY_PATH",
+        "label": "Signing Key Path (local, outside repo)",
+        "type": "text",
+        "default": "~/.config/gitarc/release_ed25519.pem"
+      },
+      {
+        "key": "GENERATE_KEY",
+        "label": "Auto-generate Ed25519 key if missing",
+        "type": "boolean",
+        "default": "true"
+      },
+      {
+        "key": "DRY_RUN",
+        "label": "Dry-run (build & sign into dist/ without pushing)",
+        "type": "boolean",
+        "default": "true"
+      }
+    ]
+  }
+}

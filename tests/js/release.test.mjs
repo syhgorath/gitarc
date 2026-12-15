@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { canApplyRelease, releaseActionLabel, releaseStatusSummary } from '../../web/modules/release.js';
+import { canApplyRelease, releaseActionLabel, releaseStatusSummary, collectScriptParamValues } from '../../web/modules/release.js';
 
 function loadFallback() {
   const ctx = { window: {}, console, Date, Math, Set, Map, Array, Object, Number, String, Boolean, JSON, RegExp, Error };
@@ -36,4 +36,18 @@ test('fallback engine releasePlan & applyRelease parity', () => {
   const res = eng.applyRelease(plan.version, 'tag_release', 'demo notes', plan.fingerprint);
   assert.equal(res.ok, true);
   assert.equal(res.tag, plan.version);
+  assert.ok(res.parsedSteps.length >= 2);
+
+  const fakeRoot = {
+    querySelector: (sel) => {
+      if (sel.includes('SIGN_KEY_PATH')) return { value: '~/.config/gitarc/k.pem' };
+      if (sel.includes('GENERATE_KEY')) return { checked: true };
+      return null;
+    },
+  };
+  const vals = collectScriptParamValues(fakeRoot, [
+    { key: 'SIGN_KEY_PATH', type: 'text', default: '' },
+    { key: 'GENERATE_KEY', type: 'boolean', default: 'false' },
+  ]);
+  assert.deepEqual(vals, { SIGN_KEY_PATH: '~/.config/gitarc/k.pem', GENERATE_KEY: 'true' });
 });

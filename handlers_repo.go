@@ -2,6 +2,8 @@ package main
 
 import (
 	"net/http"
+
+	"gitarc/internal/model"
 )
 
 func (a *App) handleSnapshot(w http.ResponseWriter, r *http.Request) {
@@ -151,18 +153,34 @@ func (a *App) handleReleasePlan(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleReleaseApply(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Version string `json:"version"`
-		Action  string `json:"action"`
-		Notes   string `json:"notes"`
-		Confirm string `json:"confirm"`
+		Version string            `json:"version"`
+		Action  string            `json:"action"`
+		Notes   string            `json:"notes"`
+		Confirm string            `json:"confirm"`
+		Params  map[string]string `json:"params"`
 	}
 	if !decodePOST(w, r, &req) {
 		return
 	}
-	res, err := a.mgr.ApplyRelease(req.Version, req.Action, req.Notes, req.Confirm)
+	res, err := a.mgr.ApplyRelease(req.Version, req.Action, req.Notes, req.Confirm, req.Params)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (a *App) handleReleaseConfig(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Config model.ReleaseConfig `json:"config"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	plan, err := a.mgr.SaveReleaseConfig(req.Config)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, plan)
 }

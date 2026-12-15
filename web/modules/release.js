@@ -1,4 +1,4 @@
-// web/modules/release.js - Release Studio modal: Plan → Fingerprint Confirm → Apply (Tag & Release / Release PR / Custom Script)
+// web/modules/release.js - Release Studio modal: Plan → Fingerprint Confirm → Apply (Tag & Release / Release PR / Visual Custom Script)
 import { state, el } from './state.js';
 import { apiCall } from './api.js';
 import { esc, showToast, runWithBtnBusy } from './utils.js';
@@ -27,6 +27,20 @@ export function releaseStatusSummary(plan) {
     : `Latest tag: ${latest} · HEAD: ${plan.headSha || '—'} (${plan.currentBranch || plan.defaultBranch || 'main'})`;
 }
 
+export function collectScriptParamValues(rootEl, params = []) {
+  const out = {};
+  if (!rootEl || !Array.isArray(params)) return out;
+  params.forEach((p) => {
+    const input = rootEl.querySelector(`[data-rel-param="${p.key}"]`);
+    if (!input) {
+      out[p.key] = p.default || '';
+      return;
+    }
+    out[p.key] = p.type === 'boolean' ? (input.checked ? 'true' : 'false') : String(input.value || '').trim();
+  });
+  return out;
+}
+
 async function planCall(version, action) {
   if (state.offlineMode && window.LocalFallbackEngine?.releasePlan) {
     return window.LocalFallbackEngine.releasePlan(version, action);
@@ -34,11 +48,58 @@ async function planCall(version, action) {
   return apiCall('/api/release/plan', 'POST', { version, action });
 }
 
-async function applyCall(version, action, notes, confirm) {
-  if (state.offlineMode && window.LocalFallbackEngine?.applyRelease) {
-    return window.LocalFallbackEngine.applyRelease(version, action, notes, confirm);
+async function saveConfigCall(config) {
+  if (state.offlineMode && window.LocalFallbackEngine?.saveReleaseConfig) {
+    return window.LocalFallbackEngine.saveReleaseConfig(config);
   }
-  return apiCall('/api/release/apply', 'POST', { version, action, notes, confirm });
+  return apiCall('/api/release/config', 'POST', { config });
+}
+
+async function applyCall(version, action, notes, confirm, params) {
+  if (state.offlineMode && window.LocalFallbackEngine?.applyRelease) {
+    return window.LocalFallbackEngine.applyRelease(version, action, notes, confirm, params);
+  }
+  return apiCall('/api/release/apply', 'POST', { version, action, notes, confirm, params });
+}
+
+function renderScriptStudio(plan) {
+  if (plan.action !== 'run_script') return '';
+  const cfg = plan.config || {};
+  const discovered = plan.discoveredScripts || [];
+  const params = cfg.params || [];
+  const scriptOpts = discovered.map((s) => `<option value="${esc(s)}" ${cfg.script === s ? 'selected' : ''}>${esc(s)}</option>`).join('');
+  const paramsHtml = params.length
+    ? `<div class="rel-params-grid">${params.map((p) => (p.type === 'boolean'
+      ? `<label class="rel-param-check"><input type="checkbox" data-rel-param="${esc(p.key)}" ${p.default === 'true' ? 'checked' : ''}><span>${esc(p.label)} <code class="mono">${esc(p.key)}</code></span></label>`
+      : `<label class="field-label"><span>${esc(p.label)} <code class="mono">${esc(p.key)}</code></span><input type="text" class="input-control mono" data-rel-param="${esc(p.key)}" value="${esc(p.default || '')}"></label>`
+    )).join('')}</div>`
+    : `<div class="rel-hint">${esc(t('rel.script.noParams'))}</div>`;
+
+  return `
+    <div class="rel-script-studio">
+      <div class="rel-script-head">
+        <strong>${esc(t('rel.script.studioTitle'))}</strong>
+        <span class="chip accent sm mono">.gitarc.json</span>
+      </div>
+      <div class="rel-row">
+        ${discovered.length ? `
+          <label class="field-label rel-grow">
+            <span>${esc(t('rel.script.discovered'))}</span>
+            <select id="rel-script-select" class="select-control mono">
+              <option value="">— ${esc(t('rel.script.choose'))} —</option>
+              ${scriptOpts}
+            </select>
+          </label>
+        ` : ''}
+        <label class="field-label rel-grow">
+          <span>${esc(t('rel.script.pathLabel'))}</span>
+          <input type="text" id="rel-script-path" class="input-control mono" value="${esc(cfg.script || '')}" placeholder="./scripts/create-release.sh" autocomplete="off">
+        </label>
+        <button type="button" class="btn ghost sm" id="rel-save-cfg-btn">${esc(t('rel.script.saveBtn'))}</button>
+      </div>
+      ${paramsHtml}
+    </div>
+  `;
 }
 
 function renderPlan(plan) {
@@ -88,17 +149,18 @@ function renderPlan(plan) {
           <div class="rel-mode-desc">${esc(t('rel.mode.pr.desc'))}</div>
         </div>
       </label>
-      <label class="rel-mode-choice ${hasScript ? '' : 'is-disabled'}">
-        <input type="radio" name="rel-action" value="run_script" ${plan.action === 'run_script' ? 'checked' : ''} ${hasScript ? '' : 'disabled'}>
+      <label class="rel-mode-choice">
+        <input type="radio" name="rel-action" value="run_script" ${plan.action === 'run_script' ? 'checked' : ''}>
         <div>
           <div class="rel-mode-title">${esc(t('rel.mode.script.title'))}</div>
-          <div class="rel-mode-desc mono">${esc(hasScript ? plan.config.script : t('rel.mode.script.none'))}</div>
+          <div class="rel-mode-desc mono">${esc(hasScript ? plan.config.script : t('rel.mode.script.configure'))}</div>
         </div>
       </label>
     </div>
+    ${renderScriptStudio(plan)}
     <label class="field-label">
       <span>${esc(t('rel.notesLabel'))}</span>
-      <textarea id="rel-notes-input" class="input-control mono rel-notes" rows="5">${esc(plan.notes || '')}</textarea>
+      <textarea id="rel-notes-input" class="input-control mono rel-notes" rows="4">${esc(plan.notes || '')}</textarea>
     </label>
     ${blockersHtml}
     ${warningsHtml}
@@ -129,6 +191,29 @@ function renderPlan(plan) {
     });
   });
 
+  const sel = host.querySelector('#rel-script-select');
+  const pathInput = host.querySelector('#rel-script-path');
+  sel?.addEventListener('change', () => {
+    if (sel.value && pathInput) pathInput.value = sel.value;
+  });
+
+  const saveCfgBtn = host.querySelector('#rel-save-cfg-btn');
+  saveCfgBtn?.addEventListener('click', async () => {
+    const scriptPath = (pathInput?.value || '').trim();
+    const nextCfg = { ...(plan.config || {}), mode: 'run_script', script: scriptPath };
+    await runWithBtnBusy(saveCfgBtn, '💾 ...', async () => {
+      try {
+        const nextPlan = await saveConfigCall(nextCfg);
+        view.plan = nextPlan;
+        view.action = 'run_script';
+        renderPlan(nextPlan);
+        showToast(t('rel.script.saved'), 'ok');
+      } catch (err) {
+        showToast(err.message, 'danger');
+      }
+    });
+  });
+
   const applyBtn = host.querySelector('#rel-apply-btn');
   applyBtn?.addEventListener('click', () => applyShownRelease(applyBtn));
 }
@@ -152,17 +237,22 @@ export async function refreshReleasePlan() {
 async function applyShownRelease(btnEl) {
   const plan = view.plan;
   if (!canApplyRelease(plan)) return;
+  const host = el['release-body'];
   const notes = document.getElementById('rel-notes-input')?.value ?? plan.notes ?? '';
+  const params = plan.action === 'run_script' ? collectScriptParamValues(host, plan.config?.params) : {};
   await runWithBtnBusy(btnEl, t('rel.applying'), async () => {
     try {
-      const res = await applyCall(plan.version, plan.action, notes, plan.fingerprint);
+      const res = await applyCall(plan.version, plan.action, notes, plan.fingerprint, params);
       if (res.snapshot && view.onApply) view.onApply(res.snapshot);
       showToast(res.message || `✓ ${plan.version}`, 'ok');
       const box = document.getElementById('rel-result');
       if (box) {
         box.hidden = false;
         box.className = 'rel-result ok';
-        box.innerHTML = `<div><strong>${esc(res.message)}</strong></div>${res.url ? `<div class="mono">${esc(res.url)}</div>` : ''}${res.output ? `<pre class="rel-output mono">${esc(res.output)}</pre>` : ''}`;
+        const stepsHtml = (res.parsedSteps || []).length
+          ? `<div class="rel-step-chips">${res.parsedSteps.map((s) => `<span class="rel-step-chip">✓ ${esc(s)}</span>`).join('')}</div>`
+          : '';
+        box.innerHTML = `<div><strong>${esc(res.message)}</strong></div>${stepsHtml}${res.url ? `<div class="mono">${esc(res.url)}</div>` : ''}${res.output ? `<pre class="rel-output mono">${esc(res.output)}</pre>` : ''}`;
       }
     } catch (err) {
       showToast(err.message, 'danger');

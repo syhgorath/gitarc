@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gitarc/internal/model"
 )
 
 func TestReleasePlanAndTagApply(t *testing.T) {
@@ -33,7 +35,7 @@ func TestReleasePlanAndTagApply(t *testing.T) {
 	}
 
 	// Wrong confirm must be rejected
-	if _, err := mgr.ApplyRelease("v0.1.1", "tag_release", "", "wrong-fp"); err == nil {
+	if _, err := mgr.ApplyRelease("v0.1.1", "tag_release", "", "wrong-fp", nil); err == nil {
 		t.Fatal("wrong confirm must fail")
 	}
 	// Team mode must block release
@@ -43,7 +45,7 @@ func TestReleasePlanAndTagApply(t *testing.T) {
 	}
 	mgr.SetTeamMode(false)
 
-	res, err := mgr.ApplyRelease("v0.1.1", "tag_release", plan.Notes, plan.Fingerprint)
+	res, err := mgr.ApplyRelease("v0.1.1", "tag_release", plan.Notes, plan.Fingerprint, nil)
 	if err != nil {
 		t.Fatalf("ApplyRelease(tag_release) error: %v", err)
 	}
@@ -71,7 +73,7 @@ func TestReleasePRUpdatesChangelogInIsolatedWorktree(t *testing.T) {
 	if err != nil || !plan.Ready {
 		t.Fatalf("ReleasePlan(release_pr) failed: %+v %v", plan, err)
 	}
-	res, err := mgr.ApplyRelease("v0.2.0", "release_pr", "", plan.Fingerprint)
+	res, err := mgr.ApplyRelease("v0.2.0", "release_pr", "", plan.Fingerprint, nil)
 	if err != nil {
 		t.Fatalf("ApplyRelease(release_pr) failed: %v", err)
 	}
@@ -97,10 +99,7 @@ func TestReleaseCustomScriptAndPathGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	scriptPath := filepath.Join(scriptDir, "create-release.sh")
-	if err := os.WriteFile(scriptPath, []byte("#!/bin/sh\necho \"RELEASED:$GITARC_RELEASE_VERSION:$1\"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, ".gitarc.json"), []byte(`{"release":{"mode":"run_script","script":"./scripts/create-release.sh"}}`), 0o644); err != nil {
+	if err := os.WriteFile(scriptPath, []byte("#!/bin/sh\necho \"::step::Key ready ($GENERATE_KEY)\"\necho \"RELEASED:$GITARC_RELEASE_VERSION:$1:$SIGN_KEY_PATH:$EVIL_VAR\"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	run("add", "-A")
@@ -112,15 +111,40 @@ func TestReleaseCustomScriptAndPathGuard(t *testing.T) {
 	}
 
 	mgr := NewManager(dir)
+	// SaveReleaseConfig writes .gitarc.json visually and discovers scripts/
+	savedPlan, err := mgr.SaveReleaseConfig(model.ReleaseConfig{
+		Mode:   "run_script",
+		Script: "./scripts/create-release.sh",
+		Params: []model.ReleaseParam{
+			{Key: "SIGN_KEY_PATH", Label: "Key", Type: "text", Default: "/tmp/default.key"},
+			{Key: "GENERATE_KEY", Label: "Gen", Type: "boolean", Default: "true"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("SaveReleaseConfig failed: %v", err)
+	}
+	if len(savedPlan.DiscoveredScripts) == 0 || savedPlan.DiscoveredScripts[0] != "./scripts/create-release.sh" {
+		t.Fatalf("expected discovered script, got: %+v", savedPlan.DiscoveredScripts)
+	}
+	run("add", ".gitarc.json")
+	run("commit", "-m", "chore: save gitarc config")
+
 	plan, err := mgr.ReleasePlan("v1.0.0", "run_script")
 	if err != nil || !plan.Ready {
 		t.Fatalf("ReleasePlan(run_script) failed: %+v %v", plan, err)
 	}
-	res, err := mgr.ApplyRelease("v1.0.0", "run_script", "notes", plan.Fingerprint)
+	res, err := mgr.ApplyRelease("v1.0.0", "run_script", "notes", plan.Fingerprint, map[string]string{
+		"SIGN_KEY_PATH": "/tmp/custom.key",
+		"GENERATE_KEY":  "false",
+		"EVIL_VAR":      "must-not-pass",
+	})
 	if err != nil {
 		t.Fatalf("ApplyRelease(run_script) failed: %v", err)
 	}
-	if !strings.Contains(res.Output, "RELEASED:v1.0.0:v1.0.0") {
-		t.Fatalf("expected script output, got: %q", res.Output)
+	if !strings.Contains(res.Output, "RELEASED:v1.0.0:v1.0.0:/tmp/custom.key:") || strings.Contains(res.Output, "must-not-pass") {
+		t.Fatalf("expected allowlisted params only, got: %q", res.Output)
+	}
+	if len(res.ParsedSteps) != 1 || res.ParsedSteps[0] != "Key ready (false)" {
+		t.Fatalf("expected parsed ::step:: lines, got: %+v", res.ParsedSteps)
 	}
 }
