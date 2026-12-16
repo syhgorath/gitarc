@@ -413,16 +413,16 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action string) (mode
 	}
 
 	plan := model.ReleasePlan{
-		Mode:           "live",
-		DefaultBranch:  defBranch,
-		CurrentBranch:  curBranch,
-		HeadSHA:        headSHA,
-		HeadClean:      headClean,
-		MainCIState:    "",
-		LatestTag:      latestTag,
-		SuggestedPatch: patch,
-		SuggestedMinor: minor,
-		SuggestedMajor: major,
+		Mode:              "live",
+		DefaultBranch:     defBranch,
+		CurrentBranch:     curBranch,
+		HeadSHA:           headSHA,
+		HeadClean:         headClean,
+		MainCIState:       "",
+		LatestTag:         latestTag,
+		SuggestedPatch:    patch,
+		SuggestedMinor:    minor,
+		SuggestedMajor:    major,
 		Version:           ver,
 		Action:            act,
 		Notes:             notes,
@@ -594,11 +594,11 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 		var outputs []string
 		outputs = append(outputs, "git tag -a "+plan.Version+" ok")
 		if hasOrigin {
-			if out, _, err := runCmd(ctx, live.path, "git", "push", "origin", plan.Version); err != nil {
+			if out, _, err := runCmd(ctx, live.path, "git", "push", remoteName, plan.Version); err != nil {
 				m.recordLog("error", "Release", plan.Version, "Tag pushlanamadı", strings.TrimSpace(out))
-				return model.ReleaseResult{}, fmt.Errorf("tag oluşturuldu ama origin'e pushlanamadı: %s", strings.TrimSpace(out))
+				return model.ReleaseResult{}, fmt.Errorf("tag oluşturuldu ama %s uzak deposuna pushlanamadı: %s", remoteName, strings.TrimSpace(out))
 			}
-			outputs = append(outputs, "git push origin "+plan.Version+" ok")
+			outputs = append(outputs, "git push "+remoteName+" "+plan.Version+" ok")
 		}
 		relURL := ""
 		if hasGH {
@@ -666,10 +666,10 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 		var outputs []string
 		outputs = append(outputs, "branch "+relBranch+" committed")
 		if hasOrigin {
-			if out, _, err := runCmd(ctx, wtDir, "git", "push", "-u", "origin", relBranch); err != nil {
+			if out, _, err := runCmd(ctx, wtDir, "git", "push", "-u", remoteName, relBranch); err != nil {
 				return model.ReleaseResult{}, fmt.Errorf("release dalı pushlanamadı: %s", strings.TrimSpace(out))
 			}
-			outputs = append(outputs, "git push -u origin "+relBranch+" ok")
+			outputs = append(outputs, "git push -u "+remoteName+" "+relBranch+" ok")
 		}
 		prURL := ""
 		if hasGH {

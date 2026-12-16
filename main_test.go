@@ -46,6 +46,55 @@ func TestWebAssetsStrictCSPCompliance(t *testing.T) {
 	}
 }
 
+func TestCSSBraceBalance(t *testing.T) {
+	raw, err := fs.ReadFile(webFS, "web/tasarim.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	txt := string(raw)
+	// Strip /* ... */ comments while preserving line count.
+	var b strings.Builder
+	b.Grow(len(txt))
+	inComment := false
+	for i := 0; i < len(txt); i++ {
+		if !inComment && i+1 < len(txt) && txt[i] == '/' && txt[i+1] == '*' {
+			inComment = true
+			i++
+			continue
+		}
+		if inComment && i+1 < len(txt) && txt[i] == '*' && txt[i+1] == '/' {
+			inComment = false
+			i++
+			continue
+		}
+		if inComment {
+			if txt[i] == '\n' {
+				b.WriteByte('\n')
+			}
+			continue
+		}
+		b.WriteByte(txt[i])
+	}
+	depth := 0
+	line := 1
+	for _, ch := range b.String() {
+		switch ch {
+		case '\n':
+			line++
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth < 0 {
+				t.Fatalf("web/tasarim.css:%d: unmatched closing brace '}' (can silently break subsequent rules like * { box-sizing: border-box })", line)
+			}
+		}
+	}
+	if depth != 0 {
+		t.Fatalf("web/tasarim.css: unclosed '{' braces at EOF (depth=%d)", depth)
+	}
+}
+
 func TestSecurityGuardsAndAPIFlow(t *testing.T) {
 	host := "127.0.0.1:7432"
 	mgr := gitengine.NewManager("")

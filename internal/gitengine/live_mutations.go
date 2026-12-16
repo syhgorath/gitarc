@@ -477,7 +477,11 @@ func (m *Manager) amendLastCommitLive(live *repoEntry, branchID, message string)
 		return model.CockpitSnapshot{}, fmt.Errorf("commit mesajı güncellenemedi: %s", strings.TrimSpace(out))
 	}
 	if b.HasRemote {
-		if out, _, err := runCmd(ctx, live.path, "git", "push", "--force-with-lease", "origin", b.Name); err != nil {
+		remoteName := pushRemoteFor(ctx, live.path, b.Name)
+		if _, err := checkPushRemote(ctx, live.path, remoteName); err != nil {
+			return model.CockpitSnapshot{}, fmt.Errorf("yerelde mesaj değişti ancak push engellendi: %v", err)
+		}
+		if out, _, err := runCmd(ctx, live.path, "git", "push", "--force-with-lease", remoteName, b.Name); err != nil {
 			return model.CockpitSnapshot{}, fmt.Errorf("yerelde mesaj değişti ancak force-with-lease push başarısız: %s", strings.TrimSpace(out))
 		}
 	}

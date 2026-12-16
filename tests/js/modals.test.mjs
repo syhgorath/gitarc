@@ -37,6 +37,10 @@ test('new branch modal wires both #modal-close (X) and #modal-cancel and sends h
   assert.match(src, /getElementById\('modal-close'\)\?\.addEventListener\('click'/);
   assert.match(src, /getElementById\('modal-cancel'\)\?\.addEventListener\('click'/);
   assert.match(src, /\/api\/branch\/create',\s*'POST',\s*\{\s*name,\s*hemisphere,\s*fromSha\s*\}/);
+  assert.match(src, /closeQueueModal\(\)/);
+  assert.match(src, /closePublishModal\(\)/);
+  assert.match(src, /closeReleaseModal\(\)/);
+  assert.match(src, /if \(el\.securityUpdateModal && !el\.securityUpdateModal\.hidden\) \{\s*renderSecurityUpdateModal\(\);/);
 });
 
 test('MCP config uses the live repo path and never a personal path', () => {

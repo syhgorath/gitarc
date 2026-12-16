@@ -71,7 +71,7 @@ test('simulation: wait / blocked steps cannot be applied; green PR updates, merg
 test('step plan view model: apply only for update/merge with a fingerprint; unknown CI is never shown as green', () => {
   const m = stepPlanModel({ action: 'merge', pr: 3, headSha: 'abcdef123', ci: 'SUCCESS', fingerprint: 'fp', reason: 'ok' });
   assert.equal(m.canApply, true);
-  assert.match(m.confirmText, /#3 birleştir/);
+  assert.match(m.confirmText, /merge #3/);
   assert.ok(m.lines.some((l) => l.includes('abcdef1')), 'head sha shown');
   assert.equal(stepPlanModel({ action: 'update', pr: 3, ci: 'SUCCESS', fingerprint: 'fp' }).canApply, true);
   assert.equal(stepPlanModel({ action: 'merge', pr: 3, ci: 'SUCCESS' }).canApply, false, 'no fingerprint, no apply');

@@ -48,8 +48,13 @@ export function stepPlanModel(plan) {
   if (plan.action === 'merge') lines.push(`PR #${plan.pr} merge commit ile main'e birleştirilir; dal ucu (${(plan.headSha || '').slice(0, 7)}) değişmişse GitHub reddeder. Koruma atlatılmaz.`);
   if (plan.action === 'update') lines.push("Ana dal dalın içine merge edilir ve UZAK PR dalına push edilir (CI yeniden başlar). Birleştirme bir sonraki adımdır.");
   (plan.notes || []).forEach((n) => lines.push(n));
-  const title = { update: '↻ Sıradaki adım: dalı güncelle', merge: '✓ Sıradaki adım: birleştir', wait: '⏳ Şimdilik bekle', blocked: '⛔ Kuyruk burada durur' }[plan.action] || 'Sıradaki adım';
-  const confirmText = plan.action === 'merge' ? `Onayla: #${plan.pr} birleştir` : 'Onayla: dalı güncelle ve push et';
+  const en = getLang() === 'en';
+  const title = en
+    ? ({ update: '↻ Next step: update branch', merge: '✓ Next step: merge', wait: '⏳ Wait for now', blocked: '⛔ Queue stops here' }[plan.action] || 'Next step')
+    : ({ update: '↻ Sıradaki adım: dalı güncelle', merge: '✓ Sıradaki adım: birleştir', wait: '⏳ Şimdilik bekle', blocked: '⛔ Kuyruk burada durur' }[plan.action] || 'Sıradaki adım');
+  const confirmText = en
+    ? (plan.action === 'merge' ? `Confirm: merge #${plan.pr}` : 'Confirm: update branch & push')
+    : (plan.action === 'merge' ? `Onayla: #${plan.pr} birleştir` : 'Onayla: dalı güncelle ve push et');
   return { title, lines, canApply: (plan.action === 'update' || plan.action === 'merge') && Boolean(plan.fingerprint), confirmText };
 }
 
@@ -60,12 +65,15 @@ export function runPlanModel(plan) {
   if (!plan.startable && plan.reason) lines.push(`Başlatılamaz: ${plan.reason}`);
   (plan.excluded || []).forEach((it) => lines.push(`✗ koşuya girmez: ${it.pr > 0 ? `#${it.pr} ` : ''}${it.branch}`));
   (plan.notes || []).forEach((n) => lines.push(n));
+  const en = getLang() === 'en';
   const n = (plan.items || []).length;
   return {
-    title: plan.startable ? `▶ ${n} PR sırayla işlenecek` : '⛔ Koşu başlatılamaz',
+    title: plan.startable
+      ? (en ? `▶ ${n} PR(s) will be processed in order` : `▶ ${n} PR sırayla işlenecek`)
+      : (en ? '⛔ Cannot start run' : '⛔ Koşu başlatılamaz'),
     lines,
     canStart: Boolean(plan.startable && plan.fingerprint),
-    confirmText: `Onayla: ${n} PR'ı sırayla güncelle ve birleştir`,
+    confirmText: en ? `Confirm: update & merge ${n} PR(s) in order` : `Onayla: ${n} PR'ı sırayla güncelle ve birleştir`,
   };
 }
 

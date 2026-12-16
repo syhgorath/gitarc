@@ -4,28 +4,44 @@
 import { state, el } from './state.js';
 import { apiCall } from './api.js';
 import { showToast } from './utils.js';
-import { t } from './i18n.js';
+import { t, getLang } from './i18n.js';
 
 const view = { order: [], included: new Set(), plan: null, running: false, startQueue: true, onApply: null, seq: 0 };
 
 /** Saf: bir plan satırının görünümü. */
 export function publishRowModel(it) {
-  if (it.action === 'blocked') return { badge: '⛔ Yayınlanamaz', tone: 'warn', text: it.reason || '' };
+  const en = getLang() === 'en';
+  if (it.action === 'blocked') return { badge: en ? '⛔ Blocked' : '⛔ Yayınlanamaz', tone: 'warn', text: it.reason || '' };
   if (it.action === 'push') {
-    return { badge: '⬆ Pushla', tone: 'ok', text: `${it.commits || '?'} yerel commit pushlanır${it.pr ? `; PR #${it.pr} güncellenir` : ''} (yeni PR açılmaz)` };
+    return {
+      badge: en ? '⬆ Push' : '⬆ Pushla',
+      tone: 'ok',
+      text: en
+        ? `${it.commits || '?'} local commit(s) to push${it.pr ? `; updates PR #${it.pr}` : ''} (no new PR)`
+        : `${it.commits || '?'} yerel commit pushlanır${it.pr ? `; PR #${it.pr} güncellenir` : ''} (yeni PR açılmaz)`,
+    };
   }
-  return { badge: '🚀 Pushla + PR aç', tone: 'ok', text: `${it.commits || '?'} commit pushlanır, PR açılır: ${it.title || ''}` };
+  return {
+    badge: en ? '🚀 Push + Open PR' : '🚀 Pushla + PR aç',
+    tone: 'ok',
+    text: en
+      ? `${it.commits || '?'} commit(s) to push, opens PR: ${it.title || ''}`
+      : `${it.commits || '?'} commit pushlanır, PR açılır: ${it.title || ''}`,
+  };
 }
 
 /** Saf: onay düğmesinin metni ve etkin mi. */
 export function publishActionModel(plan, startQueue) {
+  const en = getLang() === 'en';
   const n = plan?.items?.length || 0;
-  if (!plan || !plan.publishable || n === 0) return { enabled: false, label: '🚀 Yayınla', hint: plan?.reason || 'Yayınlanacak dal seçin.' };
+  if (!plan || !plan.publishable || n === 0) {
+    return { enabled: false, label: en ? '🚀 Publish' : '🚀 Yayınla', hint: plan?.reason || (en ? 'Select branches to publish.' : 'Yayınlanacak dal seçin.') };
+  }
   const prs = plan.items.filter((i) => i.action === 'push_pr').length;
-  const parts = [`${n} dal pushlanır`];
-  if (prs) parts.push(`${prs} PR açılır`);
-  if (startQueue) parts.push('kuyruk koşusu başlar (ilk sorunda durur)');
-  return { enabled: true, label: `🚀 Yayınla: ${parts.join(' · ')}`, hint: '' };
+  const parts = [en ? `${n} branch(es) to push` : `${n} dal pushlanır`];
+  if (prs) parts.push(en ? `${prs} PR(s) to open` : `${prs} PR açılır`);
+  if (startQueue) parts.push(en ? 'starts merge queue (stops at first issue)' : 'kuyruk koşusu başlar (ilk sorunda durur)');
+  return { enabled: true, label: `${en ? '🚀 Publish' : '🚀 Yayınla'}: ${parts.join(' · ')}`, hint: '' };
 }
 
 /** Saf: yürütme sonucunun satırları (adım adım). */

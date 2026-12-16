@@ -14,14 +14,14 @@ import (
 func TestParseGitHubOwnerRepo(t *testing.T) {
 	t.Parallel()
 	good := map[string]string{
-		"https://github.com/syhgorath/adress-service.git":    "syhgorath/adress-service",
-		"https://github.com/syhgorath/adress-service":        "syhgorath/adress-service",
-		"https://user@github.com/syhgorath/adress-service/":  "syhgorath/adress-service",
-		"git@github.com:syhgorath/adress-service.git":        "syhgorath/adress-service",
-		"git@github.com:syhgorath/adress-service":            "syhgorath/adress-service",
-		"ssh://git@github.com/syhgorath/adress-service.git":  "syhgorath/adress-service",
-		"ssh://git@github.com:22/syhgorath/adress-service":   "syhgorath/adress-service",
-		"/tmp/test/github.com/syhgorath/adress-service.git":  "syhgorath/adress-service",
+		"https://github.com/syhgorath/adress-service.git":   "syhgorath/adress-service",
+		"https://github.com/syhgorath/adress-service":       "syhgorath/adress-service",
+		"https://user@github.com/syhgorath/adress-service/": "syhgorath/adress-service",
+		"git@github.com:syhgorath/adress-service.git":       "syhgorath/adress-service",
+		"git@github.com:syhgorath/adress-service":           "syhgorath/adress-service",
+		"ssh://git@github.com/syhgorath/adress-service.git": "syhgorath/adress-service",
+		"ssh://git@github.com:22/syhgorath/adress-service":  "syhgorath/adress-service",
+		"/tmp/test/github.com/syhgorath/adress-service.git": "syhgorath/adress-service",
 	}
 	for raw, want := range good {
 		got, err := parseGitHubOwnerRepo(raw)
@@ -90,6 +90,9 @@ func TestPushAndPRUsesOriginRepoWithMultiRemoteAndAlphabeticalTrap(t *testing.T)
 	snap, err := mgr.Snapshot()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if snap.Repo.RemoteName != "origin" {
+		t.Fatalf("snap.Repo.RemoteName must prefer origin over alphabetical 'base', got: %q", snap.Repo.RemoteName)
 	}
 	var secondID string
 	for _, b := range snap.Branches {

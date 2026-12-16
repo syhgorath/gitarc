@@ -61,7 +61,7 @@ try {
   await step('MCP penceresi açılır ve kapanır', async () => {
     await click('#btn-mcp-connect');
     await expect(visible('#mcp-connect-modal'), 'MCP penceresi açılmadı');
-    await expect(`document.getElementById('mcp-connect-modal').textContent.includes('gitarc_protection_apply') && document.getElementById('mcp-connect-modal').textContent.includes('Araçlar (22)') && document.getElementById('mcp-connect-modal').textContent.includes('varsayılan KAPALI')`, 'MCP penceresi koruma araçlarını/22 araç sayısını/kapalı grubu göstermiyor');
+    await expect(`document.getElementById('mcp-connect-modal').textContent.includes('gitarc_protection_apply') && /(Tools|Araçlar) \\(22\\)/.test(document.getElementById('mcp-connect-modal').textContent) && /(OFF by default|varsayılan KAPALI)/.test(document.getElementById('mcp-connect-modal').textContent)`, 'MCP penceresi koruma araçlarını/22 araç sayısını/kapalı grubu göstermiyor');
     // Kapalı araç onay kutuları: varsayılan hiçbiri işaretli değil (env yok); işaretleyince yapılandırmaya env girer, kaldırınca çıkar.
     await expect(`document.querySelectorAll('#mcp-gated input[type=checkbox]').length === 5 && ![...document.querySelectorAll('#mcp-gated input')].some((i) => i.checked) && !document.getElementById('mcp-config-snippet').textContent.includes('"env"')`, 'MCP kapalı araç listesi/varsayılan env yok kuralı bozuk');
     await click('#mcp-gated input[type=checkbox]');
@@ -76,9 +76,9 @@ try {
     // geçici ev dizinindeyse tıklanır (elle çalıştırılan bir sunucuda geliştiricinin gerçek ~/.claude klasörüne yazmayalım).
     await expect(`document.querySelectorAll('#mcp-skills .skill-card').length >= 1 && !!document.querySelector('#mcp-skills .skill-install') && !!document.querySelector('#mcp-skills .skill-copy')`, 'Skill kartı/düğmeleri görünmüyor');
     if (await b.eval(`document.querySelector('#mcp-skills .skill-path').textContent.includes('TestBrowserSmoke')`)) {
-      await expect(`document.querySelector('#mcp-skills .chip').textContent.includes('kurulu değil') && !document.querySelector('#mcp-skills .skill-install').disabled`, 'kurulmamış skill için kurulum düğmesi etkin olmalı');
+      await expect(`/(not installed|kurulu değil)/.test(document.querySelector('#mcp-skills .chip').textContent) && !document.querySelector('#mcp-skills .skill-install').disabled`, 'kurulmamış skill için kurulum düğmesi etkin olmalı');
       await click('#mcp-skills .skill-install');
-      await expect(`document.querySelector('#mcp-skills .chip').textContent.includes('güncel') && document.querySelector('#mcp-skills .skill-install').disabled`, 'kurulumdan sonra skill "güncel" görünmüyor');
+      await expect(`/(up to date|güncel)/.test(document.querySelector('#mcp-skills .chip').textContent) && document.querySelector('#mcp-skills .skill-install').disabled`, 'kurulumdan sonra skill "güncel" görünmüyor');
     }
     await click('#mcp-close');
     await expect(hidden('#mcp-connect-modal'), 'MCP penceresi kapanmadı');
@@ -93,17 +93,17 @@ try {
     // 3a: kuyruğun sıradaki dalı (çakışan #421): engel gösterilir, uygulama düğmesi YOK
     await expect(`document.querySelectorAll('#queue-result .queue-step-btn').length === 1`, 'yalnızca sıradaki (1.) adımda "Sıradaki adımı planla" düğmesi olmalı');
     await click('#queue-result .queue-step-btn');
-    await expect(`!!document.querySelector('.queue-stepplan') && document.querySelector('.queue-stepplan').textContent.includes('Kuyruk burada durur') && !document.querySelector('.queue-step-confirm') && !!document.querySelector('.queue-step-recheck')`, 'engelli adım planı gösterilmedi ya da uygulama düğmesi göründü');
+    await expect(`!!document.querySelector('.queue-stepplan') && /(Queue stops here|Kuyruk burada durur)/.test(document.querySelector('.queue-stepplan').textContent) && !document.querySelector('.queue-step-confirm') && !!document.querySelector('.queue-step-recheck')`, 'engelli adım planı gösterilmedi ya da uygulama düğmesi göründü');
     // #421'i kuyruktan çıkar, #422'nin CI'ını yeşile çevir (demo): sıradaki adım "güncelle", onaylanınca "birleştir"
     await b.eval(`(async () => { const m = await import('/modules/api.js'); await m.apiCall('/api/branch/fix-ci', 'POST', { branchId: 'br-open-422' }); })()`);
     await b.eval(`[...document.querySelectorAll('#queue-candidates .queue-row')].find((r) => r.textContent.includes('#421')).querySelector('input[type=checkbox]').click()`);
     await expect(`!!document.querySelector('#queue-result .queue-step-btn') && document.querySelector('#queue-result .queue-step').textContent.includes('#422')`, '#422 kuyruğun başına geçmedi');
     await click('#queue-result .queue-step-btn');
-    await expect(`!!document.querySelector('.queue-stepplan .queue-step-confirm') && document.querySelector('.queue-stepplan').textContent.includes('dalı güncelle')`, 'güncelleme adımı planı/onay düğmesi görünmedi');
+    await expect(`!!document.querySelector('.queue-stepplan .queue-step-confirm') && /(update branch|dalı güncelle)/i.test(document.querySelector('.queue-stepplan').textContent)`, 'güncelleme adımı planı/onay düğmesi görünmedi');
     await click('.queue-stepplan .queue-step-confirm');
     await expect(`!document.querySelector('.queue-stepplan') && !!document.querySelector('#queue-result .queue-step-btn')`, 'güncellemeden sonra kuyruk yeniden çizilmedi');
     await click('#queue-result .queue-step-btn');
-    await expect(`!!document.querySelector('.queue-stepplan .queue-step-confirm') && document.querySelector('.queue-stepplan').textContent.includes('birleştir')`, 'güncellemeden sonra birleştirme adımı planlanmadı');
+    await expect(`!!document.querySelector('.queue-stepplan .queue-step-confirm') && /(merge|birleştir)/i.test(document.querySelector('.queue-stepplan').textContent)`, 'güncellemeden sonra birleştirme adımı planlanmadı');
     await click('.queue-stepplan .queue-step-confirm');
     await expect(`![...document.querySelectorAll('#queue-candidates .queue-row')].some((r) => r.textContent.includes('#422')) && !document.querySelector('#queue-result').textContent.includes('#422 ')`, 'birleşen #422 kuyruktan kalkmadı');
     // Pencere ekrandan taşmaz: gövde kendi içinde kayar, kapat düğmesi hep erişilebilir
@@ -171,10 +171,10 @@ try {
     await b.eval(`[...document.querySelectorAll('#queue-candidates .queue-row')].find((r) => r.textContent.includes('#421'))?.querySelector('input[type=checkbox]').click()`);
     await expect(`!!document.querySelector('.queue-run-btn') && !document.querySelector('.queue-run-btn').disabled`, '"Kuyruğu çalıştır" düğmesi görünmedi');
     await click('.queue-run-btn');
-    await expect(`!!document.querySelector('#queue-run .queue-run-confirm') && document.querySelector('#queue-run').textContent.includes('sırayla işlenecek')`, 'koşu planı/onay düğmesi görünmedi');
+    await expect(`!!document.querySelector('#queue-run .queue-run-confirm') && /(in order|sırayla işlenecek)/.test(document.querySelector('#queue-run').textContent)`, 'koşu planı/onay düğmesi görünmedi');
     await click('#queue-run .queue-run-confirm');
-    await expect(`document.querySelector('#queue-run') && (document.querySelector('#queue-run').textContent.includes('Koşu bitti') || document.querySelector('#queue-run').textContent.includes('Koşu sürüyor'))`, 'koşu durumu görünmedi');
-    await expect(`document.querySelector('#queue-run').textContent.includes('Koşu bitti')`, 'koşu bitmedi ("Koşu bitti" görünmedi)', 20000);
+    await expect(`document.querySelector('#queue-run') && /(Run completed|Run in progress|Koşu bitti|Koşu sürüyor)/i.test(document.querySelector('#queue-run').textContent)`, 'koşu durumu görünmedi');
+    await expect(`/(Run completed|Koşu bitti)/i.test(document.querySelector('#queue-run').textContent)`, 'koşu bitmedi ("Koşu bitti" görünmedi)', 20000);
     await expect(`![...document.querySelectorAll('#queue-candidates .queue-row')].some((r) => r.textContent.includes('#424'))`, 'birleşen #424 kuyruktan kalkmadı');
     await click('#queue-close');
     await expect(hidden('#queue-modal'), 'Kuyruk penceresi kapanmadı');
@@ -237,9 +237,9 @@ try {
     await expect(`!!(${card}) && ${card}.querySelector('[data-act="merge"]').textContent.includes('Güncelle')`, 'geride kalan PR için "Güncelle & Birleştir" düğmesi yok');
     await b.eval(`${card}.querySelector('[data-act="merge"]').click()`);
     await expect(visible('#queue-modal'), 'Güncelle & Birleştir kuyruk penceresini açmadı');
-    await expect(`!!document.querySelector('#queue-run .queue-run-confirm') && document.querySelector('#queue-run').textContent.includes('1 PR sırayla işlenecek')`, 'yalnızca bu PR için koşu planı/onay düğmesi görünmedi');
+    await expect(`!!document.querySelector('#queue-run .queue-run-confirm') && /(1 PR|1 PR sırayla işlenecek)/.test(document.querySelector('#queue-run').textContent)`, 'yalnızca bu PR için koşu planı/onay düğmesi görünmedi');
     await click('#queue-run .queue-run-confirm');
-    await expect(`document.querySelector('#queue-run').textContent.includes('Koşu bitti')`, 'koşu bitmedi', 20000);
+    await expect(`/(Run completed|Koşu bitti)/i.test(document.querySelector('#queue-run').textContent)`, 'koşu bitmedi', 20000);
     await expect(`![...document.querySelectorAll('.fo-capsule')].some((f) => f.textContent.includes('#422') && f.querySelector('[data-act="merge"]'))`, 'birleşen PR kartta açık kalmamalı');
     await click('#queue-close');
     await expect(hidden('#queue-modal'), 'Kuyruk penceresi kapanmadı');
@@ -273,14 +273,14 @@ try {
     await b.eval(`document.querySelectorAll('#studio-file-tabs .studio-file-tab')[0].click()`);
     await expect(`document.querySelector('#studio-strategy-bar .strat-btn.active')?.getAttribute('data-strat') === 'theirs'`, '1. dosyaya dönünce seçim korunmadı');
     const labels = await tabStrats();
-    if (labels[0] !== '🚀 dal' || labels[1] === labels[0]) throw new Error(`sekme etiketleri dosya başına olmalı: ${JSON.stringify(labels)}`);
+    if (!/^🚀 (branch|dal)$/.test(labels[0]) || labels[1] === labels[0]) throw new Error(`sekme etiketleri dosya başına olmalı: ${JSON.stringify(labels)}`);
     // "Tüm dosyalara uygula": etkin dosyanın stratejisi herkese yayılır
     await click('#studio-strat-all');
     await expect(`new Set([...document.querySelectorAll('#studio-file-tabs .studio-tab-strat')].map((x) => x.textContent)).size === 1`, '"Tüm dosyalara uygula" etiketleri eşitlemedi');
     // Elle yazınca YALNIZCA o dosyanın stratejisi "özel"e döner (yoksa yazılanlar uygulanmazdı)
     await b.eval(`(() => { const t = document.getElementById('studio-right-preview'); t.value = t.value + '\\n// elle'; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     await expect(`document.querySelector('#studio-strategy-bar .strat-btn.active')?.getAttribute('data-strat') === 'custom'`, 'önizlemeye yazınca strateji "özel"e dönmedi');
-    await expect(`(() => { const l = [...document.querySelectorAll('#studio-file-tabs .studio-tab-strat')].map((x) => x.textContent); return l[0] === '🤖 özel' && l[1] !== '🤖 özel'; })()`, 'elle yazma yalnızca açık dosyayı "özel" yapmalı');
+    await expect(`(() => { const l = [...document.querySelectorAll('#studio-file-tabs .studio-tab-strat')].map((x) => x.textContent); return /^🤖 (custom|özel)$/.test(l[0]) && !/^🤖 (custom|özel)$/.test(l[1]); })()`, 'elle yazma yalnızca açık dosyayı "özel" yapmalı');
     await click('#studio-close');
     await expect(hidden('#conflict-studio-modal'), 'stüdyo kapanmadı');
   });
@@ -289,14 +289,14 @@ try {
     await expect(visible('#publish-modal'), 'Toplu Yayınla penceresi açılmadı');
     await expect(`document.querySelectorAll('#publish-body .publish-row').length >= 2 && !!document.querySelector('#publish-body .publish-go') && !document.querySelector('#publish-body .publish-go').disabled`, 'aday dallar ya da etkin "Yayınla" düğmesi yok');
     // bir dalı çıkarınca plan yeniden hesaplanır (düğme metni dal sayısını söyler)
-    await expect(`document.querySelector('#publish-body .publish-go').textContent.includes('2 dal pushlanır')`, 'düğme metni 2 dalı söylemiyor');
+    await expect(`/2 (branch|dal)/i.test(document.querySelector('#publish-body .publish-go').textContent)`, 'düğme metni 2 dalı söylemiyor');
     await b.eval(`document.querySelector('#publish-body .publish-row input[type=checkbox]').click()`);
-    await expect(`document.querySelector('#publish-body .publish-go')?.textContent.includes('1 dal pushlanır')`, 'dal çıkarılınca plan yenilenmedi');
+    await expect(`/1 (branch|dal)/i.test(document.querySelector('#publish-body .publish-go')?.textContent || '')`, 'dal çıkarılınca plan yenilenmedi');
     await b.eval(`document.querySelector('#publish-body .publish-row input[type=checkbox]').click()`);
-    await expect(`document.querySelector('#publish-body .publish-go')?.textContent.includes('2 dal pushlanır')`, 'dal geri eklenince plan yenilenmedi');
+    await expect(`/2 (branch|dal)/i.test(document.querySelector('#publish-body .publish-go')?.textContent || '')`, 'dal geri eklenince plan yenilenmedi');
     await click('#publish-body .publish-go');
     await expect(`!!document.querySelector('#publish-body .publish-result.ok') && document.querySelectorAll('#publish-body .publish-result .layer-line').length >= 2`, 'yayın sonucu (adım adım) görünmedi');
-    await expect(`document.querySelector('#publish-body .publish-result').textContent.includes('Yayınlandı')`, 'sonuç "Yayınlandı" demiyor');
+    await expect(`/(Published|Yayınlandı)/i.test(document.querySelector('#publish-body .publish-result').textContent)`, 'sonuç "Yayınlandı" demiyor');
     await click('#publish-close');
     await expect(hidden('#publish-modal'), 'Toplu Yayınla penceresi kapanmadı');
   });
