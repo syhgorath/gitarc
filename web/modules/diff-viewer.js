@@ -2,6 +2,7 @@
 import { state, el } from './state.js';
 import { esc, showToast } from './utils.js';
 import { apiCall } from './api.js';
+import { t } from './i18n.js';
 
 let currentDiffResult = null;
 
@@ -10,12 +11,12 @@ export async function openDiffViewer(target, type = '', focusPath = '') {
   el.diffModal.hidden = false;
   currentDiffResult = null;
 
-  if (el.diffTargetLabel) el.diffTargetLabel.textContent = target || 'Çalışma Alanı';
-  if (el.diffStatsBadge) el.diffStatsBadge.textContent = 'Yükleniyor...';
-  if (el.diffFilesCount) el.diffFilesCount.textContent = 'Dosyalar taranıyor...';
+  if (el.diffTargetLabel) el.diffTargetLabel.textContent = target || t('cap.workingTree');
+  if (el.diffStatsBadge) el.diffStatsBadge.textContent = t('diff.loading');
+  if (el.diffFilesCount) el.diffFilesCount.textContent = t('diff.scanning');
   if (el.diffFilesList) el.diffFilesList.innerHTML = '';
   if (el.diffViewerContainer) {
-    el.diffViewerContainer.innerHTML = '<div class="diff-loading-msg">Değişiklikler yükleniyor...</div>';
+    el.diffViewerContainer.innerHTML = `<div class="diff-loading-msg">${esc(t('diff.loadingChanges'))}</div>`;
   }
 
   try {
@@ -35,7 +36,7 @@ export async function openDiffViewer(target, type = '', focusPath = '') {
     if (el.diffViewerContainer) {
       el.diffViewerContainer.innerHTML = `<div class="diff-empty-msg">⚠️ Diff yüklenirken hata oluştu: ${esc(err.message)}</div>`;
     }
-    if (el.diffStatsBadge) el.diffStatsBadge.textContent = 'Hata';
+    if (el.diffStatsBadge) el.diffStatsBadge.textContent = t('diff.error');
   }
 }
 
@@ -69,13 +70,13 @@ export function renderDiffViewer(diffResult) {
     el.diffStatsBadge.innerHTML = `<span class="diff-stat-add">+${totalAdds}</span> / <span class="diff-stat-del">-${totalDels}</span>`;
   }
   if (el.diffFilesCount) {
-    el.diffFilesCount.textContent = `${files.length} Dosya Değişti`;
+    el.diffFilesCount.textContent = `${files.length} ${t('diff.filesChanged')}`;
   }
 
   // Populate files list
   if (el.diffFilesList) {
     if (files.length === 0) {
-      el.diffFilesList.innerHTML = '<div class="diff-empty-msg">Değişen dosya yok</div>';
+      el.diffFilesList.innerHTML = `<div class="diff-empty-msg">${esc(t('diff.noFiles'))}</div>`;
     } else {
       el.diffFilesList.innerHTML = files.map((f, idx) => {
         const statusClass = f.status === 'A' ? 'emerald' : (f.status === 'D' ? 'danger' : 'accent');

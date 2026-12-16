@@ -100,7 +100,7 @@ func (m *Manager) ProposeCommit(branchName, message string, files []string, prTi
 
 		// (c) gh pr list --state merged --head <branchName>
 		if _, err := exec.LookPath("gh"); err == nil {
-			if ghOut, _, ghErr := runCmd(ctx, repoPath, "gh", "pr", "list", "--state", "merged", "--head", branchName, "--json", "number,headRefName"); ghErr == nil {
+			if ghOut, _, ghErr := runGH(ctx, repoPath, "", "pr", "list", "--state", "merged", "--head", branchName, "--json", "number,headRefName"); ghErr == nil {
 				if strings.Contains(strings.ToLower(ghOut), strings.ToLower(branchName)) {
 					return model.CommitProposal{}, fmt.Errorf("'%s' dalı GitHub PR geçmişinde birleştirilmiş (MERGED) olarak bulundu. Birleşmiş bir dal adı önerilemez!", branchName)
 				}

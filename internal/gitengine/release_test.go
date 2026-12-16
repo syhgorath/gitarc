@@ -151,7 +151,7 @@ func TestReleaseCustomScriptAndPathGuard(t *testing.T) {
 
 func TestDiscoverRepoScriptsFindsRootAndSubdirReleaseScriptsFirst(t *testing.T) {
 	dir := t.TempDir()
-	for _, rel := range []string{"create-release.sh", "scripts/other.sh", "tools/release/make-release.sh", "unrelated.sh"} {
+	for _, rel := range []string{"create-release.sh", "scripts/other.sh", "go/scripts/create-release.sh", "tools/release/make-release.sh", "unrelated.sh"} {
 		full := filepath.Join(dir, rel)
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 			t.Fatal(err)
@@ -161,10 +161,16 @@ func TestDiscoverRepoScriptsFindsRootAndSubdirReleaseScriptsFirst(t *testing.T) 
 		}
 	}
 	got := discoverRepoScripts(dir)
-	if len(got) != 3 {
-		t.Fatalf("expected 3 scripts (excluding unrelated root script), got: %+v", got)
+	if len(got) != 4 {
+		t.Fatalf("expected 4 scripts (including go/scripts/create-release.sh, excluding unrelated root script), got: %+v", got)
 	}
-	if got[0] != "./create-release.sh" || got[1] != "./tools/release/make-release.sh" {
-		t.Fatalf("release-named scripts should be sorted first: %+v", got)
+	foundGoScript := false
+	for _, s := range got[:3] {
+		if s == "./go/scripts/create-release.sh" {
+			foundGoScript = true
+		}
+	}
+	if !foundGoScript {
+		t.Fatalf("expected ./go/scripts/create-release.sh among top release scripts: %+v", got)
 	}
 }

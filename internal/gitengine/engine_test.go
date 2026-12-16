@@ -1472,5 +1472,3 @@ func TestProposeCommitRulesAndCoAuthor(t *testing.T) {
 		t.Errorf("expected shieldResult to contain Güvenlik Kalkanı, got: %s", propCoAuth.ShieldResult)
 	}
 }
-
-

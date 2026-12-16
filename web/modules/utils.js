@@ -20,21 +20,6 @@ export function truncate(str, max) {
   return str.length > max ? str.slice(0, max - 1) + '…' : str;
 }
 
-export function timeAgo(isoOrDate) {
-  if (!isoOrDate) return '—';
-  const d = new Date(isoOrDate);
-  if (isNaN(d.getTime())) return String(isoOrDate);
-  const sec = Math.floor((Date.now() - d.getTime()) / 1000);
-  if (sec < 5) return 'az önce';
-  if (sec < 60) return `${sec} sn önce`;
-  const min = Math.floor(sec / 60);
-  if (min < 60) return `${min} dk önce`;
-  const hr = Math.floor(min / 60);
-  if (hr < 24) return `${hr} sa önce`;
-  const day = Math.floor(hr / 24);
-  return `${day} gün önce`;
-}
-
 export function showToast(msg, tone = 'ok') {
   const stack = document.getElementById('toast-stack');
   if (!stack) return;

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GitArc — Parabolik Git &amp; PR Yaşam Döngüsü Kokpiti</title>
+  <title>GitArc — Parabolic Git &amp; PR Lifecycle Cockpit</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="tasarim.css">
 </head>
@@ -47,7 +47,7 @@
         <button type="button" class="btn emerald" id="btn-new-branch" data-i18n="topbar.newBranch" title="main omurgasından yeni parabolik dal aç">+ Yeni Dal</button>
         <span class="toolbar-sep" aria-hidden="true"></span>
         <button type="button" class="btn ghost" id="btn-mcp-connect" data-i18n="topbar.mcp" title="AI &amp; MCP bağlantısını yapılandır">🔌 MCP</button>
-        <button type="button" class="btn ghost sm" id="btn-start-tour" title="Tur: GitArc etkileşimli kullanım turunu başlat" aria-label="Tur">🎓</button>
+        <button type="button" class="btn ghost mono sm" id="btn-start-tour" title="How-To Guide: Interactive Cockpit Tour" aria-label="How-To Tour">?</button>
         <button type="button" class="btn ghost mono sm" id="btn-lang" title="Switch interface language (English / Türkçe)" aria-label="Switch language">EN</button>
         <button type="button" class="icon-btn" id="btn-theme" title="Tema değiştir (Koyu / Açık)" aria-label="Tema değiştir">◐</button>
       </div>
@@ -123,7 +123,7 @@
             </div>
 
             <!-- Demo kipi: sahte veri olduğu açıkça belli olsun -->
-            <div class="demo-banner" id="demo-banner" role="status">DEMO · sahte veri — gerçek bir depo değil</div>
+            <div class="demo-banner" id="demo-banner" role="status" data-i18n="demo.banner">DEMO · simulated data — not a real repository</div>
 
             <!-- İlk açılış: GitHub verisi henüz gelmedi ipucu -->
             <div class="loading-hint" id="loading-hint" role="status" hidden>⏳ GitHub verisi yükleniyor…</div>
@@ -420,22 +420,22 @@
           <pre class="terminal-box studio-mcp-json" id="mcp-config-snippet"></pre>
           <div class="layer-line">Ekledikten sonra AI aracınızı (oturumu) yeniden başlatın; MCP süreci oturum başında açılır.</div>
 
-          <div class="prot-step">2 · Araçlar (22)</div>
+          <div class="prot-step" data-i18n="modal.mcp.step2">2 · Tools (22)</div>
           <div class="diag-card mcp-group">
-            <h4><span>✅ Okuma &amp; plan</span><span class="chip ok">her zaman açık</span></h4>
+            <h4><span data-i18n="modal.mcp.readTitle">✅ Read &amp; plan</span><span class="chip ok" data-i18n="modal.mcp.alwaysOn">always on</span></h4>
             <div class="layer-line mcp-tools"><code>gitarc_status</code> <code>gitarc_check_conflicts</code> <code>gitarc_ci_failure_digest</code> <code>gitarc_conflict_plan</code> <code>gitarc_queue_plan</code> <code>gitarc_update_branch_plan</code> <code>gitarc_queue_step_plan</code> <code>gitarc_queue_run_plan</code> <code>gitarc_queue_run_status</code> <code>gitarc_protection_status</code> <code>gitarc_protection_plan</code> <code>gitarc_cleanup_candidates</code> <code>gitarc_scan_secrets</code> <code>gitarc_audit_log</code></div>
           </div>
           <div class="diag-card mcp-group">
-            <h4><span>✋ Güvenli yazma</span><span class="chip">her zaman açık</span></h4>
-            <div class="layer-line mcp-tools"><code>gitarc_sync_main</code> (çalışma dizinini bozmadan main'i eşitler) <code>gitarc_propose_commit</code> (arayüzde onayınızı bekleyen öneri kartı) <code>gitarc_queue_run_stop</code> (çalışan koşuyu durdurur)</div>
+            <h4><span data-i18n="modal.mcp.safeWriteTitle">✋ Safe write</span><span class="chip" data-i18n="modal.mcp.alwaysOn">always on</span></h4>
+            <div class="layer-line mcp-tools"><code>gitarc_sync_main</code> · <code>gitarc_propose_commit</code> · <code>gitarc_queue_run_stop</code></div>
           </div>
           <div class="diag-card mcp-group">
-            <h4><span>🔒 Uzağa yazan işlemler</span><span class="chip warn">varsayılan KAPALI</span></h4>
-            <div class="layer-line">Her biri plandan alınan <code>fingerprint</code> ister; durum değiştiyse hiçbir şey yapmaz. Açmak istediklerinizi işaretleyin:</div>
+            <h4><span data-i18n="modal.mcp.remoteWriteTitle">🔒 Remote write actions</span><span class="chip warn" data-i18n="modal.mcp.offDefault">OFF by default</span></h4>
+            <div class="layer-line">Each requires a plan <code>fingerprint</code>; nothing changes if state drifted. Toggle to enable:</div>
             <div class="mcp-gated" id="mcp-gated"></div>
-            <div class="layer-line">İşaretlediğiniz araçlar yukarıdaki yapılandırmaya <code>env</code> olarak eklenir; hiçbiri işaretli değilse hepsi kapalı kalır.</div>
+            <div class="layer-line">Checked tools are added to the config above under <code>env</code>; unchecked tools stay locked off.</div>
           </div>
-          <div class="prot-step">3 · Skill'ler (Claude Code)</div>
+          <div class="prot-step" data-i18n="modal.mcp.step3">3 · Skills (Claude Code)</div>
           <div class="layer-line">GitArc'ın getirdiği hazır talimatlar. Claude Code bunları <code>~/.claude/skills</code> altından okur; kurulum yalnızca sizin tıklamanızla yapılır, farklı bir dosyanın üzerine onaysız yazılmaz.</div>
           <div class="mcp-skills" id="mcp-skills"></div>
           <div class="modal-foot">
@@ -549,7 +549,7 @@
 
           <div class="diag-card">
             <h4>
-              <span>Sürüm &amp; güncelleme</span>
+              <span data-i18n="modal.sec.versionTitle">Version &amp; Updates</span>
               <span class="chip accent mono" id="sec-team-chip">Bireysel Masaüstü</span>
             </h4>
             <div class="layer-line" id="sec-update-status">Mevcut sürüm: v0.10.0</div>

@@ -242,7 +242,7 @@ func readLiveProtection(ctx context.Context, repoPath, branch string) (ghProtect
 	if _, err := exec.LookPath("gh"); err != nil {
 		return res, "unknown"
 	}
-	out, _, err := runCmd(ctx, repoPath, "gh", "api", ghAPIBranchPath(branch))
+	out, _, err := runGH(ctx, repoPath, "", "api", ghAPIBranchPath(branch))
 	if err == nil {
 		var raw map[string]json.RawMessage
 		if json.Unmarshal([]byte(out), &raw) != nil {
@@ -275,7 +275,7 @@ func readLiveProtection(ctx context.Context, repoPath, branch string) (ghProtect
 // Yöneticiler için geçerlilik (enforceAdmins) bu uçtan bilinmez (bypass listesi ayrı); false bırakılır.
 func readRulesetSettings(ctx context.Context, repoPath, branch string) (model.ProtectionSettings, bool) {
 	var s model.ProtectionSettings
-	out, _, err := runCmd(ctx, repoPath, "gh", "api", "repos/:owner/:repo/rules/branches/"+branch)
+	out, _, err := runGH(ctx, repoPath, "", "api", "repos/:owner/:repo/rules/branches/"+branch)
 	if err != nil {
 		return s, false
 	}
@@ -318,7 +318,7 @@ func readRulesetSettings(ctx context.Context, repoPath, branch string) (model.Pr
 }
 
 func hasActiveRuleset(ctx context.Context, repoPath string) bool {
-	out, _, err := runCmd(ctx, repoPath, "gh", "api", "repos/:owner/:repo/rulesets")
+	out, _, err := runGH(ctx, repoPath, "", "api", "repos/:owner/:repo/rulesets")
 	if err != nil || strings.TrimSpace(out) == "" || strings.TrimSpace(out) == "[]" {
 		return false
 	}
@@ -463,7 +463,7 @@ func buildProtectionPayload(t model.ProtectionSettings, raw map[string]json.RawM
 
 // fetchAvailableChecks: varsayılan dalın son commit'inde görülen CI kontrol adları (zorunlu yapılabilecekler).
 func fetchAvailableChecks(ctx context.Context, repoPath, branch string) []string {
-	out, _, err := runCmd(ctx, repoPath, "gh", "api", fmt.Sprintf("repos/:owner/:repo/commits/%s/check-runs", branch), "--jq", "[.check_runs[].name]")
+	out, _, err := runGH(ctx, repoPath, "", "api", fmt.Sprintf("repos/:owner/:repo/commits/%s/check-runs", branch), "--jq", "[.check_runs[].name]")
 	if err != nil {
 		return []string{}
 	}
@@ -538,7 +538,7 @@ func (m *Manager) ApplyProtection(profile string, checks []string, confirm strin
 		if err != nil {
 			return model.CockpitSnapshot{}, err
 		}
-		out, _, runErr := runCmdStdin(ctx, live.path, string(payload), "gh", "api", "-X", "PUT", ghAPIBranchPath(plan.Branch), "--input", "-")
+		out, _, runErr := runGHStdin(ctx, live.path, "", string(payload), "api", "-X", "PUT", ghAPIBranchPath(plan.Branch), "--input", "-")
 		if runErr != nil {
 			errOut := friendlyProtectionError(plan.Branch, out)
 			m.recordLog("error", "Branch Protection", plan.Branch, errOut.Error(), fmt.Sprintf("gh api -X PUT %s", ghAPIBranchPath(plan.Branch)))

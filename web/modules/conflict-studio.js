@@ -2,6 +2,7 @@
 import { state, el } from './state.js';
 import { showToast } from './utils.js';
 import { apiCall } from './api.js';
+import { getLang } from './i18n.js';
 
 const STUDIO_MODE_LABELS = {
   union: '1. Union (Her İkisini Koru)',
@@ -27,7 +28,9 @@ export function studioPreviewForStrategy(file, strat, customByPath) {
 }
 
 const STRATEGY_KEYS = ['union', 'ours', 'theirs', 'custom'];
-const STRATEGY_SHORT = { union: '✦ ikisi', ours: '🛡 main', theirs: '🚀 dal', custom: '🤖 özel' };
+const STRATEGY_SHORT_EN = { union: '✦ both', ours: '🛡 main', theirs: '🚀 branch', custom: '🤖 custom' };
+const STRATEGY_SHORT_TR = { union: '✦ ikisi', ours: '🛡 main', theirs: '🚀 dal', custom: '🤖 özel' };
+const strategyShort = (k) => (getLang() === 'tr' ? STRATEGY_SHORT_TR : STRATEGY_SHORT_EN)[k] || '';
 
 /** Saf: bir dosyanın stratejisi. Dosya başına seçilmediyse stüdyonun varsayılanı (sunucunun önerdiği). */
 export function studioStrategyOf(st, file) {
@@ -106,7 +109,7 @@ export function bindConflictStudioEvents() {
       el.studioStrategyBar?.querySelectorAll('.strat-btn').forEach((b) => b.classList.toggle('active', b.getAttribute('data-strat') === 'custom'));
       if (el.studioModeBadge) el.studioModeBadge.textContent = STUDIO_MODE_LABELS.custom;
       const tab = el.studioFileTabs?.querySelector('.studio-file-tab.active .studio-tab-strat');
-      if (tab) tab.textContent = STRATEGY_SHORT.custom;
+      if (tab) tab.textContent = strategyShort('custom');
     }
   });
   document.getElementById('studio-copy-ai')?.addEventListener('click', async () => {
@@ -142,7 +145,7 @@ export function renderConflictStudio() {
         // Dosya başına seçim: hangi dosya hangi stratejiyle çözülecek sekmede görünür.
         const tag = document.createElement('span');
         tag.className = 'studio-tab-strat';
-        tag.textContent = STRATEGY_SHORT[studioStrategyOf(st, f)];
+        tag.textContent = strategyShort(studioStrategyOf(st, f));
         btn.append(' ', tag);
       }
       btn.addEventListener('click', () => {

@@ -6,21 +6,21 @@ import { publishRowModel, publishActionModel, publishResultModel } from '../../w
 
 test('publishRowModel: push_pr / push / blocked satırları dürüst anlatır (mevcut PR güncellenir, yeni PR açılmaz)', () => {
   const pr = publishRowModel({ action: 'push_pr', commits: 3, title: 'fix: x' });
-  assert.equal(pr.badge, '🚀 Pushla + PR aç');
-  assert.match(pr.text, /3 commit pushlanır, PR açılır: fix: x/);
+  assert.equal(pr.badge, '🚀 Push + Open PR');
+  assert.match(pr.text, /3 commit\(s\) to push, opens PR: fix: x/);
   const push = publishRowModel({ action: 'push', commits: 2, pr: 158 });
-  assert.equal(push.badge, '⬆ Pushla');
-  assert.match(push.text, /PR #158 güncellenir \(yeni PR açılmaz\)/);
+  assert.equal(push.badge, '⬆ Push');
+  assert.match(push.text, /updates PR #158 \(no new PR\)/);
   const b = publishRowModel({ action: 'blocked', reason: 'ana dalla çakışıyor' });
-  assert.deepEqual([b.badge, b.tone, b.text], ['⛔ Yayınlanamaz', 'warn', 'ana dalla çakışıyor']);
+  assert.deepEqual([b.badge, b.tone, b.text], ['⛔ Blocked', 'warn', 'ana dalla çakışıyor']);
 });
 
 test('publishActionModel: düğme yalnızca plan yayınlanabilirken etkin; metin ne olacağını sayar; kuyruk seçeneği metne girer', () => {
   const plan = { publishable: true, items: [{ action: 'push_pr' }, { action: 'push' }, { action: 'push_pr' }] };
   const on = publishActionModel(plan, true);
   assert.equal(on.enabled, true);
-  assert.equal(on.label, '🚀 Yayınla: 3 dal pushlanır · 2 PR açılır · kuyruk koşusu başlar (ilk sorunda durur)');
-  assert.ok(!publishActionModel(plan, false).label.includes('kuyruk'));
+  assert.equal(on.label, '🚀 Publish: 3 branch(es) to push · 2 PR(s) to open · starts merge queue (stops at first issue)');
+  assert.ok(!publishActionModel(plan, false).label.includes('queue'));
   const blocked = publishActionModel({ publishable: false, items: [{}], reason: '1 dal yayınlanamıyor' }, true);
   assert.equal(blocked.enabled, false);
   assert.equal(blocked.hint, '1 dal yayınlanamıyor');

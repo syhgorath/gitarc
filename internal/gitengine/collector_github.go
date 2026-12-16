@@ -542,7 +542,7 @@ func fetchRequiredChecks(ctx context.Context, repoPath, branch string) (checks [
 	}
 	rCtx, cancel := context.WithTimeout(ctx, ghProtTimeout)
 	defer cancel()
-	if out, _, err := runCmd(rCtx, repoPath, "gh", "api", "repos/:owner/:repo/rules/branches/"+branch); err == nil {
+	if out, _, err := runGH(rCtx, repoPath, "", "api", "repos/:owner/:repo/rules/branches/"+branch); err == nil {
 		ok = true
 		var rules []struct {
 			Type       string `json:"type"`
@@ -569,7 +569,7 @@ func fetchRequiredChecks(ctx context.Context, repoPath, branch string) (checks [
 	}
 	cCtx, cCancel := context.WithTimeout(ctx, ghProtTimeout)
 	defer cCancel()
-	if out, _, err := runCmd(cCtx, repoPath, "gh", "api", fmt.Sprintf("repos/:owner/:repo/branches/%s/protection", branch), "--jq", ".required_status_checks.contexts"); err == nil {
+	if out, _, err := runGH(cCtx, repoPath, "", "api", fmt.Sprintf("repos/:owner/:repo/branches/%s/protection", branch), "--jq", ".required_status_checks.contexts"); err == nil {
 		ok = true
 		var names []string
 		if json.Unmarshal([]byte(strings.TrimSpace(out)), &names) == nil {
@@ -638,7 +638,7 @@ func fetchGHBranchProtection(ctx context.Context, repoPath, defaultBranch string
 	defer cancel()
 
 	// 1. Klasik branch protection denetimi
-	out, _, err := runCmd(ghCtx, repoPath, "gh", "api", fmt.Sprintf("repos/:owner/:repo/branches/%s/protection", defaultBranch), "--jq", ".required_status_checks.strict")
+	out, _, err := runGH(ghCtx, repoPath, "", "api", fmt.Sprintf("repos/:owner/:repo/branches/%s/protection", defaultBranch), "--jq", ".required_status_checks.strict")
 	if err == nil {
 		return "active", fmt.Sprintf("Aktif (strict checks: %s)", strings.TrimSpace(out))
 	}
@@ -646,7 +646,7 @@ func fetchGHBranchProtection(ctx context.Context, repoPath, defaultBranch string
 	// 2. Modern GitHub Ruleset denetimi (okuma yetkisi olan herkes görebilir)
 	rulesetCtx, rCancel := context.WithTimeout(ctx, ghProtTimeout)
 	defer rCancel()
-	rOut, _, rErr := runCmd(rulesetCtx, repoPath, "gh", "api", "repos/:owner/:repo/rulesets")
+	rOut, _, rErr := runGH(rulesetCtx, repoPath, "", "api", "repos/:owner/:repo/rulesets")
 	if rErr == nil && strings.TrimSpace(rOut) != "" && strings.TrimSpace(rOut) != "[]" {
 		type ghRulesetItem struct {
 			ID          int    `json:"id"`
@@ -688,7 +688,7 @@ func fetchGHPRs(ctx context.Context, repoPath string) (map[string]model.PRStatus
 	}
 	ghCtx, cancel := context.WithTimeout(ctx, ghPRTimeout)
 	defer cancel()
-	out, _, err := runCmd(ghCtx, repoPath, "gh", "pr", "list", "--state", "open", "--limit", strconv.Itoa(openPRListLimit),
+	out, _, err := runGH(ghCtx, repoPath, "", "pr", "list", "--state", "open", "--limit", strconv.Itoa(openPRListLimit),
 		"--json", "number,headRefName,title,body,author,reviewDecision,statusCheckRollup,url")
 	if err != nil {
 		return res, fmt.Errorf("gh pr list: %s", shortErr(out, err))
@@ -764,7 +764,7 @@ func fetchGHPRs(ctx context.Context, repoPath string) (map[string]model.PRStatus
 		var extracts []model.CIFailExtract
 		if ciState == "FAILURE" && runID != "" {
 			logCtx, logCancel := context.WithTimeout(ctx, ghLogTimeout)
-			if logOut, _, err := runCmd(logCtx, repoPath, "gh", "run", "view", runID, "--log-failed"); err == nil && strings.TrimSpace(logOut) != "" {
+			if logOut, _, err := runGH(logCtx, repoPath, "", "run", "view", runID, "--log-failed"); err == nil && strings.TrimSpace(logOut) != "" {
 				// Ayıklama TAM log üzerinde yapılır; gösterilen metin hata satırlarının çevresinden kurulur (CondenseCILog).
 				extracts = ExtractCILog(logOut)
 				rawLog = CondenseCILog(logOut, 16000)
@@ -812,7 +812,7 @@ func fetchGHMergedPRs(ctx context.Context, repoPath string, nodes []model.Commit
 
 	ghCtx, cancel := context.WithTimeout(ctx, ghMergedLimit)
 	defer cancel()
-	out, _, err := runCmd(ghCtx, repoPath, "gh", "pr", "list", "--state", "merged", "--limit", "60",
+	out, _, err := runGH(ghCtx, repoPath, "", "pr", "list", "--state", "merged", "--limit", "60",
 		"--json", "number,headRefName,title,body,author,mergeCommit,url")
 	if err != nil {
 		return mergedMap, nil, fmt.Errorf("gh pr list (merged): %s", shortErr(out, err))
@@ -906,7 +906,7 @@ func fetchMainCI(ctx context.Context, repoPath, defaultBranch string) (*model.Ma
 	}
 	rCtx, cancel := context.WithTimeout(ctx, ghProtTimeout)
 	defer cancel()
-	out, _, err := runCmd(rCtx, repoPath, "gh", "run", "list", "--branch", defaultBranch, "--event", "push", "--limit", "8",
+	out, _, err := runGH(rCtx, repoPath, "", "run", "list", "--branch", defaultBranch, "--event", "push", "--limit", "8",
 		"--json", "status,conclusion,headSha,workflowName,url,displayTitle,updatedAt")
 	if err != nil {
 		return nil, fmt.Errorf("gh run list: %s", shortErr(out, err))

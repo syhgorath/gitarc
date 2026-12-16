@@ -8,6 +8,22 @@ export const SUPPORTED_LANGS = ['en', 'tr'];
 
 const DICT = {
   en: {
+    'app.title': 'GitArc — Parabolic Git & PR Lifecycle Cockpit',
+    'demo.banner': 'DEMO · simulated data — not a real repository',
+    'modal.sec.versionTitle': 'Version & Updates',
+    'modal.mcp.step2': '2 · Tools (22)',
+    'modal.mcp.readTitle': '✅ Read & plan',
+    'modal.mcp.alwaysOn': 'always on',
+    'modal.mcp.safeWriteTitle': '✋ Safe write',
+    'modal.mcp.remoteWriteTitle': '🔒 Remote write actions',
+    'modal.mcp.offDefault': 'OFF by default',
+    'modal.mcp.step3': '3 · Skills (Claude Code)',
+    'diff.loading': 'Loading...',
+    'diff.scanning': 'Scanning files...',
+    'diff.loadingChanges': 'Loading changes...',
+    'diff.error': 'Error',
+    'diff.noFiles': 'No changed files',
+    'diff.filesChanged': 'file(s) changed',
     'topbar.addProject': '➕ Project',
     'topbar.merged': 'Merged',
     'topbar.protection': '🛡️ Protection',
@@ -210,6 +226,22 @@ const DICT = {
     'rel.applying': 'Applying release...',
   },
   tr: {
+    'app.title': 'GitArc — Parabolik Git & PR Yaşam Döngüsü Kokpiti',
+    'demo.banner': 'DEMO · sahte veri — gerçek bir depo değil',
+    'modal.sec.versionTitle': 'Sürüm & güncelleme',
+    'modal.mcp.step2': '2 · Araçlar (22)',
+    'modal.mcp.readTitle': '✅ Okuma & plan',
+    'modal.mcp.alwaysOn': 'her zaman açık',
+    'modal.mcp.safeWriteTitle': '✋ Güvenli yazma',
+    'modal.mcp.remoteWriteTitle': '🔒 Uzağa yazan işlemler',
+    'modal.mcp.offDefault': 'varsayılan KAPALI',
+    'modal.mcp.step3': '3 · Skill\'ler (Claude Code)',
+    'diff.loading': 'Yükleniyor...',
+    'diff.scanning': 'Dosyalar taranıyor...',
+    'diff.loadingChanges': 'Değişiklikler yükleniyor...',
+    'diff.error': 'Hata',
+    'diff.noFiles': 'Değişen dosya yok',
+    'diff.filesChanged': 'Dosya Değişti',
     'topbar.addProject': '➕ Proje',
     'topbar.merged': 'Birleşmiş',
     'topbar.protection': '🛡️ Koruma',
@@ -462,6 +494,7 @@ export function applyLangToDOM(doc = globalThis.document, lang = currentLang) {
   if (!doc) return;
   const l = normalizeLang(lang);
   if (doc.documentElement) doc.documentElement.lang = l;
+  if ('title' in doc) doc.title = t('app.title', l);
   doc.querySelectorAll?.('[data-i18n]').forEach((node) => {
     const key = node.getAttribute('data-i18n');
     if (key) node.textContent = t(key, l);

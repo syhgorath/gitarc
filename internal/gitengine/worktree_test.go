@@ -126,3 +126,42 @@ func TestPRBaseArgsOnlyWhenBaseExistsOnRemote(t *testing.T) {
 		t.Fatalf("boş omurga: taban yok, geldi %v", got)
 	}
 }
+
+// Ana dal (`main`) başka bir worktree'de açıkken, ikincil worktree'deki eski/birleşmiş HEAD dalı
+// silinmek istendiğinde diğer worktree'ye dokunmadan `git switch --detach main` ile güvenle silinir.
+func TestDeleteBranchDetachesWhenMainIsOpenInAnotherWorktree(t *testing.T) {
+	isoHome(t)
+	newGHStub(t)
+	mainWT, run := newGitHubLikeRepo(t)
+	// mainWT üzerinde `main` açık kalsın; ikinci bir worktree'yi `docs/new-feature` dalında açalım.
+	secondWT := filepath.Join(t.TempDir(), "second-wt")
+	run("worktree", "add", "-b", "docs/new-feature", secondWT, "main")
+	t.Cleanup(func() { run("worktree", "remove", "--force", secondWT) })
+
+	mgr := switchLive(t, secondWT)
+	snap, err := mgr.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	for _, b := range snap.Branches {
+		if b.Name == "docs/new-feature" {
+			id = b.ID
+			break
+		}
+	}
+	if id == "" {
+		t.Fatalf("docs/new-feature bulunamadı: %+v", snap.Branches)
+	}
+	if _, err := mgr.DeleteBranch(id); err != nil {
+		t.Fatalf("main başka worktree'de açıkken dal silinebilmeliydi: %v", err)
+	}
+	// Diğer worktree (`mainWT`) hâlâ dokunulmamış şekilde `main` üzerinde olmalı
+	if cur := strings.TrimSpace(mustGit(t, mainWT, "branch", "--show-current")); cur != "main" {
+		t.Fatalf("diğer worktree'ye dokunulmamalıydı, şu an: %q", cur)
+	}
+	// Silinen dal artık refs/heads altında olmamalı
+	if _, _, err := runCmd(context.Background(), secondWT, "git", "show-ref", "--verify", "--quiet", "refs/heads/docs/new-feature"); err == nil {
+		t.Fatal("docs/new-feature silinmiş olmalıydı")
+	}
+}

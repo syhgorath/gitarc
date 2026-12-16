@@ -191,8 +191,6 @@ export function renderTopbar(callbacks = {}) {
     btnPrune.disabled = cleanable === 0 && snap.repo.mode !== 'live';
     btnPrune.className = cleanable > 0 ? 'btn warn' : 'btn ghost';
   }
-  const btnSync = document.getElementById('btn-sync-spine');
-  if (btnSync) btnSync.disabled = snap.repo.mode !== 'live' && snap.repo.ahead === 0 && snap.repo.behind === 0;
 
   const mainCI = mainCIView(snap.repo);
   if (el.btnMainCI) {

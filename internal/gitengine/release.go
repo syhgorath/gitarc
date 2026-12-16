@@ -114,14 +114,41 @@ func discoverRepoScripts(repoPath string) []string {
 			others = append(others, rel)
 		}
 	}
-	// 1. Repo root: only scripts whose name mentions "release" (avoid listing unrelated root helpers)
-	if entries, err := os.ReadDir(repoPath); err == nil {
+	// 1. Walk repo up to 3 levels deep for any script whose name contains "release"
+	//    (handles monorepo layouts like ./create-release.sh, ./go/scripts/create-release.sh, etc.)
+	skipDirs := map[string]bool{".git": true, "node_modules": true, "vendor": true, "dist": true, "docs": true, "tests": true, "web": true}
+	var walkRelease func(relDir string, lvl int)
+	walkRelease = func(relDir string, lvl int) {
+		if lvl > 3 {
+			return
+		}
+		fullDir := repoPath
+		if relDir != "" {
+			fullDir = filepath.Join(repoPath, relDir)
+		}
+		entries, err := os.ReadDir(fullDir)
+		if err != nil {
+			return
+		}
 		for _, e := range entries {
-			if !e.IsDir() && isScriptExt(e.Name()) && strings.Contains(strings.ToLower(e.Name()), "release") {
-				add(e.Name())
+			name := e.Name()
+			sub := name
+			if relDir != "" {
+				sub = filepath.Join(relDir, name)
+			}
+			if e.IsDir() {
+				if skipDirs[name] || (strings.HasPrefix(name, ".") && name != ".github") {
+					continue
+				}
+				walkRelease(sub, lvl+1)
+				continue
+			}
+			if isScriptExt(name) && strings.Contains(strings.ToLower(name), "release") {
+				add(sub)
 			}
 		}
 	}
+	walkRelease("", 0)
 	// 2. Common script directories (up to 2 levels deep)
 	scanDir := func(relDir string, depth int) {
 		var walk func(d string, lvl int)
@@ -386,16 +413,16 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action string) (mode
 	}
 
 	plan := model.ReleasePlan{
-		Mode:           "live",
-		DefaultBranch:  defBranch,
-		CurrentBranch:  curBranch,
-		HeadSHA:        headSHA,
-		HeadClean:      headClean,
-		MainCIState:    "",
-		LatestTag:      latestTag,
-		SuggestedPatch: patch,
-		SuggestedMinor: minor,
-		SuggestedMajor: major,
+		Mode:              "live",
+		DefaultBranch:     defBranch,
+		CurrentBranch:     curBranch,
+		HeadSHA:           headSHA,
+		HeadClean:         headClean,
+		MainCIState:       "",
+		LatestTag:         latestTag,
+		SuggestedPatch:    patch,
+		SuggestedMinor:    minor,
+		SuggestedMajor:    major,
 		Version:           ver,
 		Action:            act,
 		Notes:             notes,
@@ -546,13 +573,15 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
+	remoteName := pushRemoteFor(ctx, live.path, plan.DefaultBranch)
 	hasOrigin := false
-	remoteURL := ""
-	if out, _, err := runCmd(ctx, live.path, "git", "remote", "get-url", "origin"); err == nil && strings.TrimSpace(out) != "" {
+	isGH := false
+	if _, err := checkPushRemote(ctx, live.path, remoteName); err == nil {
 		hasOrigin = true
-		remoteURL = strings.TrimSpace(out)
+		if _, rerr := ghRepoFor(ctx, live.path, remoteName); rerr == nil {
+			isGH = true
+		}
 	}
-	isGH := strings.Contains(strings.ToLower(remoteURL), "github.com")
 	_, ghErr := exec.LookPath("gh")
 	hasGH := isGH && ghErr == nil
 
@@ -565,16 +594,16 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 		var outputs []string
 		outputs = append(outputs, "git tag -a "+plan.Version+" ok")
 		if hasOrigin {
-			if out, _, err := runCmd(ctx, live.path, "git", "push", "origin", plan.Version); err != nil {
+			if out, _, err := runCmd(ctx, live.path, "git", "push", remoteName, plan.Version); err != nil {
 				m.recordLog("error", "Release", plan.Version, "Tag pushlanamadı", strings.TrimSpace(out))
-				return model.ReleaseResult{}, fmt.Errorf("tag oluşturuldu ama origin'e pushlanamadı: %s", strings.TrimSpace(out))
+				return model.ReleaseResult{}, fmt.Errorf("tag oluşturuldu ama %s uzak deposuna pushlanamadı: %s", remoteName, strings.TrimSpace(out))
 			}
-			outputs = append(outputs, "git push origin "+plan.Version+" ok")
+			outputs = append(outputs, "git push "+remoteName+" "+plan.Version+" ok")
 		}
 		relURL := ""
 		if hasGH {
 			args := []string{"release", "create", plan.Version, "--title", plan.Version, "--notes", notes}
-			out, _, err := runCmd(ctx, live.path, "gh", args...)
+			out, _, err := runGH(ctx, live.path, remoteName, args...)
 			if err != nil {
 				m.recordLog("error", "Release", plan.Version, "GitHub Release açılamadı", strings.TrimSpace(out))
 				return model.ReleaseResult{}, fmt.Errorf("tag pushlandı ama GitHub Release oluşturulamadı: %s", strings.TrimSpace(out))
@@ -637,15 +666,15 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 		var outputs []string
 		outputs = append(outputs, "branch "+relBranch+" committed")
 		if hasOrigin {
-			if out, _, err := runCmd(ctx, wtDir, "git", "push", "-u", "origin", relBranch); err != nil {
+			if out, _, err := runCmd(ctx, wtDir, "git", "push", "-u", remoteName, relBranch); err != nil {
 				return model.ReleaseResult{}, fmt.Errorf("release dalı pushlanamadı: %s", strings.TrimSpace(out))
 			}
-			outputs = append(outputs, "git push -u origin "+relBranch+" ok")
+			outputs = append(outputs, "git push -u "+remoteName+" "+relBranch+" ok")
 		}
 		prURL := ""
 		if hasGH {
-			prArgs := append([]string{"pr", "create", "--head", relBranch, "--title", "chore(release): " + plan.Version, "--body", notes}, prBaseArgs(ctx, live.path, plan.DefaultBranch)...)
-			out, _, err := runCmd(ctx, wtDir, "gh", prArgs...)
+			prArgs := append([]string{"pr", "create", "--head", relBranch, "--title", "chore(release): " + plan.Version, "--body", notes}, prBaseArgsFor(ctx, live.path, remoteName, plan.DefaultBranch)...)
+			out, _, err := runGH(ctx, wtDir, remoteName, prArgs...)
 			if err != nil {
 				return model.ReleaseResult{}, fmt.Errorf("release dalı pushlandı ancak PR açılamadı: %s", strings.TrimSpace(out))
 			}

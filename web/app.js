@@ -307,6 +307,9 @@ export function applySnapshot(snap) {
   renderInspector(callbacks);
   renderRayPopovers(callbacks);
   populateBaseCommitOptions();
+  if (el.securityUpdateModal && !el.securityUpdateModal.hidden) {
+    renderSecurityUpdateModal();
+  }
 
   playPushTraces(detectPushes(prevSnap, snap), prevApex, state.apexLayout);
 }
@@ -380,7 +383,6 @@ async function bootstrap() {
   };
 
   document.getElementById('btn-canvas-sync')?.addEventListener('click', (ev) => handleSyncSpine(ev.currentTarget));
-  document.getElementById('btn-sync-spine')?.addEventListener('click', (ev) => handleSyncSpine(ev.currentTarget));
 
   document.getElementById('btn-prune-gone')?.addEventListener('click', handlePruneGone);
 
@@ -585,6 +587,10 @@ async function bootstrap() {
       if (el.securityUpdateModal && !el.securityUpdateModal.hidden) el.securityUpdateModal.hidden = true;
       if (el.addProjectModal && !el.addProjectModal.hidden) closeAddProjectModal();
       if (el.mcpModal && !el.mcpModal.hidden) closeMCPConnectModal();
+      if (el['queue-modal'] && !el['queue-modal'].hidden) closeQueueModal();
+      if (el['publish-modal'] && !el['publish-modal'].hidden) closePublishModal();
+      if (el['release-modal'] && !el['release-modal'].hidden) closeReleaseModal();
+      if (el.logsModal && !el.logsModal.hidden) el.logsModal.hidden = true;
       if (el.tourCard && !el.tourCard.hidden) closeTour();
     }
   });
