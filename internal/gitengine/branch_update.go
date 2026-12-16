@@ -223,7 +223,7 @@ func buildLiveBranchUpdatePlan(ctx context.Context, repoPath, defBranch, remoteN
 
 // prWriteAccess: PR bir fork'tan mı geliyor ve bakımcı düzenleyebiliyor mu. ok=false: `gh` okunamadı.
 func prWriteAccess(ctx context.Context, repoPath string, pr int) (cross, canModify, ok bool) {
-	out, _, err := runCmd(ctx, repoPath, "gh", "pr", "view", fmt.Sprint(pr), "--json", "isCrossRepository,maintainerCanModify")
+	out, _, err := runGH(ctx, repoPath, "", "pr", "view", fmt.Sprint(pr), "--json", "isCrossRepository,maintainerCanModify")
 	if err != nil {
 		return false, false, false
 	}

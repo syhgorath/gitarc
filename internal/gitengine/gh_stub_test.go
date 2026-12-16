@@ -29,10 +29,11 @@ test	Run tests	2026-11-16T07:12:06.532Z FAIL	keylab/internal/shellgold	0.614s`
 
 func TestFetchGHPRsParsesCIStatesAndFailureLog(t *testing.T) {
 	gh := newGHStub(t)
+	dir, _ := newGitHubLikeRepo(t)
 	gh.set("pr_list_open", openPRsJSON, 0)
 	gh.set("run_view", failedRunLog, 0)
 
-	prs, err := fetchGHPRs(context.Background(), t.TempDir())
+	prs, err := fetchGHPRs(context.Background(), dir)
 	if err != nil {
 		t.Fatalf("fetchGHPRs: %v", err)
 	}
@@ -102,7 +103,8 @@ func TestFetchGHMergedPRsBuildsArches(t *testing.T) {
 	  {"number":6,"headRefName":"feat/nomerge","title":"N","body":"","url":"u6","author":{"login":"b"},"mergeCommit":null}
 	]`, 0)
 
-	merged, arches, err := fetchGHMergedPRs(context.Background(), t.TempDir(), nodes, shaToIdx, nil)
+	dir, _ := newGitHubLikeRepo(t)
+	merged, arches, err := fetchGHMergedPRs(context.Background(), dir, nodes, shaToIdx, nil)
 	if err != nil {
 		t.Fatalf("fetchGHMergedPRs: %v", err)
 	}
@@ -126,7 +128,7 @@ func TestFetchGHMergedPRsBuildsArches(t *testing.T) {
 	}
 
 	// An already-drawn merge index is not duplicated.
-	_, arches, _ = fetchGHMergedPRs(context.Background(), t.TempDir(), nodes, shaToIdx, []model.BranchArc{{EndSpineIndex: 1}})
+	_, arches, _ = fetchGHMergedPRs(context.Background(), dir, nodes, shaToIdx, []model.BranchArc{{EndSpineIndex: 1}})
 	if len(arches) != 1 || arches[0].ID != "gh-merged-2" {
 		t.Fatalf("existing arch index must be skipped, got %+v", arches)
 	}
@@ -134,27 +136,28 @@ func TestFetchGHMergedPRsBuildsArches(t *testing.T) {
 
 func TestFetchGHBranchProtectionVariants(t *testing.T) {
 	gh := newGHStub(t)
+	dir, _ := newGitHubLikeRepo(t)
 	ctx := context.Background()
 
 	gh.set("api_protection_get", "true", 0)
-	if st, sum := fetchGHBranchProtection(ctx, t.TempDir(), "main"); st != "active" || !strings.Contains(sum, "strict checks: true") {
+	if st, sum := fetchGHBranchProtection(ctx, dir, "main"); st != "active" || !strings.Contains(sum, "strict checks: true") {
 		t.Fatalf("classic protection: %q %q", st, sum)
 	}
 
 	gh.set("api_protection_get", `{"message":"Branch not protected"}`, 1)
 	gh.set("api_rulesets", `[{"id":1,"name":"main-guard","target":"branch","enforcement":"active"}]`, 0)
-	if st, sum := fetchGHBranchProtection(ctx, t.TempDir(), "main"); st != "active" || !strings.Contains(sum, "main-guard") {
+	if st, sum := fetchGHBranchProtection(ctx, dir, "main"); st != "active" || !strings.Contains(sum, "main-guard") {
 		t.Fatalf("ruleset protection: %q %q", st, sum)
 	}
 
 	gh.set("api_rulesets", `[{"id":1,"name":"off","target":"branch","enforcement":"disabled"}]`, 0)
-	if st, sum := fetchGHBranchProtection(ctx, t.TempDir(), "main"); st != "none" || !strings.Contains(sum, "Korumasız") {
+	if st, sum := fetchGHBranchProtection(ctx, dir, "main"); st != "none" || !strings.Contains(sum, "Korumasız") {
 		t.Fatalf("explicit 'Branch not protected' must be none: %q %q", st, sum)
 	}
 
 	gh.set("api_protection_get", "Upgrade to GitHub Pro or make this repository public", 1)
 	gh.set("api_rulesets", "[]", 0)
-	if st, sum := fetchGHBranchProtection(ctx, t.TempDir(), "main"); st != "none" || !strings.Contains(sum, "GitHub Free") {
+	if st, sum := fetchGHBranchProtection(ctx, dir, "main"); st != "none" || !strings.Contains(sum, "GitHub Free") {
 		t.Fatalf("free-plan message expected: %q %q", st, sum)
 	}
 }
@@ -162,9 +165,10 @@ func TestFetchGHBranchProtectionVariants(t *testing.T) {
 // Prometheus regression: a non-admin gets 404 "Not Found" for branch protection. That is NOT "unprotected".
 func TestFetchGHBranchProtectionNotFoundIsUnknownNotUnprotected(t *testing.T) {
 	gh := newGHStub(t)
+	dir, _ := newGitHubLikeRepo(t)
 	gh.set("api_protection_get", `{"message":"Not Found","status":"404"}`, 1)
 	gh.set("api_rulesets", "[]", 0)
-	st, sum := fetchGHBranchProtection(context.Background(), t.TempDir(), "main")
+	st, sum := fetchGHBranchProtection(context.Background(), dir, "main")
 	if st != "unknown" {
 		t.Fatalf("404 Not Found (no admin rights) must be 'unknown', got %q (%s)", st, sum)
 	}
@@ -412,6 +416,7 @@ func TestNonGitHubRemoteNeverCallsGH(t *testing.T) {
 // olmaz (eskiden öyleydi); inceleme kararı boşsa "inceleme gerekli" yazılmaz.
 func TestFetchGHPRsNeverInventsReviewOrCIState(t *testing.T) {
 	gh := newGHStub(t)
+	dir, _ := newGitHubLikeRepo(t)
 	gh.set("pr_list_open", `[
  {"number":1,"headRefName":"feat/bos","title":"bos","body":"","url":"u","author":{"login":"a"},"reviewDecision":"","statusCheckRollup":[]},
  {"number":2,"headRefName":"feat/taninmayan","title":"t","body":"","url":"u","author":{"login":"a"},"reviewDecision":"APPROVED",
@@ -419,7 +424,7 @@ func TestFetchGHPRsNeverInventsReviewOrCIState(t *testing.T) {
  {"number":3,"headRefName":"feat/gercek","title":"g","body":"","url":"u","author":{"login":"a"},"reviewDecision":"CHANGES_REQUESTED",
   "statusCheckRollup":[{"name":"build","status":"COMPLETED","conclusion":"SUCCESS"}]}
 ]`, 0)
-	prs, err := fetchGHPRs(context.Background(), t.TempDir())
+	prs, err := fetchGHPRs(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}

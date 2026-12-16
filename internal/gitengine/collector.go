@@ -1041,7 +1041,7 @@ func ghHasMergedPR(ctx context.Context, repoPath, branchName string) bool {
 	}
 	qCtx, qCancel := context.WithTimeout(ctx, 10*time.Second)
 	defer qCancel()
-	ghOut, _, err := runCmd(qCtx, repoPath, "gh", "pr", "list", "--state", "merged", "--head", branchName, "--limit", "1", "--json", "number")
+	ghOut, _, err := runGH(qCtx, repoPath, "", "pr", "list", "--state", "merged", "--head", branchName, "--limit", "1", "--json", "number")
 	if err != nil {
 		// "Bilinmiyor" ile "yok" aynı şey değildir: hata, "birleşmemiş" diye saklanmaz; yalnızca kısa süre yeniden denenmez.
 		ghMergedMu.Lock()

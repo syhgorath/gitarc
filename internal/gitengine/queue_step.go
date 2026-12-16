@@ -156,7 +156,7 @@ func readPRStepView(ctx context.Context, repoPath string, pr int) (ghPRStepView,
 	if _, err := exec.LookPath("gh"); err != nil {
 		return v, false
 	}
-	out, _, err := runCmd(ctx, repoPath, "gh", "pr", "view", fmt.Sprint(pr), "--json", "state,isDraft,headRefOid,reviewDecision,statusCheckRollup")
+	out, _, err := runGH(ctx, repoPath, "", "pr", "view", fmt.Sprint(pr), "--json", "state,isDraft,headRefOid,reviewDecision,statusCheckRollup")
 	if err != nil || json.Unmarshal([]byte(strings.TrimSpace(out)), &v) != nil {
 		return v, false
 	}
@@ -348,7 +348,7 @@ func (m *Manager) queueStepApplyLive(live *repoEntry, branchID, confirm string) 
 	}
 
 	// merge: dalın ucu planla AYNI olmalı (--match-head-commit), koruma atlatma yok.
-	out, _, err := runCmd(ctx, live.path, "gh", "pr", "merge", fmt.Sprint(plan.PR), "--merge", "--match-head-commit", plan.HeadSHA)
+	out, _, err := runGH(ctx, live.path, pushRemoteFor(ctx, live.path, b.Name), "pr", "merge", fmt.Sprint(plan.PR), "--merge", "--match-head-commit", plan.HeadSHA)
 	if err != nil {
 		return fail(b.Name, fmt.Errorf("PR #%d birleştirilemedi, hiçbir şey değiştirilmedi: %s", plan.PR, shortErr(out, err)))
 	}

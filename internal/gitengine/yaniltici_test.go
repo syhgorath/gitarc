@@ -268,3 +268,14 @@ func TestPromoteBranchCommitsDirtyWorkOnExistingPRBranch(t *testing.T) {
 		t.Fatalf("2 commit olmalı (ilk + otomatik commit), gelen: %s", strings.TrimSpace(cntOut))
 	}
 }
+
+func TestFriendlyPRCreateErrorReplacesRawGraphQL(t *testing.T) {
+	raw := "pull request create failed: GraphQL: Head sha can't be blank, Base sha can't be blank, No commits between main and docs/readme-guncel, Head ref must be a branch (createPullRequest)"
+	got := friendlyPRCreateError(raw, "docs/readme-guncel", "main", "syhgorath/base", "syhgorath/adress-service")
+	if strings.Contains(got, "GraphQL:") {
+		t.Fatalf("ham GraphQL hatası sızmamalı: %q", got)
+	}
+	if !strings.Contains(got, "syhgorath/base") || !strings.Contains(got, "syhgorath/adress-service") {
+		t.Fatalf("denenen ve pushlanan depo adları açıkça yazmalı: %q", got)
+	}
+}
