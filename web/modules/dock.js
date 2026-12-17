@@ -316,6 +316,7 @@ export function renderRadar(callbacks = {}) {
       main_ci_failure: 'radar.kind.main_ci_failure',
       stale_branch: 'radar.kind.stale_branch',
       stash: 'radar.kind.stash',
+      prereq: 'radar.kind.prereq',
     };
     const kindLabel = kindMap[d.kind] ? t(kindMap[d.kind]) : '';
 
@@ -341,7 +342,7 @@ export function renderRadar(callbacks = {}) {
     } else if (d.kind === 'prune_candidate') {
       actBtnText = t('radar.act.prune');
       actAction = 'prune';
-    } else if (d.kind === 'stash') {
+    } else if (d.kind === 'stash' || d.kind === 'prereq') {
       actBtnText = '';
       actAction = '';
     } else if (d.kind === 'main_ci_failure') {

@@ -89,7 +89,18 @@ Conflicting files render side-by-side: real 3-way `git merge-file` hunks on the 
 
 ## Quick start
 
-**Download:** Prebuilt binaries are not published yet; [Releases](https://github.com/syhgorath/gitarc/releases) currently contain source archives only. Build from source:
+### Desktop app (macOS / Windows / Linux)
+Download the latest installer from [Releases](https://github.com/syhgorath/gitarc/releases) (`.dmg` for macOS, `.msi`/`.exe` for Windows, `.deb`/`.AppImage` for Linux) — no Go, Node, or Rust required.
+
+- **macOS (first launch):** Builds are not Apple-notarized yet. If Gatekeeper blocks the first launch, right-click `GitArc.app` → **Open**, or run:
+  ```bash
+  xattr -cr /Applications/GitArc.app
+  ```
+- **Windows (first launch):** If SmartScreen prompts *"Windows protected your PC"*, click **More info → Run anyway**.
+- **Linux:** Install `.deb` with `sudo apt install ./GitArc_*.deb`, or run `chmod +x GitArc_*.AppImage && ./GitArc_*.AppImage`.
+- **Prerequisites:** **`git` 2.38+** (for `git merge-tree --write-tree` conflict/queue checks) and [`gh` CLI](https://cli.github.com/) (`gh auth login`) for GitHub PR/CI/protection features. If `gh` is missing, not authenticated, or `git` is older than 2.38, GitArc notifies you directly in the Error Radar with the exact command while keeping all local Git features working.
+
+### Build from source (CLI / MCP / Team Server)
 
 ```bash
 git clone https://github.com/syhgorath/gitarc.git && cd gitarc && go build -o gitarc .
