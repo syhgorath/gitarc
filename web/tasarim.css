@@ -4182,6 +4182,64 @@ body.no-project .loading-hint {
 /* Öneri kartı: hangi projeye ait olduğu (yanlış projede onaylanmasın) */
 .proposal-project { margin: 6px 0 10px; padding: 6px 10px; border-radius: 8px; font-size: 12px; background: var(--chip-bg, rgba(74,163,255,.12)); border: 1px solid var(--accent, #4aa3ff); }
 
+/* Merge kuyruğu + Toplu Yayın 2 sekmeli üst çubuk */
+.queue-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--surface-2, rgba(128, 128, 128, 0.1));
+  border: 1px solid var(--line, rgba(128, 128, 128, 0.28));
+}
+.queue-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted, var(--muted));
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.queue-tab:hover {
+  color: var(--text);
+  background: var(--surface, rgba(255, 255, 255, 0.04));
+}
+.queue-tab.active {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--accent, #4aa3ff);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+}
+.queue-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--chip-bg, rgba(128, 128, 128, 0.2));
+  color: var(--text-muted, var(--muted));
+}
+.queue-tab.active .queue-tab-badge {
+  background: var(--accent, #4aa3ff);
+  color: #0b1120;
+}
+.queue-pane { display: grid; gap: 10px; }
+.queue-pane[hidden] { display: none; }
+.publish-goto-queue { margin-top: 8px; align-self: flex-start; }
+
 /* Merge kuyruğu planı penceresi */
 .queue-candidates { display: grid; gap: 4px; margin: 10px 0; }
 .queue-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border: 1px solid var(--line, rgba(128,128,128,.3)); border-radius: 8px; }

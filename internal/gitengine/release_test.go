@@ -55,6 +55,14 @@ func TestReleasePlanAndTagApply(t *testing.T) {
 	if out, _, err := runCmd(context.Background(), dir, "git", "tag", "-l", "v0.1.1"); err != nil || strings.TrimSpace(out) != "v0.1.1" {
 		t.Fatalf("tag v0.1.1 should exist locally: %q %v", out, err)
 	}
+	// Auto-archive: CHANGELOG.md should be dated on chore/changelog-v0.1.1 without touching main
+	if cur := strings.TrimSpace(mustGit(t, dir, "branch", "--show-current")); cur != "main" {
+		t.Fatalf("active branch must remain main, got %q", cur)
+	}
+	archivedCL := mustGit(t, dir, "show", "chore/changelog-v0.1.1:CHANGELOG.md")
+	if !strings.Contains(archivedCL, "## [0.1.1] - ") || !strings.Contains(archivedCL, "## [Yayımlanmamış]") {
+		t.Fatalf("expected auto-archived CHANGELOG on chore/changelog-v0.1.1, got: %q", archivedCL)
+	}
 }
 
 func TestReleasePRUpdatesChangelogInIsolatedWorktree(t *testing.T) {
@@ -190,5 +198,22 @@ func TestReleaseMainCIGateBlocksPublishWhileRunningOrFailing(t *testing.T) {
 	// release_pr only warns, never blocks preparing a CHANGELOG PR
 	if b, w := releaseMainCIGate("release_pr", "RUNNING", "main"); b != "" || w == "" {
 		t.Errorf("release_pr with RUNNING should warn only, got b=%q w=%q", b, w)
+	}
+}
+
+func TestIsDryRunRelease(t *testing.T) {
+	params := []model.ReleaseParam{{Key: "DRY_RUN", Type: "boolean", Default: "false"}}
+	if isDryRunRelease(params, nil) {
+		t.Error("default false should not be dry-run")
+	}
+	if !isDryRunRelease(params, map[string]string{"DRY_RUN": "true"}) {
+		t.Error("explicit DRY_RUN=true should be dry-run")
+	}
+	defTrue := []model.ReleaseParam{{Key: "DRY_RUN", Type: "boolean", Default: "true"}}
+	if !isDryRunRelease(defTrue, nil) {
+		t.Error("default true with nil values should be dry-run")
+	}
+	if isDryRunRelease(defTrue, map[string]string{"DRY_RUN": "false"}) {
+		t.Error("explicit DRY_RUN=false should override default true")
 	}
 }

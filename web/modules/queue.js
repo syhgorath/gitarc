@@ -5,8 +5,28 @@ import { state, el } from './state.js';
 import { apiCall } from './api.js';
 import { showToast, runWithBtnBusy } from './utils.js';
 import { t, getLang } from './i18n.js';
+import { loadPublishTab } from './publish.js';
 
-const view = { order: [], included: new Set(), seq: 0, stepSeq: 0, onApply: null };
+const view = { order: [], included: new Set(), seq: 0, stepSeq: 0, onApply: null, activeTab: 'merge' };
+
+/** Toplu yayınlanabilir yerel dalların tahmini sayısı (sekme rozeti ve varsayılan sekme seçimi için saf yardımcı). */
+export function publishCandidatesCount(snap) {
+  return (snap?.branches || []).filter((b) => {
+    if (b.state !== 'open' || b.historyOnly || b.isLongLived || b.prunable) return false;
+    const hasPR = Boolean(b.pr && b.pr.number > 0);
+    if (!hasPR) return (b.aheadMain || 0) > 0;
+    return (b.unpushedCommits || 0) > 0;
+  }).length;
+}
+
+/** Pencere açılırken hangi sekmenin öne geleceği (saf karar): aktif koşu veya açık PR varsa ② Merge Queue; yoksa ve yayınlanacak yerel dal varsa ① Publish. */
+export function defaultQueueTab(snap, opts = {}) {
+  if (opts.tab === 'publish' || opts.tab === 'merge') return opts.tab;
+  if (opts.only || opts.autoPlan || snap?.repo?.queueRun?.status === 'running') return 'merge';
+  if (queueCandidates(snap).length > 0) return 'merge';
+  if (publishCandidatesCount(snap) > 0) return 'publish';
+  return 'merge';
+}
 
 /** Kuyruğa girebilecek dallar: açık PR'lar, PR numarasına göre (sunucudaki varsayılanla aynı). */
 export function queueCandidates(snap) {
@@ -568,6 +588,37 @@ export async function refreshQueuePlan() {
   }
 }
 
+function updateQueueTabCounts() {
+  if (el.queueTabPublishCount) el.queueTabPublishCount.textContent = String(publishCandidatesCount(state.snapshot));
+  if (el.queueTabMergeCount) el.queueTabMergeCount.textContent = String(queueCandidates(state.snapshot).length);
+}
+
+export function switchQueueTab(tab) {
+  const next = tab === 'publish' ? 'publish' : 'merge';
+  view.activeTab = next;
+  const isPub = next === 'publish';
+  if (el.queueTabPublish) {
+    el.queueTabPublish.classList.toggle('active', isPub);
+    el.queueTabPublish.setAttribute('aria-selected', String(isPub));
+  }
+  if (el.queueTabMerge) {
+    el.queueTabMerge.classList.toggle('active', !isPub);
+    el.queueTabMerge.setAttribute('aria-selected', String(!isPub));
+  }
+  if (el.queuePanePublish) el.queuePanePublish.hidden = !isPub;
+  if (el.queuePaneMerge) el.queuePaneMerge.hidden = isPub;
+  updateQueueTabCounts();
+  if (isPub) {
+    loadPublishTab(view.onApply, { onSwitchToMerge: () => switchQueueTab('merge') });
+  } else {
+    const cands = queueCandidates(state.snapshot);
+    view.order = cands.map((b) => b.id);
+    if (!view.included.size) view.included = new Set(view.order);
+    renderCandidates();
+    restoreRun().then(() => refreshQueuePlan());
+  }
+}
+
 /** opts.only: yalnızca bu PR kuyruğa girer (örn. kartın "Güncelle & Birleştir" düğmesi: 1 PR'lık koşu); opts.autoPlan: pencere açılınca
  *  koşu planını doğrudan göster (kullanıcı yalnızca onaylar). Süren bir koşu varsa plan gösterilmez. */
 export function openQueueModal(onApplySnapshot = null, opts = {}) {
@@ -576,6 +627,17 @@ export function openQueueModal(onApplySnapshot = null, opts = {}) {
   view.order = cands.map((b) => b.id);
   view.included = new Set(opts.only && view.order.includes(opts.only) ? [opts.only] : view.order);
   if (el.queueModal) el.queueModal.hidden = false;
+  const tab = defaultQueueTab(state.snapshot, opts);
+  updateQueueTabCounts();
+  if (tab === 'publish') {
+    switchQueueTab('publish');
+    return;
+  }
+  view.activeTab = 'merge';
+  if (el.queueTabPublish) { el.queueTabPublish.classList.remove('active'); el.queueTabPublish.setAttribute('aria-selected', 'false'); }
+  if (el.queueTabMerge) { el.queueTabMerge.classList.add('active'); el.queueTabMerge.setAttribute('aria-selected', 'true'); }
+  if (el.queuePanePublish) el.queuePanePublish.hidden = true;
+  if (el.queuePaneMerge) el.queuePaneMerge.hidden = false;
   renderCandidates();
   // Önce süren bir koşu var mı bak: varsa plan hesaplanmaz (renderRunNote), yoksa bir kez hesaplanır.
   restoreRun().then(async () => {

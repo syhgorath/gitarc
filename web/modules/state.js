@@ -66,7 +66,7 @@ export function initElements() {
     'studio-line-badge', 'studio-mode-badge', 'studio-left-conflict', 'studio-right-preview',
     'studio-error-banner', 'studio-error-text', 'studio-run-vet', 'studio-apply',
     'mcp-connect-modal', 'mcp-config-snippet', 'mcp-gated', 'mcp-skills',
-    'btn-publish', 'publish-modal', 'publish-body', 'btn-queue', 'queue-modal', 'queue-candidates', 'queue-result',
+    'publish-body', 'btn-queue', 'queue-total-count', 'queue-modal', 'queue-tab-publish', 'queue-tab-merge', 'queue-tab-publish-count', 'queue-tab-merge-count', 'queue-pane-publish', 'queue-pane-merge', 'queue-candidates', 'queue-result',
     'logs-modal', 'logs-list', 'btn-protect-branch', 'btn-main-ci', 'btn-no-project-add', 'loading-hint', 'btn-update-check',
     'lens-path-input', 'security-update-modal', 'sec-prot-badge',
     'sec-prot-summary', 'prot-profiles', 'prot-checks', 'prot-now', 'prot-changes', 'prot-notes', 'btn-enable-protection', 'sec-team-chip', 'sec-update-status',
@@ -151,11 +151,16 @@ export function initElements() {
   el.mcpGated = el['mcp-gated'];
   el.mcpSkills = el['mcp-skills'];
   el.mcpConfigSnippet = el['mcp-config-snippet'];
-  el.btnPublish = el['btn-publish'];
-  el.publishModal = el['publish-modal'];
   el.publishBody = el['publish-body'];
   el.btnQueue = el['btn-queue'];
+  el.queueTotalCount = el['queue-total-count'];
   el.queueModal = el['queue-modal'];
+  el.queueTabPublish = el['queue-tab-publish'];
+  el.queueTabMerge = el['queue-tab-merge'];
+  el.queueTabPublishCount = el['queue-tab-publish-count'];
+  el.queueTabMergeCount = el['queue-tab-merge-count'];
+  el.queuePanePublish = el['queue-pane-publish'];
+  el.queuePaneMerge = el['queue-pane-merge'];
   el.queueCandidates = el['queue-candidates'];
   el.queueResult = el['queue-result'];
   el.diffModal = el['diff-viewer-modal'];

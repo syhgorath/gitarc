@@ -6,7 +6,7 @@ import { apiCall } from './api.js';
 import { showToast } from './utils.js';
 import { t, getLang } from './i18n.js';
 
-const view = { order: [], included: new Set(), plan: null, running: false, startQueue: true, onApply: null, seq: 0 };
+const view = { order: [], included: new Set(), plan: null, running: false, startQueue: true, onApply: null, onSwitchToMerge: null, seq: 0 };
 
 /** Saf: bir plan satırının görünümü. */
 export function publishRowModel(it) {
@@ -119,15 +119,18 @@ function renderPublish(errorText = '') {
     appendText(head, 'code', it.branch);
     appendText(head, 'span', m.badge, `chip ${m.tone}`.trim());
     head.prepend(cb);
-    const up = document.createElement('button');
-    up.type = 'button'; up.className = 'btn ghost sm'; up.textContent = '▲'; up.title = 'Yukarı (daha önce birleşir)';
-    up.addEventListener('click', () => move(id, -1));
-    const dn = document.createElement('button');
-    dn.type = 'button'; dn.className = 'btn ghost sm'; dn.textContent = '▼'; dn.title = 'Aşağı';
-    dn.addEventListener('click', () => move(id, 1));
     const top = document.createElement('div');
     top.className = 'publish-row-top';
-    top.append(head, up, dn);
+    top.append(head);
+    if (view.order.length > 1) {
+      const up = document.createElement('button');
+      up.type = 'button'; up.className = 'btn ghost sm'; up.textContent = '▲'; up.title = 'Yukarı (daha önce birleşir)';
+      up.addEventListener('click', () => move(id, -1));
+      const dn = document.createElement('button');
+      dn.type = 'button'; dn.className = 'btn ghost sm'; dn.textContent = '▼'; dn.title = 'Aşağı';
+      dn.addEventListener('click', () => move(id, 1));
+      top.append(up, dn);
+    }
     row.appendChild(top);
     appendText(row, 'div', m.text, 'layer-line');
     rows.appendChild(row);
@@ -181,17 +184,25 @@ function showResult(res) {
   card.className = `diag-card publish-result ${m.completed ? 'ok' : 'warn'}`;
   appendText(card, 'h4', m.completed ? '✓ Yayınlandı' : '⚠ Yayın yarım kaldı (ilk sorunda durdu)');
   m.lines.forEach((l) => appendText(card, 'div', l.text, `layer-line ${l.ok ? '' : 'publish-bad'}`.trim()));
+  if (m.completed && view.onSwitchToMerge) {
+    const goQueue = document.createElement('button');
+    goQueue.type = 'button';
+    goQueue.className = 'btn primary sm publish-goto-queue';
+    goQueue.textContent = m.queueStarted ? '🚦 Kuyruk Koşusunu İzle →' : '🚦 ② Merge Kuyruğuna Geç →';
+    goQueue.addEventListener('click', () => view.onSwitchToMerge());
+    card.appendChild(goQueue);
+  }
   box.appendChild(card);
   showToast(m.completed ? (m.queueStarted ? '✓ Yayınlandı; kuyruk koşusu başladı' : '✓ Yayınlandı') : 'Yayın yarım kaldı; ayrıntı pencerede', m.completed ? 'ok' : 'warn');
 }
 
-export async function openPublishModal(onApply = null) {
+export async function loadPublishTab(onApply = null, opts = {}) {
   view.onApply = onApply;
+  view.onSwitchToMerge = opts.onSwitchToMerge || null;
   view.running = false;
   view.plan = null;
   view.order = [];
   view.included = new Set();
-  if (el.publishModal) el.publishModal.hidden = false;
   renderPublish();
   try {
     const plan = await apiCall('/api/publish/plan', 'POST', { branchIds: [] });
@@ -199,12 +210,17 @@ export async function openPublishModal(onApply = null) {
     view.included = new Set(view.order);
     view.known = new Map((plan.items || []).map((it) => [it.branchId, it]));
     view.plan = plan;
+    if (el.queueTabPublishCount) el.queueTabPublishCount.textContent = String(view.order.length);
     renderPublish();
   } catch (err) {
     renderPublish(err?.message === 'offline' ? 'Toplu yayın için çalışan GitArc sunucusu gerekir (çevrimdışı modda kullanılamaz).' : `Plan alınamadı: ${err?.message || err}`);
   }
 }
 
+export function openPublishModal(onApply = null, opts = {}) {
+  return loadPublishTab(onApply, opts);
+}
+
 export function closePublishModal() {
-  if (el.publishModal) el.publishModal.hidden = true;
+  view.running = false;
 }
