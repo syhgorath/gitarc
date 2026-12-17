@@ -35,12 +35,16 @@ jobs:
           done
           (cd dist && sha256sum * > SHA256SUMS.txt)
 
-      - name: Create or update GitHub Release
+      - name: Create or update GitHub Release (never clobber signed binaries)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF_NAME}"
           if gh release view "$TAG" >/dev/null 2>&1; then
+            if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -q '\.sig$'; then
+              echo "Release $TAG already has SSH-signed binaries (.sig); skipping unsigned CI upload so signatures are never clobbered."
+              exit 0
+            fi
             gh release upload "$TAG" dist/* --clobber
           else
             gh release create "$TAG" dist/* --title "$TAG" --generate-notes
