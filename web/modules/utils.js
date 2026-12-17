@@ -227,6 +227,7 @@ export function mergeCommitOf(b, snap) {
 // "Diff Gör" düğmelerinin tek kuralı: [hedef, tür]. Birleşmiş dalın diff'i dal adından (çoğu zaman uzakta/yerelde
 // silinmiştir) değil, birleşme commit'inin getirdiği değişikliklerden alınır; çalışma alanı kendi türünü kullanır.
 export function diffArgsFor(b, snap = null) {
+  if (b?.id === 'local-spine-unpushed') return ['local-spine-unpushed', 'spine-unpushed'];
   if (isWorkingTreeBranch(b)) return ['working-tree', 'working-tree'];
   const mc = mergeCommitOf(b, snap);
   if (mc && (mc.sha || mc.shortSha)) return [mc.sha || mc.shortSha, 'merge'];

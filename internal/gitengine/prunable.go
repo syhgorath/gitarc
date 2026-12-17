@@ -14,7 +14,7 @@ import (
 //     BİRLİKTE, tek tıkta);
 //   - uzun ömürlü dallar, sanal çalışma dalı ve kaydedilmemiş değişikliği olan aktif dal hariç.
 func IsPrunable(b model.BranchArc) bool {
-	if b.LongLived || b.ID == "local-wip-working-tree" || strings.HasPrefix(b.ID, "local-wip-") {
+	if b.LongLived || b.ID == "local-wip-working-tree" || b.ID == "local-spine-unpushed" || strings.HasPrefix(b.ID, "local-wip-") {
 		return false
 	}
 	if b.IsHEAD && b.UncommittedCount > 0 {

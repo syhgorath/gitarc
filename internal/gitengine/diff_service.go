@@ -123,6 +123,17 @@ func (m *Manager) getDiffLive(live *repoEntry, target, diffType string) (model.D
 		return ParseDiffOutput(out, target, "stash", "Stash "+target), nil
 	}
 
+	if target == "local-spine-unpushed" || diffType == "spine-unpushed" {
+		defBranch := detectDefaultBranch(ctx, live.path)
+		rem := pushRemoteFor(ctx, live.path, defBranch)
+		rng := rem + "/" + defBranch + ".." + defBranch
+		out, _, err := runCmd(ctx, live.path, "git", "diff", "-M", "--color=never", rng)
+		if err != nil {
+			return model.DiffResult{}, fmt.Errorf("pushlanmamış omurga farkı alınamadı (%s): %w", rng, err)
+		}
+		return ParseDiffOutput(out, target, "spine-unpushed", fmt.Sprintf("%s (pushlanmamış yerel commit'ler · %s)", defBranch, rng)), nil
+	}
+
 	if target == "" || diffType == "working-tree" || target == "local-wip-working-tree" || target == "wip/working-tree" {
 		title := "Çalışma Alanı (Kaydedilmemiş Değişiklikler)"
 		out, _, err := runCmd(ctx, live.path, "git", "diff", "-M", "--color=never", "HEAD")

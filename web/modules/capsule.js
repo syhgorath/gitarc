@@ -56,9 +56,11 @@ export function mergedPillModel(b, isSelected) {
 export function branchFlags(b) {
   const isLower = b.hemisphere === 'lower';
   const isWorkingTreeWip = isWorkingTreeBranch(b);
+  const isSpineUnpushed = b.id === 'local-spine-unpushed';
   return {
     isLower,
     isWorkingTreeWip,
+    isSpineUnpushed,
     isFailed: b.pr?.ci?.state === 'FAILURE',
     isRunning: b.pr?.ci?.state === 'RUNNING',
     hasConflict: Boolean(b.conflict?.hasConflict && !b.conflict.resolved),
@@ -110,7 +112,8 @@ export function whereModel(b) {
   const ahead = b.aheadMain || 0;
 
   let remote;
-  if (f.isWorkingTreeWip) remote = { text: t('cap.noRemote'), tone: 'muted', title: 'Uncommitted work: not on remote yet' };
+  if (f.isSpineUnpushed) remote = { text: '☁ origin geride', tone: 'warn', title: `Bu commit'ler henüz uzak omurgaya pushlanmadı` };
+  else if (f.isWorkingTreeWip) remote = { text: t('cap.noRemote'), tone: 'muted', title: 'Uncommitted work: not on remote yet' };
   else if (b.originGone || b.state === 'gone') remote = { text: '☁ Uzakta silinmiş', tone: 'warn', title: 'Uzak dal silinmiş (origin: gone)' };
   else if (b.pr?.number) remote = { text: `☁ PR #${b.pr.number}`, tone: 'sky', title: `Uzakta açık Pull Request #${b.pr.number}` };
   else if (b.hasRemote) remote = { text: '☁ Uzak: var', tone: 'sky', title: `origin/${b.name} mevcut (PR yok)` };
@@ -202,7 +205,17 @@ export function actionRowHtmlOf(b, ctx = {}) {
       <button type="button" class="cap-btn-del" data-act="delete" title="${delTitle}">🗑️</button>
     `;
   } else if (f.isLower) {
-    if (f.isWorkingTreeWip) {
+    if (f.isSpineUnpushed) {
+      const r = ctx.repo || {};
+      const def = r.defaultBranch || 'main';
+      const canPush = !r.branchProtected && !r.teamMode && (r.behind || 0) === 0;
+      actionRowHtml = `
+        ${canPush
+          ? `<button type="button" class="cap-btn emerald" data-act="push-spine" title="${esc(def)} üzerindeki ${b.aheadMain || 0} yerel commit'i pushla">⬆ Push ${esc(def)}</button>`
+          : `<button type="button" class="cap-btn amber" data-act="inspect" title="${r.branchProtected ? 'Korumalı dal: doğrudan push engelli' : 'Ayrıntıları incele'}">${r.branchProtected ? '🔒 Korumalı' : '🔍 İncele'}</button>`}
+        ${diffBtn}
+      `;
+    } else if (f.isWorkingTreeWip) {
       if (ctx.pendingProposal) {
         actionRowHtml = `
           <button type="button" class="cap-btn sky running-pulse" data-act="inspect">✨ AI Önerisi</button>
@@ -243,6 +256,13 @@ export function actionRowHtmlOf(b, ctx = {}) {
   } else if (f.isRunning || ctx.ciPending) {
     actionRowHtml = `
       <button type="button" class="cap-btn amber ${ctx.isQueued ? 'running-pulse' : ''}" data-act="merge">${ctx.needsUpdate ? '↻ Güncelle &amp; Birleştir' : (ctx.isQueued ? '⏳ CI Bekleniyor (İptal)' : '⏳ CI Bitince Merge Et')}</button>
+      ${diffBtn}
+      ${checkoutBtn}
+      <button type="button" class="cap-btn-del" data-act="delete" title="${delTitle}">🗑️</button>
+    `;
+  } else if (ctx.isQueued) {
+    actionRowHtml = `
+      <button type="button" class="cap-btn amber running-pulse" data-act="merge" title="Kuyruk koşusu bu PR'ı otomatik birleştiriyor; tıklarsanız iptal edilir">⏳ Birleştiriliyor… (İptal)</button>
       ${diffBtn}
       ${checkoutBtn}
       <button type="button" class="cap-btn-del" data-act="delete" title="${delTitle}">🗑️</button>
@@ -292,7 +312,8 @@ export function openCardModel(b, ctx) {
 
 // Kart butonunun (data-act) karşılığı: ilgili geri çağrıyı çalıştırır.
 export function dispatchCardAction(act, btn, b, isWorkingTreeWip, cb) {
-  const { onSelectBranch, onCheckoutBranch, onMergeBranch, onPromoteBranch, onDeleteBranch, onOpenConflictStudio, onOpenDiff } = cb;
+  const { onSelectBranch, onCheckoutBranch, onMergeBranch, onPromoteBranch, onDeleteBranch, onOpenConflictStudio, onOpenDiff, onPushSpine } = cb;
+  if (act === 'push-spine' && onPushSpine) { onPushSpine(btn); return; }
   if (act === 'diff' && onOpenDiff) {
     if (isWorkingTreeWip) onOpenDiff('working-tree', 'working-tree');
     else onOpenDiff(...diffArgsFor(b, state.snapshot));
@@ -399,6 +420,7 @@ export function buildCapsuleForeignObject(b, geom, isSelected, visible, tone, ca
     queueRun: mergeIntentBadge(snap, b, state.pendingAutoMerge),
     pendingProposal: snap?.pendingProposal,
     currentUser: snap?.repo?.currentUser,
+    repo: snap?.repo,
   }, callbacks));
   return fo;
 }

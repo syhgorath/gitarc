@@ -65,10 +65,32 @@ export function getActionCallbacks() {
     onApplySnapshot: applySnapshot,
     onSetBaseBranch: handleSetBaseBranch,
     onDropStash: handleDropStash,
+    onPushSpine: handlePushSpine,
   };
 }
 
 // Mutation Action Handlers
+async function handlePushSpine(btnEl) {
+  const r = state.snapshot?.repo || {};
+  const def = r.defaultBranch || 'main';
+  const remote = r.remoteName || 'origin';
+  const ahead = r.ahead || 0;
+  if (ahead <= 0) return;
+  const ok = await appConfirm(`"${def}" üzerindeki ${ahead} yerel commit doğrudan "${remote}/${def}" uzak dalına pushlanacak (force-push yok).\n\nDevam edilsin mi?`);
+  if (!ok) return;
+  await runWithBtnBusy(btnEl, '⏳ Pushlanıyor...', async () => {
+    try {
+      const snap = state.offlineMode
+        ? (window.LocalFallbackEngine ? window.LocalFallbackEngine.pushSpine() : state.snapshot)
+        : await apiCall('/api/spine/push', 'POST', {});
+      applySnapshot(snap);
+      showToast(`✓ ${def} üzerindeki ${ahead} commit ${remote}/${def} dalına pushlandı`, 'ok');
+    } catch (err) {
+      showToast(err.message, 'danger');
+    }
+  });
+}
+
 async function handleSetBaseBranch(branch) {
   try {
     const snap = state.offlineMode
@@ -382,27 +404,7 @@ async function bootstrap() {
   };
 
   document.getElementById('btn-canvas-sync')?.addEventListener('click', (ev) => handleSyncSpine(ev.currentTarget));
-  document.getElementById('btn-canvas-push-spine')?.addEventListener('click', async (ev) => {
-    const btnEl = ev.currentTarget;
-    const r = state.snapshot?.repo || {};
-    const def = r.defaultBranch || 'main';
-    const remote = r.remoteName || 'origin';
-    const ahead = r.ahead || 0;
-    if (ahead <= 0) return;
-    const ok = await appConfirm(`"${def}" üzerindeki ${ahead} yerel commit doğrudan "${remote}/${def}" uzak dalına pushlanacak (force-push yok).\n\nDevam edilsin mi?`);
-    if (!ok) return;
-    await runWithBtnBusy(btnEl, '⏳ Pushlanıyor...', async () => {
-      try {
-        const snap = state.offlineMode
-          ? (window.LocalFallbackEngine ? window.LocalFallbackEngine.pushSpine() : state.snapshot)
-          : await apiCall('/api/spine/push', 'POST', {});
-        applySnapshot(snap);
-        showToast(`✓ ${def} üzerindeki ${ahead} commit ${remote}/${def} dalına pushlandı`, 'ok');
-      } catch (err) {
-        showToast(err.message, 'danger');
-      }
-    });
-  });
+  document.getElementById('btn-canvas-push-spine')?.addEventListener('click', (ev) => handlePushSpine(ev.currentTarget));
 
   document.getElementById('btn-prune-gone')?.addEventListener('click', handlePruneGone);
 
@@ -505,6 +507,15 @@ async function bootstrap() {
   // Security & Protection Modal Events
   el.btnNoProjectAdd?.addEventListener('click', () => openAddProjectModal());
   el.btnMainCI?.addEventListener('click', () => {
+    const snap = state.snapshot;
+    const nodes = snap?.nodes || [];
+    const ciSha = (snap?.repo?.mainCI?.sha || '').toLowerCase();
+    const target = (ciSha && nodes.find((n) => (n.sha || '').toLowerCase().startsWith(ciSha) || ciSha.startsWith((n.shortSha || '').toLowerCase())))
+      || nodes[nodes.length - 1];
+    if (target) {
+      selectNode(target.shortSha);
+      return;
+    }
     const url = el.btnMainCI.dataset.url;
     if (url && url.startsWith('https://')) window.open(url, '_blank', 'noopener');
   });

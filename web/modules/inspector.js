@@ -3,13 +3,15 @@
 // Kararlar inspector-model.js'te, HTML kartları inspector-cards.js'te, alt stüdyo panelleri studio.js'te,
 // AI öneri olayları proposal.js'te. Burada yalnızca hangi kartların hangi sırayla basılacağı ve olay bağlama var.
 import { state, el } from './state.js';
-import { esc, isSecretFile, showToast, diffArgsFor, mergeCommitOf } from './utils.js';
+import { esc, isSecretFile, showToast, runWithBtnBusy, diffArgsFor, mergeCommitOf } from './utils.js';
 import { apiCall } from './api.js';
+import { t } from './i18n.js';
+import { buildCIFailurePrompt } from './dock.js';
 import {
   branchViewModel, isMergedRemnant, workingTreeDefaults, promoteDefaults, findSelectedBranch, findSelectedNode,
 } from './inspector-model.js';
 import {
-  nodeInspectorHtml, nodeStudioHtml, proposalCardHtml, branchHeaderHtml, layersHtml, conflictCardHtml,
+  nodeInspectorHtml, nodeStudioHtml, proposalCardHtml, branchHeaderHtml, unpushedCommitsCardHtml, layersHtml, conflictCardHtml,
   crossPrCardHtml, ciCardHtml, mergedRemnantCardHtml, commitStudioCardHtml, promoteCardHtml, syncedCardHtml,
   changedFilesCardHtml, prEditCardHtml, prDetailCardHtml, amendCardHtml, suggestedCmdCardHtml,
   mergedFilesCardHtml, mergedFilesRowsHtml,
@@ -100,6 +102,15 @@ function wireBranchControls(b, v, callbacks) {
       onOpenDiff(...diffArgsFor(b, state.snapshot));
     }
   });
+  document.getElementById('act-push-spine')?.addEventListener('click', (ev) => {
+    if (callbacks.onPushSpine) callbacks.onPushSpine(ev.currentTarget);
+  });
+  el.detail.querySelectorAll('.unpushed-commit-row').forEach((row) => {
+    row.addEventListener('click', () => {
+      const sha = row.dataset.commitSha;
+      if (sha && onOpenDiff) onOpenDiff(sha, 'commit');
+    });
+  });
   el.detail.querySelectorAll('.file-tag').forEach((tag) => {
     tag.addEventListener('click', () => {
       if (onOpenDiff) {
@@ -163,6 +174,32 @@ function wireBranchControls(b, v, callbacks) {
     }
   });
 
+  document.getElementById('act-ci-ai')?.addEventListener('click', async () => {
+    const prompt = buildCIFailurePrompt({ kind: 'ci_failure', branchId: b.id, branchName: b.name, url: b.pr?.ci?.url || '' }, b, state.snapshot?.repo);
+    try {
+      await navigator.clipboard.writeText(prompt);
+      showToast(t('radar.toast.aiPromptCopied'), 'ok');
+    } catch {
+      showToast('Pano izni verilemedi', 'warn');
+    }
+  });
+
+  document.getElementById('act-ci-rerun')?.addEventListener('click', async (ev) => {
+    const btn = ev.currentTarget;
+    const url = btn.dataset.url || '';
+    await runWithBtnBusy(btn, '⏳ Tetikleniyor...', async () => {
+      try {
+        const nextSnap = state.offlineMode && window.LocalFallbackEngine
+          ? window.LocalFallbackEngine.rerunFailedCI(b.id)
+          : await apiCall('/api/ci/rerun', 'POST', { url, branchId: b.id });
+        if (nextSnap && callbacks.onApplySnapshot) callbacks.onApplySnapshot(nextSnap);
+        showToast(t('radar.toast.ciRerunning'), 'ok');
+      } catch (err) {
+        showToast(`CI yeniden tetiklenemedi: ${err.message}`, 'danger');
+      }
+    });
+  });
+
   document.getElementById('act-run-local')?.addEventListener('click', () => {
     const cmd = b.pr?.ci?.extracts?.[0]?.reproCmd || 'go test -v ./...';
     if (onLocalTestRun) onLocalTestRun(b.id, cmd);
@@ -189,6 +226,36 @@ export function renderInspector(callbacks = {}) {
       document.getElementById('act-mainci-open')?.addEventListener('click', (ev) => {
         const url = ev.currentTarget.dataset.url;
         if (url && url.startsWith('https://')) window.open(url, '_blank', 'noopener');
+      });
+      document.getElementById('act-mainci-ai')?.addEventListener('click', async () => {
+        const ci = snap.repo?.mainCI || {};
+        const prompt = buildCIFailurePrompt({
+          kind: 'main_ci_failure',
+          branchName: snap.repo?.defaultBranch || 'main',
+          url: ci.url || '',
+          detail: `${node.shortSha} · ${node.subject || ''}`,
+        }, null, snap.repo);
+        try {
+          await navigator.clipboard.writeText(prompt);
+          showToast(t('radar.toast.aiPromptCopied'), 'ok');
+        } catch {
+          showToast('Pano izni verilemedi', 'warn');
+        }
+      });
+      document.getElementById('act-mainci-rerun')?.addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        const url = btn.dataset.url || '';
+        await runWithBtnBusy(btn, '⏳ Tetikleniyor...', async () => {
+          try {
+            const nextSnap = state.offlineMode && window.LocalFallbackEngine
+              ? window.LocalFallbackEngine.rerunFailedCI('')
+              : await apiCall('/api/ci/rerun', 'POST', { url });
+            if (nextSnap && onApplySnapshot) onApplySnapshot(nextSnap);
+            showToast(t('radar.toast.ciRerunning'), 'ok');
+          } catch (err) {
+            showToast(`CI yeniden tetiklenemedi: ${err.message}`, 'danger');
+          }
+        });
       });
       document.getElementById('canvas-inspector-close')?.addEventListener('click', () => {
         state.selectedNodeSha = null;
@@ -251,6 +318,9 @@ export function renderInspector(callbacks = {}) {
   if (el.canvasInspectorTitle) el.canvasInspectorTitle.textContent = v.title;
 
   let html = branchHeaderHtml({ ...v, proposalHtml, mergeStrategy: state.mergeStrategy });
+  if (b.id === 'local-spine-unpushed' && b.unpushedList?.length) {
+    html += unpushedCommitsCardHtml(b);
+  }
   html += layersHtml(v);
 
   if (b.conflict) {

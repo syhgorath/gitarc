@@ -55,6 +55,7 @@ export const CHECK_INSPECTOR_VIEW = {
 export function branchViewModel(b, snap, st = {}) {
   const isOpen = b.state === 'open';
   const isVirtualWip = b.id === 'local-wip-working-tree';
+  const isSpineUnpushed = b.id === 'local-spine-unpushed';
   const hasConflict = Boolean(b.conflict?.hasConflict && !b.conflict.resolved);
   const isRemoteOnly = !b.hasLocal && b.hasRemote && isOpen;
   const isLive = snap.repo.mode === 'live';
@@ -64,9 +65,9 @@ export function branchViewModel(b, snap, st = {}) {
   const mergeWaitsForCI = ciPendingForMerge(b, snap);
   const isQueued = Boolean(st.pendingAutoMerge?.[b.id] || queueRunBadge(snap, b));
   const needsUpdate = needsUpdateBeforeMerge(b, snap);
-  const canCommitWorkingTree = Boolean(isVirtualWip || (b.uncommittedCount || 0) > 0 || (b.isHead && (snap?.repo?.dirtyCount || 0) > 0));
-  const isAlreadySynced = b.aheadMain === 0 && (b.uncommittedCount || 0) === 0 && !isVirtualWip;
-  const canPromote = isOpen && b.hemisphere === 'lower' && !isVirtualWip && !canCommitWorkingTree && !isAlreadySynced;
+  const canCommitWorkingTree = Boolean(!isSpineUnpushed && (isVirtualWip || (b.uncommittedCount || 0) > 0 || (b.isHead && (snap?.repo?.dirtyCount || 0) > 0)));
+  const isAlreadySynced = !isSpineUnpushed && b.aheadMain === 0 && (b.uncommittedCount || 0) === 0 && !isVirtualWip;
+  const canPromote = isOpen && b.hemisphere === 'lower' && !isVirtualWip && !isSpineUnpushed && !canCommitWorkingTree && !isAlreadySynced;
   const hasOpenPR = Boolean(b.pr && b.pr.number > 0 && b.pr.reviewState !== 'MERGED');
   const canMerge = isOpen && hasOpenPR && !hasConflict && !isVirtualWip && ciState !== 'FAILURE';
 
@@ -77,10 +78,10 @@ export function branchViewModel(b, snap, st = {}) {
   const { upperSummary, lowerSummary } = layerSummaries(b, snap, { isVirtualWip, isRemoteOnly });
 
   return {
-    b, snap, isOpen, isVirtualWip, hasConflict, isRemoteOnly, isLive, ciState, isRunning, mergeWaitsForCI, isQueued, needsUpdate,
+    b, snap, isOpen, isVirtualWip, isSpineUnpushed, hasConflict, isRemoteOnly, isLive, ciState, isRunning, mergeWaitsForCI, isQueued, needsUpdate,
     canCommitWorkingTree, isAlreadySynced, canPromote, hasOpenPR, canMerge, authorName, isMe,
     upperSummary, lowerSummary,
-    title: isVirtualWip ? '✏️ Çalışma Alanı (Taslak)' : b.name,
+    title: isVirtualWip ? '✏️ Çalışma Alanı (Taslak)' : (isSpineUnpushed ? `⬆ ${b.name} (Pushlanmamış)` : b.name),
   };
 }
 

@@ -277,6 +277,11 @@ func CollectLiveRepo(repoID, repoName, repoPath string, repos []model.RepoOption
 		reqChecks, rulesetStrict = requiredChecksFor(repoPath)
 	}
 	branches, localHits := collectLocalBranches(ctx, repoPath, defaultBranch, baseRef, baseTipSHA, curBranchName, currentUser, nodes, shaToIdx, dirtyCount, dirtyFiles, ghPRs, mergedPRs, mergedArches)
+	if ahead > 0 && len(nodes) > 0 && remoteName != "" {
+		if spineArc, ok := buildSpineUnpushedArc(ctx, repoPath, remoteName, defaultBranch, currentUser, ahead, nodes, shaToIdx); ok {
+			branches = append(branches, spineArc)
+		}
+	}
 	remoteBranches, remoteHits := collectRemoteOnlyBranches(ctx, repoPath, remoteName, defaultBranch, baseRef, baseTipSHA, nodes, shaToIdx, branches, ghPRs, mergedPRs, mergedArches)
 	cacheHits := localHits + remoteHits
 	branches = append(branches, remoteBranches...)
@@ -436,6 +441,85 @@ func collectSpineNodes(ctx context.Context, repoPath, defaultBranch, headSHA str
 		shaToIdx[node.ShortSHA] = i
 	}
 	return nodes, shaToIdx
+}
+
+// buildSpineUnpushedArc creates a lower-hemisphere virtual arc for local commits on the default branch
+// that have not yet been pushed to remote/<defaultBranch> (ahead > 0).
+func buildSpineUnpushedArc(ctx context.Context, repoPath, remoteName, defaultBranch, currentUser string, ahead int, nodes []model.CommitNode, shaToIdx map[string]int) (model.BranchArc, bool) {
+	if ahead <= 0 || len(nodes) == 0 || remoteName == "" {
+		return model.BranchArc{}, false
+	}
+	remoteRef := remoteName + "/" + defaultBranch
+	endIdx := len(nodes) - 1
+	startIdx := endIdx - ahead
+	if startIdx < 0 {
+		startIdx = 0
+	}
+	baseShort := nodes[startIdx].ShortSHA
+	if out, _, err := runCmd(ctx, repoPath, "git", "rev-parse", "--short", remoteRef); err == nil {
+		short := strings.TrimSpace(out)
+		if short != "" {
+			baseShort = short
+			if idx, ok := shaToIdx[short]; ok {
+				startIdx = idx
+			}
+		}
+	}
+	if startIdx >= endIdx && endIdx > 0 {
+		startIdx = endIdx - 1
+	}
+
+	rng := remoteRef + ".." + defaultBranch
+	var commits []model.CommitNode
+	if out, _, err := runCmd(ctx, repoPath, "git", "log", rng, "-n", "20", "--format=%H%x1f%h%x1f%s%x1f%an%x1f%cr"); err == nil {
+		for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+			if strings.TrimSpace(line) == "" {
+				continue
+			}
+			p := strings.Split(line, "\x1f")
+			if len(p) < 5 {
+				continue
+			}
+			commits = append(commits, model.CommitNode{
+				SHA:          strings.TrimSpace(p[0]),
+				ShortSHA:     strings.TrimSpace(p[1]),
+				Subject:      strings.TrimSpace(p[2]),
+				Author:       strings.TrimSpace(p[3]),
+				RelativeTime: strings.TrimSpace(p[4]),
+			})
+		}
+	}
+	var files []string
+	if out, _, err := runCmd(ctx, repoPath, "git", "diff", "--name-only", rng); err == nil {
+		for _, f := range strings.Split(strings.TrimSpace(out), "\n") {
+			if t := strings.TrimSpace(f); t != "" {
+				files = append(files, t)
+			}
+		}
+	}
+	msg := nodes[endIdx].Subject
+	if len(commits) > 0 {
+		msg = commits[0].Subject
+	}
+	return model.BranchArc{
+		ID:              "local-spine-unpushed",
+		Name:            defaultBranch + " (yerel)",
+		Hemisphere:      "lower",
+		State:           "open",
+		StartSpineIndex: startIdx,
+		EndSpineIndex:   endIdx,
+		BaseSHA:         baseShort,
+		HasRemote:       false,
+		HasLocal:        true,
+		LocalSHA:        nodes[endIdx].ShortSHA,
+		Author:          currentUser,
+		AheadMain:       ahead,
+		RemoteAhead:     ahead,
+		LastCommitMsg:   msg,
+		ChangedFiles:    files,
+		UnpushedList:    commits,
+		SuggestedCmd:    fmt.Sprintf("git push %s %s", remoteName, defaultBranch),
+	}, true
 }
 
 func extractMergedArchesFromSpine(ctx context.Context, repoPath, defaultBranch string, nodes []model.CommitNode, shaToIdx map[string]int) []model.BranchArc {

@@ -381,6 +381,7 @@ export function renderRadar(callbacks = {}) {
           <strong class="rc-title">${esc(localizeServerText(d.title))}</strong>
         </div>
         <div class="rc-actions">
+          ${isCI && (d.url || b?.pr?.ci?.url) ? `<button type="button" class="rc-action-btn" data-act="rerun-ci" data-branch="${esc(d.branchId || '')}" data-url="${esc(d.url || b?.pr?.ci?.url || '')}">${esc(t('radar.act.rerunCI'))}</button>` : ''}
           ${isCI ? `<button type="button" class="rc-action-btn rc-ai-btn" data-act="copy-ai-prompt">${esc(t('radar.act.copyAiPrompt'))}</button>` : ''}
           ${actAction ? `<button type="button" class="rc-action-btn" data-act="${actAction}" data-branch="${esc(d.branchId || '')}" data-url="${esc(d.url || '')}">${actBtnText}</button>` : ''}
         </div>
@@ -403,6 +404,22 @@ export function renderRadar(callbacks = {}) {
         ev.stopPropagation();
         const act = ev.currentTarget.dataset.act;
         const brId = ev.currentTarget.dataset.branch;
+        if (act === 'rerun-ci') {
+          const runUrl = ev.currentTarget.dataset.url || '';
+          const btnEl = ev.currentTarget;
+          btnEl.disabled = true;
+          try {
+            const nextSnap = state.offlineMode && window.LocalFallbackEngine
+              ? window.LocalFallbackEngine.rerunFailedCI(brId)
+              : await apiCall('/api/ci/rerun', 'POST', { url: runUrl, branchId: brId });
+            if (nextSnap && callbacks.onApplySnapshot) callbacks.onApplySnapshot(nextSnap);
+            showToast(t('radar.toast.ciRerunning'), 'ok');
+          } catch (err) {
+            showToast(`CI yeniden tetiklenemedi: ${err.message}`, 'danger');
+            btnEl.disabled = false;
+          }
+          return;
+        }
         if (act === 'copy-ai-prompt') {
           const prompt = buildCIFailurePrompt(d, b, state.snapshot?.repo);
           try {

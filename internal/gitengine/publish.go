@@ -30,6 +30,8 @@ func publishItemFor(b model.BranchArc, defaultBranch string) model.PublishItem {
 		return it
 	}
 	switch {
+	case b.ID == "local-spine-unpushed":
+		return block("ana daldaki yerel commit'ler Push main ile gönderilir")
 	case b.ID == "local-wip-working-tree" || (strings.HasPrefix(b.ID, "local-wip-") && !isPublishCompanion(b)):
 		return block("kaydedilmemiş dosyalar: önce commit edin (Çalışma Alanı)")
 	case it.Branch == defaultBranch || b.LongLived:
