@@ -1,0 +1,9 @@
+/Users/ziyayesilbahce/Developer/GitArc/desktop/src-tauri/target/release/build/find-msvc-tools/957dda6ae92bf82a/out/find_msvc_tools-957dda6ae92bf82a.d: /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.18/src/lib.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.18/src/find_tools.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.18/src/tool.rs
+
+/Users/ziyayesilbahce/Developer/GitArc/desktop/src-tauri/target/release/build/find-msvc-tools/957dda6ae92bf82a/out/libfind_msvc_tools-957dda6ae92bf82a.rlib: /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.18/src/lib.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.18/src/find_tools.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.18/src/tool.rs
+
+/Users/ziyayesilbahce/Developer/GitArc/desktop/src-tauri/target/release/build/find-msvc-tools/957dda6ae92bf82a/out/libfind_msvc_tools-957dda6ae92bf82a.rmeta: /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.18/src/lib.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.18/src/find_tools.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.18/src/tool.rs
+
+/Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.18/src/lib.rs:
+/Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.18/src/find_tools.rs:
+/Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/find-msvc-tools-0.1.18/src/tool.rs:

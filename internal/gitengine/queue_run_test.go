@@ -304,9 +304,30 @@ type fakeGitHub struct {
 
 func (w *stepWorld) fakeGitHub(prs map[string]int) *fakeGitHub {
 	g := &fakeGitHub{t: w.t, w: w, prs: prs, merged: map[string]bool{}, lastTip: map[string]string{}, runTill: map[string]time.Time{}, stop: make(chan struct{}), done: make(chan struct{}), hold: map[string]bool{}, ciDelay: 120 * time.Millisecond}
+	// Gerçek GitHub'da `gh pr merge <N>` dönmeden ÖNCE remote `main` ilerlemiş olur. Bunu arka plan döngüsünde
+	// asenkron yapmak (eski hâli) yavaş CI makinesinde bir sonraki PR'ın QueueStepPlan'ının eski `origin/main`'i
+	// okuyup QueueStepApply'da parmak izi uyuşmazlığıyla düşmesine yol açıyordu. Hook ile senkron çalıştırıyoruz.
+	var cases strings.Builder
+	for br, pr := range prs {
+		fmt.Fprintf(&cases, "  %d) br=%q ;;\n", pr, br)
+	}
+	hook := fmt.Sprintf(`#!/bin/sh
+set -e
+pr="$3"
+br=""
+case "$pr" in
+%sesac
+[ -n "$br" ] || exit 0
+git -C %q fetch -q origin
+git -C %q checkout -q -B main origin/main
+git -C %q merge -q --no-ff -m "Merge pull request from $br" "origin/$br"
+git -C %q push -q origin main
+: > "$GH_STUB_DIR/merged_$pr"
+`, cases.String(), w.other, w.other, w.other, w.other)
+	if err := os.WriteFile(filepath.Join(w.gh.dir, "pr_merge.hook"), []byte(hook), 0o755); err != nil {
+		w.t.Fatal(err)
+	}
 	go g.loop()
-	// Temizlik: döngü, süren bir `git merge/push` (sahte GitHub'ın birleştirmesi) bitirilmeden çıkmamalı; yoksa t.TempDir silinirken
-	// git "unable to get current working directory" ile düşer (CI'da görüldü: son PR'ın birleşmesi test bittikten sonra işleniyordu).
 	w.t.Cleanup(func() { close(g.stop); <-g.done })
 	return g
 }
@@ -320,20 +341,10 @@ func (g *fakeGitHub) loop() {
 		case <-time.After(10 * time.Millisecond):
 		}
 		g.mu.Lock()
-		calls := g.w.gh.calls()
-		for ; g.handled < len(calls); g.handled++ {
-			if rest, ok := strings.CutPrefix(calls[g.handled], "pr merge "); ok {
-				var n int
-				fmt.Sscanf(rest, "%d", &n)
-				for br, pr := range g.prs {
-					if pr == n {
-						g.mergeOnRemote(br)
-						g.merged[br] = true
-					}
-				}
-			}
-		}
 		for br, pr := range g.prs {
+			if _, err := os.Stat(filepath.Join(g.w.gh.dir, fmt.Sprintf("merged_%d", pr))); err == nil {
+				g.merged[br] = true
+			}
 			tip, err := runGitOut(g.w.bare, "rev-parse", br)
 			tip = strings.TrimSpace(tip)
 			if err != nil {
@@ -355,18 +366,6 @@ func (g *fakeGitHub) loop() {
 			_ = os.Rename(tmp, filepath.Join(g.w.gh.dir, fmt.Sprintf("pr_view_%d.out", pr)))
 		}
 		g.mu.Unlock()
-	}
-}
-
-// mergeOnRemote: GitHub'ın PR'ı main'e merge etmesi (merge commit) — ikinci klon üzerinden.
-func (g *fakeGitHub) mergeOnRemote(branch string) {
-	o := g.w.other
-	for _, args := range [][]string{{"fetch", "-q", "origin"}, {"checkout", "-q", "-B", "main", "origin/main"},
-		{"merge", "-q", "--no-ff", "-m", "Merge pull request from " + branch, "origin/" + branch}, {"push", "-q", "origin", "main"}} {
-		if out, err := exec.Command("git", append([]string{"-C", o}, args...)...).CombinedOutput(); err != nil {
-			g.t.Errorf("sahte GitHub merge (%v): %v %s", args, err, out)
-			return
-		}
 	}
 }
 
