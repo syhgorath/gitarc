@@ -159,9 +159,20 @@ test('buildCIFailurePrompt: formats branch, PR, workflow/step, digest and log fo
   const mainPrompt = buildCIFailurePrompt(
     { kind: 'main_ci_failure', branchName: 'main', detail: 'main build broken', url: 'https://github.com/org/repo/actions/runs/100' },
     null,
-    { name: 'GitArc', defaultBranch: 'main' },
+    {
+      name: 'GitArc',
+      defaultBranch: 'main',
+      mainCI: {
+        state: 'FAILURE',
+        workflow: 'Go Vet & Test',
+        url: 'https://github.com/org/repo/actions/runs/100',
+        extracts: [{ symbol: 'TestMainBroken', message: 'boom' }],
+        rawLog: '--- FAIL: TestMainBroken (0.05s)\nboom',
+      },
+    },
   );
   assert.match(mainPrompt, /default branch `main`/);
-  assert.match(mainPrompt, /main build broken/);
+  assert.match(mainPrompt, /Go Vet & Test/);
+  assert.match(mainPrompt, /TestMainBroken/);
   assert.match(mainPrompt, /runs\/100/);
 });

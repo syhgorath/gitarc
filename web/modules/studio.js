@@ -251,13 +251,9 @@ export function dispatchStudioAction(actId, b, callbacks, btn) {
 export async function updateStudioPanels(b, callbacks = {}) {
   if (!el.studioBranchDetail) return;
 
-  const { onOpenDiff } = callbacks;
-
   if (!b) {
     if (el.studioBranchChip) el.studioBranchChip.textContent = 'Seçim Yok';
     el.studioBranchDetail.innerHTML = '<div class="studio-placeholder">Tuvalden bir dal veya commit seçin</div>';
-    if (el.studioDiffContent) el.studioDiffContent.innerHTML = '<div class="studio-placeholder">Diff görüntülemek için bir dal veya commit seçin</div>';
-    if (el.studioDiffMeta) el.studioDiffMeta.textContent = '';
     return;
   }
   if (el.studioBranchChip) {
@@ -280,7 +276,4 @@ export async function updateStudioPanels(b, callbacks = {}) {
   } else if (el.studioMidStatus) {
     el.studioMidStatus.textContent = 'Canlı Terminal';
   }
-
-  // 3. Sağ Kolon: Satır İçi Canlı Diff Yükle
-  await renderStudioInlineDiff(b, onOpenDiff);
 }

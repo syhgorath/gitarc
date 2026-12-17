@@ -122,7 +122,9 @@ export function mainCICardModel(snap, node) {
   if (ci.title) rows.push(['Başlık', ci.title]);
   if (ci.updatedAt) rows.push(['Son güncelleme', ci.updatedAt]);
   const note = { RUNNING: 'Merge sonrası testler sürüyor; bitince bu rozet güncellenir.', FAILURE: 'Merge sonrası testler BAŞARISIZ: main kırık olabilir, GitHub\'daki koşuyu inceleyin.', SUCCESS: 'Merge sonrası testler başarılı.' }[ci.state];
-  return { text: badge.text, tone: badge.tone, rows, note, url: badge.url };
+  const checks = Array.isArray(ci.checks) ? ci.checks : [];
+  const extracts = Array.isArray(ci.extracts) ? ci.extracts : [];
+  return { text: badge.text, tone: badge.tone, rows, note, url: badge.url, checks, extracts, rawLog: ci.rawLog || '' };
 }
 
 // Çalışan otomatik kuyruk koşusundaki PR'ın kart rozeti (saf model). Koşu yoksa/bittiyse ya da bu dal koşuda değilse null.

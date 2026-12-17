@@ -481,6 +481,17 @@ func BuildDiagnostics(branches []model.BranchArc) []model.DiagnosticItem {
 // mainCIFailureDiag: omurga dalının son CI çalıştırması başarısızsa kritik uyarı (merge sonrası testler kırık).
 func mainCIFailureDiag(mc *model.MainCIStatus, defaultBranch string) model.DiagnosticItem {
 	detail := strings.TrimSpace(strings.Join([]string{mc.SHA, mc.Title}, " · "))
+	if len(mc.Extracts) > 0 {
+		ex := mc.Extracts[0]
+		exSummary := strings.TrimSpace(strings.Join([]string{ex.Symbol, ex.FileLine, ex.Message}, " · "))
+		if exSummary != "" {
+			if detail != "" {
+				detail += " — " + exSummary
+			} else {
+				detail = exSummary
+			}
+		}
+	}
 	if strings.Trim(detail, " ·") == "" {
 		detail = "Son çalıştırma başarısız"
 	}

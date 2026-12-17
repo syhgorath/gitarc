@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"gitarc/internal/gitengine"
+	"gitarc/internal/model"
 )
 
 func TestMCPServeStdioTools(t *testing.T) {
@@ -237,5 +238,47 @@ func TestToolsRefuseToServeDemoDataWhenThereIsNoRepo(t *testing.T) {
 	res := callTool(toolCallParams{Name: "gitarc_status"}, mgr)
 	if !res.IsError || len(res.Content) == 0 || !strings.Contains(res.Content[0].Text, "Git deposu yok") {
 		t.Fatalf("without a repo the tools must say so instead of returning fake data: %+v", res)
+	}
+}
+
+func TestBuildCIDigestIncludesFailingMainCI(t *testing.T) {
+	snap := model.CockpitSnapshot{
+		Repo: model.RepoMeta{
+			Name:          "GitArc",
+			Mode:          "live",
+			DefaultBranch: "main",
+			MainCI: &model.MainCIStatus{
+				State:    "FAILURE",
+				Branch:   "main",
+				SHA:      "abcdef1",
+				Workflow: "Go Vet & Test",
+				URL:      "https://github.com/acme/gitarc/actions/runs/98765",
+				Checks: []model.CICheckStep{
+					{Name: "Go Vet & Test", Status: "COMPLETED", Conclusion: "FAILURE"},
+				},
+				Extracts: []model.CIFailExtract{
+					{Kind: "test_fail", Symbol: "TestMainBroken", Message: "boom"},
+				},
+				RawLog: "--- FAIL: TestMainBroken (0.05s)",
+			},
+		},
+	}
+
+	payload := buildCIDigestPayload(snap)
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	txt := string(raw)
+	if !strings.Contains(txt, `"isMain":true`) || !strings.Contains(txt, "TestMainBroken") || !strings.Contains(txt, `"mainCIState":"FAILURE"`) {
+		t.Fatalf("expected main CI failure in digest payload, got: %s", txt)
+	}
+
+	// Passing main CI must NOT appear in failures list.
+	snap.Repo.MainCI.State = "SUCCESS"
+	okPayload := buildCIDigestPayload(snap)
+	okRaw, _ := json.Marshal(okPayload)
+	if strings.Contains(string(okRaw), `"isMain":true`) {
+		t.Fatalf("passing main CI must not be reported as a failure: %s", string(okRaw))
 	}
 }
