@@ -27,6 +27,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "externalBin": [
       "binaries/gitarc"
     ],
@@ -37,5 +38,13 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDcyMkM2NjcxQ0MyQ0VDMjIKUldRaTdDek1jV1lzY3M5NHlQV0h3RmVKM2F6TllmTEZ1SU94RFpIMTVXdnBCN3BlVUc2c2RFRmcK",
+      "endpoints": [
+        "https://github.com/syhgorath/gitarc/releases/latest/download/latest.json"
+      ]
+    }
   }
 }

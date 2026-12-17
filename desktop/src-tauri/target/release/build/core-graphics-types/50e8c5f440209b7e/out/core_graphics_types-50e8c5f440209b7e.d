@@ -1,9 +1,0 @@
-/Users/ziyayesilbahce/Developer/GitArc/desktop/src-tauri/target/release/build/core-graphics-types/50e8c5f440209b7e/out/core_graphics_types-50e8c5f440209b7e.d: /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/core-graphics-types-0.2.0/src/lib.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/core-graphics-types-0.2.0/src/base.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/core-graphics-types-0.2.0/src/geometry.rs
-
-/Users/ziyayesilbahce/Developer/GitArc/desktop/src-tauri/target/release/build/core-graphics-types/50e8c5f440209b7e/out/libcore_graphics_types-50e8c5f440209b7e.rlib: /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/core-graphics-types-0.2.0/src/lib.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/core-graphics-types-0.2.0/src/base.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/core-graphics-types-0.2.0/src/geometry.rs
-
-/Users/ziyayesilbahce/Developer/GitArc/desktop/src-tauri/target/release/build/core-graphics-types/50e8c5f440209b7e/out/libcore_graphics_types-50e8c5f440209b7e.rmeta: /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/core-graphics-types-0.2.0/src/lib.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/core-graphics-types-0.2.0/src/base.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/core-graphics-types-0.2.0/src/geometry.rs
-
-/Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/core-graphics-types-0.2.0/src/lib.rs:
-/Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/core-graphics-types-0.2.0/src/base.rs:
-/Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/core-graphics-types-0.2.0/src/geometry.rs:
