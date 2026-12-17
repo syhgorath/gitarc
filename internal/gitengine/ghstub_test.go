@@ -57,6 +57,7 @@ case "$1" in
     esac ;;
 esac
 if [ -f "$d/$key.sleep" ]; then sleep "$(cat "$d/$key.sleep")"; fi
+if [ -x "$d/$key.hook" ]; then "$d/$key.hook" "$@" || exit $?; fi
 if [ -f "$d/$key.out" ]; then cat "$d/$key.out"
 else
   case "$key" in pr_list_*) echo "[]" ;; esac
