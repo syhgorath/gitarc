@@ -452,8 +452,10 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action string) (mode
 	if curBranch != "" && curBranch != defBranch {
 		plan.Warnings = append(plan.Warnings, fmt.Sprintf("Şu an '%s' dalındasınız (varsayılan dal: '%s')", curBranch, defBranch))
 	}
-	if plan.MainCIState == "FAILURE" {
-		plan.Warnings = append(plan.Warnings, fmt.Sprintf("%s CI durumu FAILURE görünüyor; yine de devam etmeden önce kontrol edin", defBranch))
+	if blocker, warn := releaseMainCIGate(act, plan.MainCIState, defBranch); blocker != "" {
+		plan.Blockers = append(plan.Blockers, blocker)
+	} else if warn != "" {
+		plan.Warnings = append(plan.Warnings, warn)
 	}
 
 	switch act {
@@ -740,4 +742,27 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 	}
 
 	return model.ReleaseResult{}, fmt.Errorf("desteklenmeyen release eylemi: %q", plan.Action)
+}
+
+func releaseMainCIGate(act, mainCIState, defBranch string) (blocker, warning string) {
+	if defBranch == "" {
+		defBranch = "main"
+	}
+	isPublish := act == "tag_release" || act == "run_script"
+	switch mainCIState {
+	case "RUNNING":
+		msg := fmt.Sprintf("%s CI testleri hâlâ koşuyor; release oluşturmadan önce testlerin bitmesini bekleyin", defBranch)
+		if isPublish {
+			return msg, ""
+		}
+		return "", msg
+	case "FAILURE":
+		msg := fmt.Sprintf("%s CI testleri başarısız (FAILURE); release öncesi hatayı giderin", defBranch)
+		if isPublish {
+			return msg, ""
+		}
+		return "", msg
+	default:
+		return "", ""
+	}
 }
