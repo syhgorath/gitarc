@@ -1234,7 +1234,9 @@ body {
   50% { stroke-opacity: 0.62; filter: drop-shadow(0 0 11px rgba(88, 166, 255, 0.85)); }
 }
 
-/* Branch Capsule Cards inside SVG <foreignObject> */
+/* Branch Capsule Cards inside SVG <foreignObject>
+ * NOT: macOS WKWebView / Safari, SVG <foreignObject> içinde position:relative veya backdrop-filter
+ * gördüğünde kartı yanlış kompozitör katmanına atıp tamamen görünmez yapabiliyor; ikisini kullanma. */
 .fo-capsule {
   overflow: visible;
 }
@@ -1244,23 +1246,21 @@ body {
 }
 
 .cap-card {
-  position: relative;
   width: 216px;
-  background: var(--surface-glass);
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 6px 8px;
   box-shadow: var(--shadow-2);
-  backdrop-filter: blur(8px);
   cursor: grab;
-  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
   font-family: var(--font);
   color: var(--text);
 }
 
 .cap-card:hover {
-  transform: translateY(-2px);
   border-color: var(--border-strong);
+  box-shadow: 0 0 0 1px var(--border-strong), var(--shadow-2);
 }
 
 .cap-card.dragging {
@@ -1533,12 +1533,12 @@ body {
   border: 1px solid var(--emerald-border);
   box-shadow: var(--shadow-2);
   cursor: pointer;
-  transition: transform 0.14s ease, border-color 0.14s ease;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .cap-merged-pill:hover {
-  transform: translateY(-2px);
   border-color: var(--emerald);
+  box-shadow: 0 0 0 1px var(--emerald-border), var(--shadow-2);
 }
 
 .cap-merged-pill.selected {
@@ -4339,3 +4339,8 @@ body.no-project .loading-hint {
 .head-chip[hidden] { display: none; }
 .head-chip.on-default { color: var(--text-muted, #8b98a5); }
 .head-chip.off-default { color: var(--warn-orange, #f59e0b); border-color: var(--warn-orange, #f59e0b); background: rgba(245, 158, 11, 0.08); }
+
+/* Uygulama içi onay penceresi (WKWebView / Tauri + Tarayıcı uyumlu) */
+.confirm-card { max-width: 460px; width: calc(100vw - 32px); }
+.confirm-msg { font-size: 12.5px; line-height: 1.55; color: var(--text); white-space: pre-line; word-break: break-word; }
+.confirm-foot { display: flex; justify-content: flex-end; gap: 8px; }

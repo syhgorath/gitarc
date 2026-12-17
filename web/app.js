@@ -1,7 +1,7 @@
 // web/app.js - GitArc Modular Main Application Entry Point
 import { REPO_STORAGE_KEY } from './modules/constants.js';
 import { state, el, initElements, resetProjectScopedState } from './modules/state.js';
-import { esc, truncate, showToast, runWithBtnBusy, snapshotSignature, suggestUniqueBranchName } from './modules/utils.js';
+import { esc, truncate, showToast, appConfirm, runWithBtnBusy, snapshotSignature, suggestUniqueBranchName } from './modules/utils.js';
 import { apiCall } from './modules/api.js';
 import { initTheme } from './modules/theme.js';
 import { initLang, t } from './modules/i18n.js';
@@ -106,7 +106,7 @@ function handleMergeBranch(branchId, btnEl = null) {
 async function handlePromoteBranch(branchId, title = undefined, body = undefined, btnEl = null) {
   const b = (state.snapshot?.branches || []).find((x) => x.id === branchId);
   const copy = promoteCopy(b || { name: branchId });
-  const confirmed = window.confirm(copy.confirm);
+  const confirmed = await appConfirm(copy.confirm);
   if (!confirmed) return;
 
   showToast(copy.companion ? '⏳ Yerel commit\'ler pushlanıyor...' : '⏳ Dal pushlanıyor ve GitHub PR oluşturuluyor...', 'info');
@@ -134,7 +134,7 @@ async function handleDeleteBranch(branchId, btnEl = null) {
   const promptMsg = isRemnant
     ? `"${b?.name || branchId}" dalı uzakta zaten merge edilmiş/silinmiş bir kalıntıdır. Yerel referansı güvenle silmek istiyor musunuz?`
     : `"${b?.name || branchId}" dalını silmek istediğinize emin misiniz?`;
-  if (!window.confirm(promptMsg)) return;
+  if (!(await appConfirm(promptMsg, { danger: true }))) return;
 
   await runWithBtnBusy(btnEl, '🗑️ Siliniyor...', async () => {
     try {
@@ -202,7 +202,7 @@ async function handleDropStash(ref, btnEl) {
 
 async function handleDiscardWorkingTree() {
   const dirtyCount = state.snapshot?.repo?.dirtyCount || 0;
-  const ok = window.confirm(`⚠️ DİKKAT: Çalışma dizinindeki ${dirtyCount} adet kaydedilmemiş değişiklik (staged ve untracked) tamamen sıfırlanacaktır.\n\nBu işlem geri alınamaz. Devam etmek istiyor musunuz?`);
+  const ok = await appConfirm(`⚠️ DİKKAT: Çalışma dizinindeki ${dirtyCount} adet kaydedilmemiş değişiklik (staged ve untracked) tamamen sıfırlanacaktır.\n\nBu işlem geri alınamaz. Devam etmek istiyor musunuz?`, { danger: true });
   if (!ok) return;
 
   await runWithBtnBusy(document.getElementById('act-wt-discard'), '🗑️ Sıfırlanıyor...', async () => {
@@ -527,7 +527,7 @@ async function bootstrap() {
   el.btnApplyUpdate?.addEventListener('click', async () => {
     const version = el.btnApplyUpdate.dataset.version;
     if (!version) return;
-    if (!window.confirm(`GitArc v${version} sürümüne güncellenecek.\n\nYeni ikili GitHub'dan indirilir, imzası doğrulanır (doğrulanamazsa HİÇBİR ŞEY kurulmaz) ve çalışan ikili değiştirilir; eskisi yedeklenir.\nSonra GitArc'ı yeniden başlatmanız gerekir.\n\nDevam edilsin mi?`)) return;
+    if (!(await appConfirm(`GitArc v${version} sürümüne güncellenecek.\n\nYeni ikili GitHub'dan indirilir, imzası doğrulanır (doğrulanamazsa HİÇBİR ŞEY kurulmaz) ve çalışan ikili değiştirilir; eskisi yedeklenir.\nSonra GitArc'ı yeniden başlatmanız gerekir.\n\nDevam edilsin mi?`))) return;
     await runWithBtnBusy(el.btnApplyUpdate, '⏳ Güncelleniyor...', async () => {
       try {
         const r = await apiCall('/api/system/update-apply', 'POST', { version });

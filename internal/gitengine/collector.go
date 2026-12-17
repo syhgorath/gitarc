@@ -971,6 +971,7 @@ func sanitizeID(name string) string {
 
 func runCmd(ctx context.Context, dir, bin string, args ...string) (string, int, error) {
 	cmd := exec.CommandContext(ctx, bin, args...)
+	hideConsoleWindow(cmd)
 	cmd.Dir = dir
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
