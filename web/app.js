@@ -488,15 +488,24 @@ async function bootstrap() {
     const url = el.btnMainCI.dataset.url;
     if (url && url.startsWith('https://')) window.open(url, '_blank', 'noopener');
   });
-  const openSecurityModal = () => {
+  const openSecurityModal = (mode = 'protection') => {
+    const isUpdate = mode === 'update';
+    const protCard = document.getElementById('sec-protection-card');
+    const updCard = document.getElementById('sec-update-card');
+    const titleSpan = document.querySelector('#sec-modal-title [data-i18n="modal.sec.title"]');
+    if (protCard) protCard.hidden = isUpdate;
+    if (updCard) updCard.hidden = !isUpdate;
+    if (titleSpan) {
+      titleSpan.textContent = isUpdate ? t('modal.sec.versionTitle') : t('modal.sec.heading');
+    }
     if (el.securityUpdateModal) el.securityUpdateModal.hidden = false;
     renderSecurityUpdateModal();
-    if (state.snapshot?.repo?.mode && state.snapshot.repo.mode !== 'none') {
+    if (!isUpdate && state.snapshot?.repo?.mode && state.snapshot.repo.mode !== 'none') {
       refreshProtectionPlan();
     }
   };
-  el.btnProtectBranch?.addEventListener('click', openSecurityModal);
-  el.btnUpdateCheck?.addEventListener('click', openSecurityModal); // sürüm rozeti: sürüm/güncelleme kartını açar (eskiden hiçbir şey yapmıyordu)
+  el.btnProtectBranch?.addEventListener('click', () => openSecurityModal('protection'));
+  el.btnUpdateCheck?.addEventListener('click', () => openSecurityModal('update')); // sürüm rozeti: yalnızca Sürüm & Güncelleme kartını açar
   // "Yeni sürüm var mı?": GitArc'ın KENDİ etiketlerine bakar (kullanıcı isteyince; ağ gerekir). Okunamazsa "güncel" denmez.
   el.btnRunUpdateCheck?.addEventListener('click', () => runWithBtnBusy(el.btnRunUpdateCheck, '🔄 Denetleniyor...', async () => {
     try {

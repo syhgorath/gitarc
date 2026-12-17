@@ -33,13 +33,23 @@ if (!env.TAURI_SIGNING_PRIVATE_KEY) {
   console.log('[run-tauri-build] No TAURI_SIGNING_PRIVATE_KEY found; building without signed updater artifacts.');
   configOverride.bundle = { createUpdaterArtifacts: false };
 }
+let tmpConfigPath = '';
 if (Object.keys(configOverride).length > 0) {
-  args.push('--config', JSON.stringify(configOverride));
+  // Pass a file path instead of inline JSON so Windows cmd.exe never strips quotes.
+  tmpConfigPath = path.join(os.tmpdir(), `gitarc-tauri-override-${process.pid}.json`);
+  fs.writeFileSync(tmpConfigPath, JSON.stringify(configOverride));
+  args.push('--config', tmpConfigPath);
 }
 
-execFileSync(tauriBin, args, {
-  cwd: desktopDir,
-  env,
-  stdio: 'inherit',
-  shell: process.platform === 'win32',
-});
+try {
+  execFileSync(tauriBin, args, {
+    cwd: desktopDir,
+    env,
+    stdio: 'inherit',
+    shell: process.platform === 'win32',
+  });
+} finally {
+  if (tmpConfigPath) {
+    try { fs.unlinkSync(tmpConfigPath); } catch {}
+  }
+}

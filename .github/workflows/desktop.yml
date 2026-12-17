@@ -111,6 +111,7 @@ jobs:
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "GitArc $TAG" --generate-notes
+            gh release create "$TAG" --title "GitArc $TAG" --generate-notes --draft
           fi
           find release-artifacts -type f -print0 | xargs -0 gh release upload "$TAG" --clobber
+          gh release edit "$TAG" --draft=false --latest

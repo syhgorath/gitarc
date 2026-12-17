@@ -912,7 +912,9 @@ func fetchMainCI(ctx context.Context, repoPath, defaultBranch string) (*model.Ma
 	}
 	rCtx, cancel := context.WithTimeout(ctx, ghProtTimeout)
 	defer cancel()
-	out, _, err := runGH(rCtx, repoPath, "", "run", "list", "--branch", defaultBranch, "--event", "push", "--limit", "8",
+	// `--branch` yerine tüm `push` koşularını çekip aşağıda kesin olarak `headSha == origin/<omurga>` ile
+	// süzüyoruz; böylece aynı commit'e atılan `v*` etiket (Release / Desktop Packages) koşuları da yakalanır.
+	out, _, err := runGH(rCtx, repoPath, "", "run", "list", "--event", "push", "--limit", "12",
 		"--json", "status,conclusion,headSha,workflowName,url,displayTitle,updatedAt")
 	if err != nil {
 		return nil, fmt.Errorf("gh run list: %s", shortErr(out, err))
