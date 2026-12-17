@@ -1,6 +1,6 @@
 // web/modules/project-modals.js - Proje yöneticisi modalı: ekleme, klasör seçimi, listeden kaldırma
 import { state, el } from './state.js';
-import { showToast } from './utils.js';
+import { showToast, appConfirm } from './utils.js';
 import { apiCall } from './api.js';
 
 // Project Manager Modal Handlers
@@ -88,7 +88,7 @@ export async function handleRemoveCurrentProject(onApplySnapshot = null) {
     showToast('Simülasyon deposu listeden kaldırılamaz', 'warn');
     return;
   }
-  const ok = window.confirm(`"${currentRepo.name}" projesini GitArc listesinden kaldırmak istiyor musunuz?\n\n(Not: Disk üzerindeki yerel dosyalarınız veya git deponuz ASLA silinmez, yalnızca GitArc proje listesinden çıkarılır.)`);
+  const ok = await appConfirm(`"${currentRepo.name}" projesini GitArc listesinden kaldırmak istiyor musunuz?\n\n(Not: Disk üzerindeki yerel dosyalarınız veya git deponuz ASLA silinmez, yalnızca GitArc proje listesinden çıkarılır.)`, { danger: true });
   if (!ok) return;
 
   try {

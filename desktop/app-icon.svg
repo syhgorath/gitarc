@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#0b0f17"/>
+    </linearGradient>
+    <linearGradient id="arc" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#3fb950"/>
+      <stop offset="100%" stop-color="#a855f7"/>
+    </linearGradient>
+  </defs>
+  <rect x="48" y="48" width="928" height="928" rx="220" fill="url(#bg)" stroke="#1e293b" stroke-width="18"/>
+  <!-- Spine -->
+  <line x1="164" y1="620" x2="860" y2="620" stroke="#3fb950" stroke-width="34" stroke-linecap="round"/>
+  <!-- Upper PR parabola -->
+  <path d="M 244 620 Q 512 180 780 620" fill="none" stroke="url(#arc)" stroke-width="38" stroke-linecap="round"/>
+  <!-- Lower local parabola -->
+  <path d="M 380 620 Q 560 830 740 620" fill="none" stroke="#bc8cff" stroke-width="26" stroke-dasharray="32 22" stroke-linecap="round"/>
+  <!-- Nodes -->
+  <circle cx="244" cy="620" r="44" fill="#0b0f17" stroke="#38bdf8" stroke-width="22"/>
+  <circle cx="512" cy="400" r="46" fill="#0b0f17" stroke="#38bdf8" stroke-width="22"/>
+  <circle cx="780" cy="620" r="48" fill="#3fb950" stroke="#0b0f17" stroke-width="14"/>
+</svg>

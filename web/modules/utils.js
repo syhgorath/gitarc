@@ -241,3 +241,52 @@ export function isWorkingTreeBranch(b) {
   if (b && b.parentBranch) return false; // "(yerel)" eşlik kartı: kaydedilmemiş dosya değil, pushlanmamış COMMIT'leri temsil eder
   return Boolean(b && (b.id === 'local-wip-working-tree' || (b.id || '').startsWith('local-wip-') || b.name === 'wip/working-tree'));
 }
+
+// Uygulama içi onay penceresi: macOS WKWebView (Tauri) yerleşik window.confirm() penceresini göstermeden
+// false döndürdüğü için tüm onaylar bu HTML modalı üzerinden alınır (DOM yoksa window.confirm'e düşer).
+export function appConfirm(message, opts = {}) {
+  const modal = typeof document !== 'undefined' ? document.getElementById('confirm-modal') : null;
+  if (!modal) {
+    return Promise.resolve(typeof window !== 'undefined' && typeof window.confirm === 'function' ? window.confirm(message) : false);
+  }
+  const titleEl = document.getElementById('confirm-modal-title');
+  const msgEl = document.getElementById('confirm-modal-msg');
+  const okBtn = document.getElementById('confirm-modal-ok');
+  const cancelBtn = document.getElementById('confirm-modal-cancel');
+  const closeBtn = document.getElementById('confirm-modal-close');
+
+  const isEn = typeof document !== 'undefined' && document.documentElement?.lang === 'en';
+  if (titleEl) titleEl.textContent = opts.title || (isEn ? 'Confirm' : 'Onay');
+  if (msgEl) msgEl.textContent = String(message || '');
+  if (okBtn) {
+    okBtn.textContent = opts.okLabel || (isEn ? 'Confirm' : 'Onayla');
+    okBtn.className = opts.danger ? 'btn danger' : 'btn primary';
+  }
+  if (cancelBtn) cancelBtn.textContent = opts.cancelLabel || (isEn ? 'Cancel' : 'İptal');
+
+  modal.hidden = false;
+  return new Promise((resolve) => {
+    const finish = (val) => {
+      modal.hidden = true;
+      okBtn?.removeEventListener('click', onOk);
+      cancelBtn?.removeEventListener('click', onCancel);
+      closeBtn?.removeEventListener('click', onCancel);
+      modal.removeEventListener('click', onBackdrop);
+      document.removeEventListener('keydown', onKey, true);
+      resolve(val);
+    };
+    const onOk = () => finish(true);
+    const onCancel = () => finish(false);
+    const onBackdrop = (ev) => { if (ev.target === modal) finish(false); };
+    const onKey = (ev) => {
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(false); }
+      else if (ev.key === 'Enter' && document.activeElement !== cancelBtn) { ev.preventDefault(); ev.stopPropagation(); finish(true); }
+    };
+    okBtn?.addEventListener('click', onOk);
+    cancelBtn?.addEventListener('click', onCancel);
+    closeBtn?.addEventListener('click', onCancel);
+    modal.addEventListener('click', onBackdrop);
+    document.addEventListener('keydown', onKey, true);
+    okBtn?.focus();
+  });
+}
