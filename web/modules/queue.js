@@ -12,7 +12,7 @@ const view = { order: [], included: new Set(), seq: 0, stepSeq: 0, onApply: null
 /** Toplu yayınlanabilir yerel dalların tahmini sayısı (sekme rozeti ve varsayılan sekme seçimi için saf yardımcı). */
 export function publishCandidatesCount(snap) {
   return (snap?.branches || []).filter((b) => {
-    if (b.state !== 'open' || b.historyOnly || b.isLongLived || b.prunable) return false;
+    if (b.state !== 'open' || b.historyOnly || b.isLongLived || b.prunable || b.id === 'local-spine-unpushed' || b.id === 'local-wip-working-tree') return false;
     const hasPR = Boolean(b.pr && b.pr.number > 0);
     if (!hasPR) return (b.aheadMain || 0) > 0;
     return (b.unpushedCommits || 0) > 0;

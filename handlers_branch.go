@@ -98,6 +98,27 @@ func (a *App) handleAmendCommit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, snap)
 }
 
+func (a *App) handleRerunFailedCI(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		RunID    string `json:"runId"`
+		URL      string `json:"url"`
+		BranchID string `json:"branchId"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	target := req.RunID
+	if target == "" {
+		target = req.URL
+	}
+	snap, err := a.mgr.RerunFailedCI(target, req.BranchID)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, snap)
+}
+
 func (a *App) handlePromoteBranch(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		BranchID string `json:"branchId"`

@@ -1156,14 +1156,65 @@ func (m *Manager) buildSimSnapshotLocked(opts []model.RepoOption) model.CockpitS
 		branches[i].SuggestedCmd = BuildSuggestedCommand(branches[i], m.simRepo.repo.DefaultBranch)
 	}
 
+	nodes := make([]model.CommitNode, len(m.simRepo.nodes))
+	copy(nodes, m.simRepo.nodes)
+
+	if m.simRepo.repo.Ahead > 0 && len(nodes) > 0 {
+		hasSpineArc := false
+		for _, b := range branches {
+			if b.ID == "local-spine-unpushed" {
+				hasSpineArc = true
+				break
+			}
+		}
+		if !hasSpineArc {
+			ahead := m.simRepo.repo.Ahead
+			endIdx := len(nodes) - 1
+			startIdx := endIdx - ahead
+			if startIdx < 0 {
+				startIdx = 0
+			}
+			if startIdx >= endIdx && endIdx > 0 {
+				startIdx = endIdx - 1
+			}
+			var commits []model.CommitNode
+			for i := endIdx; i > endIdx-ahead && i >= 0; i-- {
+				commits = append(commits, nodes[i])
+			}
+			def := m.simRepo.repo.DefaultBranch
+			if def == "" {
+				def = "main"
+			}
+			rem := m.simRepo.repo.RemoteName
+			if rem == "" {
+				rem = "origin"
+			}
+			branches = append(branches, model.BranchArc{
+				ID:              "local-spine-unpushed",
+				Name:            def + " (yerel)",
+				Hemisphere:      "lower",
+				State:           "open",
+				StartSpineIndex: startIdx,
+				EndSpineIndex:   endIdx,
+				BaseSHA:         nodes[startIdx].ShortSHA,
+				HasLocal:        true,
+				LocalSHA:        nodes[endIdx].ShortSHA,
+				Author:          nodes[endIdx].Author,
+				AheadMain:       ahead,
+				RemoteAhead:     ahead,
+				LastCommitMsg:   nodes[endIdx].Subject,
+				ChangedFiles:    []string{"README.md"},
+				UnpushedList:    commits,
+				SuggestedCmd:    fmt.Sprintf("git push %s %s", rem, def),
+			})
+		}
+	}
+
 	markLongLived(branches, m.simRepo.repo.DefaultBranch)
 	markPrunable(branches)
 	ComputeCrossPRCollisions(branches)
 	AssignLanes(branches)
 	diags := BuildDiagnostics(branches)
-
-	nodes := make([]model.CommitNode, len(m.simRepo.nodes))
-	copy(nodes, m.simRepo.nodes)
 
 	repoMeta := m.simRepo.repo
 	repoMeta.QueueRun = m.queueRunBrief("simulation", "", false)

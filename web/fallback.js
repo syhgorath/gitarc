@@ -507,8 +507,37 @@
     }
 
     function recompute() {
-      const branches = sim.branches;
       const nodes = sim.nodes;
+      sim.branches = (sim.branches || []).filter((b) => b.id !== 'local-spine-unpushed');
+      if ((sim.repo.ahead || 0) > 0 && nodes.length > 0) {
+        const ahead = sim.repo.ahead;
+        const endIdx = nodes.length - 1;
+        let startIdx = Math.max(0, endIdx - ahead);
+        if (startIdx >= endIdx && endIdx > 0) startIdx = endIdx - 1;
+        const commits = [];
+        for (let i = endIdx; i > endIdx - ahead && i >= 0; i--) commits.push(nodes[i]);
+        const def = sim.repo.defaultBranch || 'main';
+        const rem = sim.repo.remoteName || 'origin';
+        sim.branches.push({
+          id: 'local-spine-unpushed',
+          name: `${def} (yerel)`,
+          hemisphere: 'lower',
+          state: 'open',
+          startSpineIndex: startIdx,
+          endSpineIndex: endIdx,
+          baseSha: nodes[startIdx].shortSha,
+          hasLocal: true,
+          localSha: nodes[endIdx].shortSha,
+          author: nodes[endIdx].author,
+          aheadMain: ahead,
+          remoteAhead: ahead,
+          lastCommitMsg: nodes[endIdx].subject,
+          changedFiles: ['README.md'],
+          unpushedList: commits,
+          suggestedCmd: `git push ${rem} ${def}`,
+        });
+      }
+      const branches = sim.branches;
 
       // Reset lanes
       ['upper', 'lower'].forEach((hemi) => {
@@ -1184,6 +1213,15 @@
         if (sim.repo.id === repoId) {
           sim.repo.id = sim.repos[0]?.id || 'sim-sandbox';
           sim.repo.name = sim.repos[0]?.name || 'GitArc Sandbox';
+        }
+        return recompute();
+      },
+      rerunFailedCI(branchId) {
+        if (branchId) {
+          const b = (sim.branches || []).find((x) => x.id === branchId);
+          if (b && b.pr && b.pr.ci) b.pr.ci.state = 'RUNNING';
+        } else if (sim.repo && sim.repo.mainCI) {
+          sim.repo.mainCI.state = 'RUNNING';
         }
         return recompute();
       },

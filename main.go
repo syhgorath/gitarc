@@ -228,6 +228,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/conflict/inspect", a.guard(a.handleInspectConflict))
 	mux.HandleFunc("/api/branch/resolve", a.guard(a.handleResolveConflict))
 	mux.HandleFunc("/api/branch/fix-ci", a.guard(a.handleFixCI))
+	mux.HandleFunc("/api/ci/rerun", a.guard(a.handleRerunFailedCI))
 	mux.HandleFunc("/api/branch/delete", a.guard(a.handleDeleteBranch))
 	mux.HandleFunc("/api/branch/prune", a.guard(a.handlePruneGone))
 	mux.HandleFunc("/api/branch/prune-gone", a.guard(a.handlePruneGone))

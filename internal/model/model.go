@@ -206,6 +206,7 @@ type BranchArc struct {
 
 	// Smart Diagnostics & Conflict Radar
 	ChangedFiles   []string         `json:"changedFiles"`
+	UnpushedList   []CommitNode     `json:"unpushedList,omitempty"`
 	Conflict       *ConflictDetail  `json:"conflict,omitempty"`
 	CrossPR        []CrossPRWarning `json:"crossPr,omitempty"`
 	CanAmendCommit bool             `json:"canAmendCommit,omitempty"`

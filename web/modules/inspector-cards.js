@@ -23,7 +23,11 @@ export function mainCICardHtml(m) {
         return `<div class="ci-extract-row">${esc(line)}</div>`;
       }).join('')}</div>`
     : '';
+  const isFail = m.tone === 'fail';
+  const rerunBtn = (isFail && m.url) ? `<button type="button" class="btn warn sm" id="act-mainci-rerun" data-url="${esc(m.url)}">↻ Yeniden Çalıştır</button>` : '';
+  const aiBtn = isFail ? `<button type="button" class="btn primary sm" id="act-mainci-ai">🤖 AI İstemi Kopyala</button>` : '';
   const open = m.url ? `<button type="button" class="btn ghost sm" id="act-mainci-open" data-url="${esc(m.url)}">↗ GitHub'da koşuyu aç</button>` : '';
+  const actionsHtml = (rerunBtn || aiBtn || open) ? `<div class="det-actions">${rerunBtn}${aiBtn}${open}</div>` : '';
   return `
         <div class="diag-card mainci-card ${esc(m.tone)}">
           <h4>main CI · <span class="chip ${m.tone === 'ok' ? 'ok' : (m.tone === 'fail' ? 'danger' : 'warn')}">${esc(m.text)}</span></h4>
@@ -31,7 +35,7 @@ export function mainCICardHtml(m) {
           ${checksHtml}
           ${extractsHtml}
           <div class="layer-line">${esc(m.note || '')}</div>
-          ${open}
+          ${actionsHtml}
         </div>`;
 }
 
@@ -158,14 +162,17 @@ export function proposalCardHtml(prop, draft) {
 }
 
 export function branchHeaderHtml(v) {
-  const { proposalHtml, b, snap, isVirtualWip, isAlreadySynced, isOpen, isRemoteOnly, canPromote, hasOpenPR, mergeStrategy, isRunning, mergeWaitsForCI, isQueued, needsUpdate, canMerge, hasConflict, authorName, isMe } = v;
+  const { proposalHtml, b, snap, isVirtualWip, isSpineUnpushed, isAlreadySynced, isOpen, isRemoteOnly, canPromote, hasOpenPR, mergeStrategy, isRunning, mergeWaitsForCI, isQueued, needsUpdate, canMerge, hasConflict, authorName, isMe } = v;
+  const r = snap?.repo || {};
+  const def = r.defaultBranch || 'main';
+  const canPushSpine = isSpineUnpushed && !r.branchProtected && !r.teamMode && (r.behind || 0) === 0;
   return `
     ${proposalHtml}
     <div class="det-header">
       <div class="det-title-row">
-        <h3 class="det-branch-name">${isVirtualWip ? '✏️ Çalışma Alanı (Kaydedilmemiş Değişiklikler)' : esc(b.name)}</h3>
-        <span class="chip ${b.state === 'merged' ? 'ok' : (isVirtualWip ? 'purple' : (b.hemisphere === 'lower' ? 'purple' : 'accent'))}">
-          ${isVirtualWip ? 'Yerel Taslak · Uncommitted' : (b.state === 'merged' ? 'Tam Parabol' : (isAlreadySynced ? '✓ main ile Eşit (Kalıntı Dal)' : (b.hemisphere === 'lower' && b.aheadMain === 0 ? '🌱 Yeni Yerel Dal' : b.hemisphere === 'lower' ? 'Yerel · Local' : 'Uzak · PR')))}
+        <h3 class="det-branch-name">${isVirtualWip ? '✏️ Çalışma Alanı (Kaydedilmemiş Değişiklikler)' : (isSpineUnpushed ? `⬆ ${esc(def)} (Pushlanmamış Yerel Commit'ler)` : esc(b.name))}</h3>
+        <span class="chip ${b.state === 'merged' ? 'ok' : (isSpineUnpushed ? 'warn' : (isVirtualWip ? 'purple' : (b.hemisphere === 'lower' ? 'purple' : 'accent')))}">
+          ${isSpineUnpushed ? `↑${b.aheadMain || 0} Yerel Commit` : (isVirtualWip ? 'Yerel Taslak · Uncommitted' : (b.state === 'merged' ? 'Tam Parabol' : (isAlreadySynced ? '✓ main ile Eşit (Kalıntı Dal)' : (b.hemisphere === 'lower' && b.aheadMain === 0 ? '🌱 Yeni Yerel Dal' : b.hemisphere === 'lower' ? 'Yerel · Local' : 'Uzak · PR'))))}
         </span>
       </div>
       <div class="det-badges">
@@ -177,8 +184,9 @@ export function branchHeaderHtml(v) {
       </div>
       <div class="det-actions">
         <button type="button" class="btn sm" id="act-branch-diff" title="Kod değişikliklerini (diff) görüntüle">🔍 Diff Gör</button>
-        ${!b.isHead && isOpen && !isVirtualWip ? `<button type="button" class="btn ghost sm" id="act-checkout" ${snap.repo.teamMode ? 'disabled title="Team Server modunda paylaşılan HEAD kilitlidir"' : (b.worktreePath ? `disabled title="Bu dal başka bir klasörde açık (${esc(b.worktreePath)}); git burada geçmeyi reddeder"` : '')}>${isRemoteOnly ? '🎯 Yerelde İndir &amp; Geç' : '🎯 Dala Geç'}</button>` : ''}
-        ${b.isHead && isAlreadySynced && !isVirtualWip ? `<button type="button" class="btn primary sm" id="act-checkout-main">🎯 main Omurgasına Geç</button>` : ''}
+        ${isSpineUnpushed ? `<button type="button" class="btn ${canPushSpine ? 'emerald' : 'ghost'} sm" id="act-push-spine" ${canPushSpine ? '' : `disabled title="${r.branchProtected ? `${esc(def)} koruma altında; doğrudan push edilemez` : ((r.behind || 0) > 0 ? `Uzak ${esc(def)} ileride (↓${r.behind}); önce eşitleyin` : 'Push engelli')}"`}>${r.branchProtected ? `🔒 ${esc(def)} Korumalı` : `⬆ Push ${esc(def)} (↑${b.aheadMain || 0})`}</button>` : ''}
+        ${!b.isHead && isOpen && !isVirtualWip && !isSpineUnpushed ? `<button type="button" class="btn ghost sm" id="act-checkout" ${snap.repo.teamMode ? 'disabled title="Team Server modunda paylaşılan HEAD kilitlidir"' : (b.worktreePath ? `disabled title="Bu dal başka bir klasörde açık (${esc(b.worktreePath)}); git burada geçmeyi reddeder"` : '')}>${isRemoteOnly ? '🎯 Yerelde İndir &amp; Geç' : '🎯 Dala Geç'}</button>` : ''}
+        ${b.isHead && isAlreadySynced && !isVirtualWip && !isSpineUnpushed ? `<button type="button" class="btn primary sm" id="act-checkout-main">🎯 main Omurgasına Geç</button>` : ''}
         ${canPromote && !hasOpenPR && !b.parentBranch ? `<button type="button" class="btn primary sm" id="act-promote">🚀 Push &amp; PR Aç</button>` : ''}
         ${hasOpenPR && !isVirtualWip ? `
           <div class="merge-group">
@@ -192,6 +200,8 @@ export function branchHeaderHtml(v) {
               ? `<button type="button" class="btn warn sm" id="act-merge" title="Dal main'in gerisinde: güncelle, CI'ı bekle, birleştir">↻ Güncelle &amp; Birleştir</button>`
               : (isRunning || mergeWaitsForCI)
               ? `<button type="button" class="btn warn sm ${isQueued ? 'running-pulse' : ''}" id="act-merge">${isQueued ? '⏳ CI Bekleniyor (İptal Et)' : '⏳ CI Bitince Otomatik Merge Et'}</button>`
+              : isQueued
+              ? `<button type="button" class="btn warn sm running-pulse" id="act-merge" title="Otomatik kuyruk bu PR'ı birleştiriyor; iptal etmek için tıklayın">⏳ Birleştiriliyor… (İptal Et)</button>`
               : `<button type="button" class="btn ok sm" id="act-merge" ${canMerge ? '' : 'disabled'}>⚡ Birleştir</button>`}
           </div>
           ${!b.pr?.ci ? `
@@ -206,7 +216,29 @@ export function branchHeaderHtml(v) {
           ` : ''}
         ` : ''}
         ${hasConflict ? `<button type="button" class="btn warn sm" id="act-resolve">⚡ Çakışma Stüdyosunu Aç</button>` : ''}
-        ${!isVirtualWip && !b.parentBranch && !b.longLived && (b.state !== 'merged' || b.hasLocal || b.originGone || b.hasRemote) ? `<button type="button" class="btn ghost sm" id="act-delete">${isRemoteOnly ? '🗑️ PR Kapat &amp; Uzak Dalı Sil' : '🧹 Sil / Temizle'}</button>` : ''}
+        ${!isVirtualWip && !isSpineUnpushed && !b.parentBranch && !b.longLived && (b.state !== 'merged' || b.hasLocal || b.originGone || b.hasRemote) ? `<button type="button" class="btn ghost sm" id="act-delete">${isRemoteOnly ? '🗑️ PR Kapat &amp; Uzak Dalı Sil' : '🧹 Sil / Temizle'}</button>` : ''}
+      </div>
+    </div>
+  `;
+}
+
+export function unpushedCommitsCardHtml(b) {
+  const list = b?.unpushedList || [];
+  if (!list.length) return '';
+  return `
+    <div class="diag-card unpushed-commits-card">
+      <h4>
+        <span>📦 Pushlanmamış Commit'ler (${list.length})</span>
+        <span class="chip warn">↑${b.aheadMain || list.length}</span>
+      </h4>
+      <div class="unpushed-commits-list">
+        ${list.map((c) => `
+          <button type="button" class="unpushed-commit-row" data-commit-sha="${esc(c.sha || c.shortSha)}" title="Bu commit'in diff'ini incele">
+            <code class="unpushed-commit-sha">${esc(c.shortSha)}</code>
+            <span class="unpushed-commit-subj">${esc(c.subject || '(mesaj yok)')}</span>
+            <span class="unpushed-commit-meta">${esc(c.relativeTime || '')}</span>
+          </button>
+        `).join('')}
       </div>
     </div>
   `;
@@ -365,8 +397,14 @@ export function ciCardHtml(b, ctx) {
             </div>
             <div class="det-actions">
               ${!isLive ? '<button type="button" class="btn emerald sm" id="act-fix-ci">🛠️ Hatayı Düzelt &amp; CI Yeniden Çalıştır</button>' : ''}
+              ${(() => {
+                const failedChk = checks.find((c) => classifyCheck(c) === 'fail' && c.detailsUrl);
+                const rerunUrl = failedChk?.detailsUrl || ci.url || '';
+                return rerunUrl ? `<button type="button" class="btn warn sm" id="act-ci-rerun" data-url="${esc(rerunUrl)}">↻ Yeniden Çalıştır</button>` : '';
+              })()}
+              <button type="button" class="btn primary sm" id="act-ci-ai">🤖 AI İstemi Kopyala</button>
               <button type="button" class="btn sm" id="act-copy-log">Logu Kopyala</button>
-              <button type="button" class="btn primary sm" id="act-run-local">▶ Yerelde Testi Çalıştır</button>
+              <button type="button" class="btn ghost sm" id="act-run-local">▶ Yerelde Testi Çalıştır</button>
             </div>
             <pre class="terminal-box" id="ci-raw-log">${esc(localRunOut || ci.rawLog || 'Ham log bulunamadı.')}</pre>
           </div>

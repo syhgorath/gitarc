@@ -10,7 +10,7 @@ import { t } from './i18n.js';
 // Snapshot'tan çip tanımlarını ve sayaçları üretir (DOM yok).
 export function buildKpiModel(snapshot) {
   const branches = snapshot?.branches || [];
-  const localBranches = branches.filter((b) => b.hasLocal && !b.id.startsWith('gh-merged-') && b.id !== 'local-wip-working-tree');
+  const localBranches = branches.filter((b) => b.hasLocal && !b.id.startsWith('gh-merged-') && b.id !== 'local-wip-working-tree' && b.id !== 'local-spine-unpushed');
   const localCount = localBranches.length;
   const mergedPRCount = branches.filter((b) => b.id.startsWith('gh-merged-') || (b.state === 'merged' && !b.hasLocal)).length;
   const dirtyCount = dirtyFileCount(snapshot);
