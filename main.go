@@ -235,6 +235,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/commit/amend", a.guard(a.handleAmendCommit))
 	mux.HandleFunc("/api/spine/sync", a.guard(a.handleSyncSpine))
 	mux.HandleFunc("/api/sync-spine", a.guard(a.handleSyncSpine))
+	mux.HandleFunc("/api/spine/push", a.guard(a.handlePushSpine))
 	mux.HandleFunc("/api/logs/clear", a.guard(a.handleClearLogs))
 	mux.HandleFunc("/api/system/update-check", a.guard(a.handleUpdateCheck))
 	mux.HandleFunc("/api/system/update-apply", a.guard(a.handleUpdateApply))

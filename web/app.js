@@ -383,6 +383,27 @@ async function bootstrap() {
   };
 
   document.getElementById('btn-canvas-sync')?.addEventListener('click', (ev) => handleSyncSpine(ev.currentTarget));
+  document.getElementById('btn-canvas-push-spine')?.addEventListener('click', async (ev) => {
+    const btnEl = ev.currentTarget;
+    const r = state.snapshot?.repo || {};
+    const def = r.defaultBranch || 'main';
+    const remote = r.remoteName || 'origin';
+    const ahead = r.ahead || 0;
+    if (ahead <= 0) return;
+    const ok = await appConfirm(`"${def}" üzerindeki ${ahead} yerel commit doğrudan "${remote}/${def}" uzak dalına pushlanacak (force-push yok).\n\nDevam edilsin mi?`);
+    if (!ok) return;
+    await runWithBtnBusy(btnEl, '⏳ Pushlanıyor...', async () => {
+      try {
+        const snap = state.offlineMode
+          ? (window.LocalFallbackEngine ? window.LocalFallbackEngine.pushSpine() : state.snapshot)
+          : await apiCall('/api/spine/push', 'POST', {});
+        applySnapshot(snap);
+        showToast(`✓ ${def} üzerindeki ${ahead} commit ${remote}/${def} dalına pushlandı`, 'ok');
+      } catch (err) {
+        showToast(err.message, 'danger');
+      }
+    });
+  });
 
   document.getElementById('btn-prune-gone')?.addEventListener('click', handlePruneGone);
 

@@ -1134,6 +1134,20 @@
         sim.repo.behind = 0;
         return recompute();
       },
+      pushSpine() {
+        const def = sim.repo.defaultBranch || 'main';
+        if (sim.repo.branchProtected) {
+          throw new Error(`'${def}' koruma altında: doğrudan push edilemez. '+ Yeni Dal' ile dal açıp PR gönderin`);
+        }
+        if ((sim.repo.ahead || 0) <= 0) {
+          throw new Error(`${def} zaten uzak dalla eşit; pushlanacak yerel commit yok`);
+        }
+        if ((sim.repo.behind || 0) > 0) {
+          throw new Error(`uzak ${def} ileride (↓${sim.repo.behind}); önce omurgayı eşitleyin`);
+        }
+        sim.repo.ahead = 0;
+        return recompute();
+      },
       switchRepo(repoId) {
         const found = (sim.repos || []).find((r) => r.id === repoId);
         if (found) {

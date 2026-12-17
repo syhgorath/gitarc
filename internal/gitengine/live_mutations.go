@@ -631,6 +631,41 @@ func (m *Manager) syncSpineLive(live *repoEntry) (model.CockpitSnapshot, error) 
 	return m.Snapshot()
 }
 
+func (m *Manager) pushSpineLive(live *repoEntry) (model.CockpitSnapshot, error) {
+	if m.IsTeamMode() {
+		return model.CockpitSnapshot{}, fmt.Errorf("Team Server modunda doğrudan omurga push kapalıdır")
+	}
+	snap, err := m.Snapshot()
+	if err != nil {
+		return model.CockpitSnapshot{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+
+	defBranch := snap.Repo.DefaultBranch
+	if defBranch == "" {
+		defBranch = detectDefaultBranch(ctx, live.path)
+	}
+	if snap.Repo.BranchProtected {
+		return model.CockpitSnapshot{}, fmt.Errorf("'%s' koruma altında: doğrudan push edilemez. '+ Yeni Dal' ile dal açıp PR gönderin", defBranch)
+	}
+	if snap.Repo.Ahead <= 0 {
+		return model.CockpitSnapshot{}, fmt.Errorf("%s zaten uzak dalla eşit; pushlanacak yerel commit yok", defBranch)
+	}
+	if snap.Repo.Behind > 0 {
+		return model.CockpitSnapshot{}, fmt.Errorf("uzak %s ileride (↓%d); önce omurgayı eşitleyin", defBranch, snap.Repo.Behind)
+	}
+	remoteName := pushRemoteFor(ctx, live.path, defBranch)
+	if _, err := checkPushRemote(ctx, live.path, remoteName); err != nil {
+		return model.CockpitSnapshot{}, err
+	}
+	if out, _, err := runCmd(ctx, live.path, "git", "push", remoteName, defBranch); err != nil {
+		return model.CockpitSnapshot{}, fmt.Errorf("%s pushlanamadı (%s): %s", defBranch, remoteName, shortErr(out, err))
+	}
+	InvalidateGHCache(live.path)
+	return m.Snapshot()
+}
+
 func (m *Manager) deleteBranchLive(live *repoEntry, branchID string) (model.CockpitSnapshot, error) {
 	b, snap, err := m.findLiveBranch(live, branchID)
 	if err != nil {

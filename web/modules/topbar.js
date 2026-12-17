@@ -151,6 +151,32 @@ function renderSyncBadge(snap) {
     el.spineSyncBadge.classList.add('skewed');
   }
   el.spineSyncBadge.title = m.title;
+
+  const pushBtn = document.getElementById('btn-canvas-push-spine');
+  if (pushBtn) {
+    const r = snap.repo || {};
+    const ahead = r.ahead || 0;
+    const def = r.defaultBranch || 'main';
+    const show = ahead > 0 && r.mode !== 'none';
+    pushBtn.hidden = !show;
+    if (show) {
+      const blocked = Boolean(r.branchProtected || r.teamMode || (r.behind || 0) > 0);
+      pushBtn.disabled = blocked;
+      if (r.branchProtected) {
+        pushBtn.className = 'btn ghost sm canvas-push-spine-btn';
+        pushBtn.textContent = `🔒 ${def} ↑${ahead}`;
+        pushBtn.title = `${def} koruma altında: doğrudan push edilemez. '+ New Branch' ile dal açıp PR gönderin.`;
+      } else if ((r.behind || 0) > 0) {
+        pushBtn.className = 'btn ghost sm canvas-push-spine-btn';
+        pushBtn.textContent = `⬆ Push ${def} (↑${ahead})`;
+        pushBtn.title = `Uzak ${def} ileride (↓${r.behind}); önce sağdaki sync rozetiyle eşitleyin.`;
+      } else {
+        pushBtn.className = 'btn primary sm canvas-push-spine-btn';
+        pushBtn.textContent = `⬆ Push ${def} (↑${ahead})`;
+        pushBtn.title = `${def} üzerindeki ${ahead} yerel commit'i uzağa pushla (git push ${r.remoteName || 'origin'} ${def})`;
+      }
+    }
+  }
 }
 
 export function renderTopbar(callbacks = {}) {
