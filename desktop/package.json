@@ -1,0 +1,14 @@
+{
+  "name": "gitarc-desktop",
+  "version": "0.10.0",
+  "private": true,
+  "description": "GitArc native desktop wrapper (Tauri v2 + Go sidecar)",
+  "scripts": {
+    "prepare:sidecar": "node scripts/prepare-sidecar.mjs",
+    "dev": "node scripts/prepare-sidecar.mjs && tauri dev",
+    "build": "node scripts/prepare-sidecar.mjs && tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.2.0"
+  }
+}

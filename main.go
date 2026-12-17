@@ -304,6 +304,7 @@ func openBrowser(url string) {
 }
 
 func main() {
+	ensureDesktopPATH()
 	// Alt komutlar bayrak çözümlemesinden ÖNCE: `gitarc version` (kendini güncelleme sürümü bununla doğrular) ve `gitarc update`.
 	if len(os.Args) > 1 {
 		switch os.Args[1] {

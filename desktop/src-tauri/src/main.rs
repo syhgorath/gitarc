@@ -1,0 +1,123 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::io::{BufRead, BufReader};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+use tauri::{Manager, RunEvent};
+
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
+
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+fn sidecar_path() -> Result<PathBuf, String> {
+    let exe = std::env::current_exe().map_err(|e| format!("current_exe failed: {e}"))?;
+    let dir = exe
+        .parent()
+        .ok_or_else(|| "cannot resolve executable parent dir".to_string())?;
+    let name = if cfg!(target_os = "windows") {
+        "gitarc.exe"
+    } else {
+        "gitarc"
+    };
+    let direct = dir.join(name);
+    if direct.exists() {
+        return Ok(direct);
+    }
+    Err(format!("bundled sidecar not found at {}", direct.display()))
+}
+
+fn spawn_sidecar() -> Result<(Child, String), String> {
+    let bin = sidecar_path()?;
+    let mut cmd = Command::new(&bin);
+    cmd.args(["-addr", "127.0.0.1:7432", "-open=false"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+
+    #[cfg(target_os = "windows")]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("failed to launch {}: {e}", bin.display()))?;
+
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "sidecar stdout unavailable".to_string())?;
+
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    thread::spawn(move || {
+        let reader = BufReader::new(stdout);
+        for line in reader.lines().map_while(Result::ok) {
+            if let Some(idx) = line.find("http://127.0.0.1:") {
+                let raw = line[idx..].trim();
+                let url = raw.split_whitespace().next().unwrap_or(raw).to_string();
+                let _ = tx.send(url);
+                break;
+            }
+        }
+    });
+
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        match rx.recv_timeout(Duration::from_millis(100)) {
+            Ok(url) => return Ok((child, url)),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                if let Ok(Some(status)) = child.try_wait() {
+                    return Err(format!("gitarc sidecar exited early with {status}"));
+                }
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    return Err("timed out waiting for gitarc sidecar URL".to_string());
+                }
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                let _ = child.kill();
+                return Err("gitarc sidecar closed stdout before printing URL".to_string());
+            }
+        }
+    }
+}
+
+fn stop_sidecar(slot: &Arc<Mutex<Option<Child>>>) {
+    if let Ok(mut guard) = slot.lock() {
+        if let Some(mut child) = guard.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+fn main() {
+    let sidecar_slot: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
+    let setup_slot = Arc::clone(&sidecar_slot);
+    let exit_slot = Arc::clone(&sidecar_slot);
+
+    let app = tauri::Builder::default()
+        .setup(move |app| {
+            let (child, url_str) = spawn_sidecar().map_err(std::io::Error::other)?;
+            if let Ok(mut guard) = setup_slot.lock() {
+                *guard = Some(child);
+            }
+            let parsed = url::Url::parse(&url_str).map_err(std::io::Error::other)?;
+            if let Some(win) = app.get_webview_window("main") {
+                win.navigate(parsed)?;
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building GitArc desktop application");
+
+    app.run(move |_handle, event| {
+        if let RunEvent::Exit = event {
+            stop_sidecar(&exit_slot);
+        }
+    });
+}

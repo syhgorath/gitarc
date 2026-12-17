@@ -1,7 +1,7 @@
 // web/modules/mcp-modal.js - MCP bağlantı modalı ve yapılandırma metni
 import { state, el } from './state.js';
 import { apiCall } from './api.js';
-import { showToast } from './utils.js';
+import { showToast, appConfirm } from './utils.js';
 
 // Uzağa yazan / geri alınması zor araçlar: varsayılan KAPALI; açan ortam değişkeni yapılandırmaya `env` olarak girer.
 export const MCP_GATED_TOOLS = [
@@ -115,7 +115,7 @@ async function loadSkills() {
     inst.disabled = m.install.disabled;
     if (m.install.why) inst.title = m.install.why;
     inst.addEventListener('click', async () => {
-      if (m.install.confirm && !window.confirm(m.install.confirm)) return;
+      if (m.install.confirm && !(await appConfirm(m.install.confirm))) return;
       inst.disabled = true;
       try {
         await apiCall('/api/system/skills/install', 'POST', { name: sk.name, overwrite: !!m.install.confirm });

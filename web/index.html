@@ -599,6 +599,23 @@
       </div>
     </div>
 
+    <!-- APP CONFIRM MODAL (WKWebView / Tauri + Tarayıcı uyumlu onay penceresi) -->
+    <div class="modal-backdrop" id="confirm-modal" hidden>
+      <div class="modal-card confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-msg">
+        <div class="modal-head">
+          <h3 id="confirm-modal-title">Onay</h3>
+          <button type="button" class="icon-close" id="confirm-modal-close" aria-label="Kapat">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="confirm-msg" id="confirm-modal-msg"></div>
+        </div>
+        <div class="modal-foot confirm-foot">
+          <button type="button" class="btn ghost" id="confirm-modal-cancel">İptal</button>
+          <button type="button" class="btn primary" id="confirm-modal-ok">Onayla</button>
+        </div>
+      </div>
+    </div>
+
     <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
   </div>
 

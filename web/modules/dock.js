@@ -1,6 +1,6 @@
 // web/modules/dock.js - Bottom Dock, Hata Radarı and live logging panel
 import { state, el } from './state.js';
-import { esc, truncate, showToast } from './utils.js';
+import { esc, truncate, showToast, appConfirm } from './utils.js';
 import { apiCall } from './api.js';
 import { t, getLang, localizeServerText } from './i18n.js';
 
@@ -435,12 +435,13 @@ export function renderRadar(callbacks = {}) {
     });
 
     card.querySelectorAll('button[data-stash-drop]').forEach((btn) => {
-      btn.addEventListener('click', (ev) => {
+      btn.addEventListener('click', async (ev) => {
         ev.stopPropagation();
-        const ref = ev.currentTarget.dataset.stashDrop;
+        const targetBtn = ev.currentTarget;
+        const ref = targetBtn.dataset.stashDrop;
         if (!ref || !onDropStash) return;
-        if (!window.confirm(`${ref}\n\n${t('radar.confirm.stashDrop')}`)) return;
-        onDropStash(ref, ev.currentTarget);
+        if (!(await appConfirm(`${ref}\n\n${t('radar.confirm.stashDrop')}`, { danger: true }))) return;
+        onDropStash(ref, targetBtn);
       });
     });
 
