@@ -573,9 +573,15 @@ async function bootstrap() {
     await runWithBtnBusy(el.btnApplyUpdate, '⏳ Güncelleniyor...', async () => {
       try {
         const r = await apiCall('/api/system/update-apply', 'POST', { version });
-        if (el.secUpdateStatus) el.secUpdateStatus.textContent = `✅ v${r.from} → v${r.to} kuruldu (imza doğrulandı). GitArc'ı YENİDEN BAŞLATIN: bu sayfa hâlâ eski sürümü çalıştırıyor.`;
-        el.btnApplyUpdate.hidden = true;
-        showToast(`✅ v${r.to} kuruldu: GitArc'ı yeniden başlatın`, 'ok');
+        if (r.desktopRestart) {
+          if (el.secUpdateStatus) el.secUpdateStatus.textContent = `⏳ v${r.to} masaüstü paketi indiriliyor, imzası doğrulanıyor ve GitArc otomatik yeniden başlatılıyor...`;
+          el.btnApplyUpdate.hidden = true;
+          showToast(`⏳ v${r.to} kuruluyor; GitArc kendiliğinden yeniden başlayacak`, 'ok');
+        } else {
+          if (el.secUpdateStatus) el.secUpdateStatus.textContent = `✅ v${r.from} → v${r.to} kuruldu (imza doğrulandı). GitArc'ı YENİDEN BAŞLATIN: bu sayfa hâlâ eski sürümü çalıştırıyor.`;
+          el.btnApplyUpdate.hidden = true;
+          showToast(`✅ v${r.to} kuruldu: GitArc'ı yeniden başlatın`, 'ok');
+        }
       } catch (err) {
         showToast(`Güncelleme başarısız: ${err.message}`, 'danger');
         if (el.secUpdateNote) { el.secUpdateNote.hidden = false; el.secUpdateNote.textContent = `Güncelleme başarısız (çalışan sürüm değişmedi): ${err.message}`; }

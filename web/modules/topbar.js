@@ -225,6 +225,21 @@ export function renderTopbar(callbacks = {}) {
     el.btnQueue.className = running ? 'btn warn' : 'btn ghost';
   }
 
+  const btnRel = document.getElementById('btn-release');
+  if (btnRel) {
+    const rel = snap.repo?.latestRelease;
+    if (rel && rel.ciState === 'FAILURE') {
+      btnRel.className = 'btn danger';
+      btnRel.title = `Release ${rel.tag} (${rel.state || 'Tag'}): ${rel.workflow || 'CI'} başarısız/iptal — tıklayıp yeniden çalıştırın`;
+    } else if (rel && (rel.ciState === 'RUNNING' || rel.state === 'DRAFT')) {
+      btnRel.className = 'btn warn';
+      btnRel.title = `Release ${rel.tag}: ${rel.ciState === 'RUNNING' ? 'paket iş akışları koşuyor' : 'Taslak (Draft) durumunda'}`;
+    } else {
+      btnRel.className = 'btn ghost';
+      btnRel.title = 'Release Stüdyosu: SemVer tag, Release PR veya .gitarc.json özel release scripti';
+    }
+  }
+
   const btnPrune = document.getElementById('btn-prune-gone');
   if (btnPrune) {
     btnPrune.disabled = cleanable === 0 && snap.repo.mode !== 'live';

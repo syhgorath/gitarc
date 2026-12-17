@@ -4241,6 +4241,9 @@ body.no-project .loading-hint {
 .publish-goto-queue { margin-top: 8px; align-self: flex-start; }
 
 /* Pushlanmamış omurga (local-spine-unpushed) commit listesi */
+.rel-live-banner { display: grid; gap: 8px; }
+.rel-live-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.rel-live-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .unpushed-commits-list {
   display: grid;
   gap: 5px;

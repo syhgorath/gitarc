@@ -50,6 +50,7 @@ type ghData struct {
 	protectionState   string
 	protectionSummary string
 	mainCI            *model.MainCIStatus
+	latestRelease     *model.ReleaseStatus
 	openPRsTruncated  bool     // açık PR listesi sınıra dayandı
 	requiredChecks    []string // zorunlu CI kontrol adları (Ruleset + klasik); okunamazsa önceki değer korunur
 	rulesetStrict     bool     // Ruleset "dal güncel olmalı" (strict_required_status_checks_policy)
@@ -349,10 +350,11 @@ func (st *repoBG) refreshGH(repoPath, defaultBranch string, nodes []model.Commit
 		mainCI            *model.MainCIStatus
 		mainErr           error
 		dMain             time.Duration
+		latestRel         *model.ReleaseStatus
 		reqChecks         []string
 		reqStrict, reqOK  bool
 	)
-	wg.Add(5)
+	wg.Add(6)
 	go func() {
 		defer wg.Done()
 		t0 := time.Now()
@@ -380,6 +382,10 @@ func (st *repoBG) refreshGH(repoPath, defaultBranch string, nodes []model.Commit
 	go func() {
 		defer wg.Done()
 		reqChecks, reqStrict, reqOK = fetchRequiredChecks(ctx, repoPath, defaultBranch)
+	}()
+	go func() {
+		defer wg.Done()
+		latestRel = fetchLatestReleaseStatus(ctx, repoPath, defaultBranch)
 	}()
 	wg.Wait()
 
@@ -422,6 +428,9 @@ func (st *repoBG) refreshGH(repoPath, defaultBranch string, nodes []model.Commit
 	if apply("mainci", mainErr, dMain, 0) {
 		st.data.mainCI = mainCI // nil = çalıştırma yok; yeşil varsayılmaz
 		st.haveData = true
+	}
+	if latestRel != nil {
+		st.data.latestRelease = latestRel
 	}
 	st.data.protectionState, st.data.protectionSummary = protState, protSm
 	st.haveData = true

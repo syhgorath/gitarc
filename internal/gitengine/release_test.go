@@ -217,3 +217,25 @@ func TestIsDryRunRelease(t *testing.T) {
 		t.Error("explicit DRY_RUN=false should override default true")
 	}
 }
+
+func TestApplyTagRunsToReleaseStatusAndDiag(t *testing.T) {
+	rel := &model.ReleaseStatus{Tag: "v0.10.6", State: "DRAFT", URL: "https://github.com/syhgorath/gitarc/releases/tag/v0.10.6"}
+	raw := `[
+		{"workflowName":"Desktop Packages (macOS / Windows / Linux)","status":"completed","conclusion":"cancelled","url":"https://github.com/syhgorath/gitarc/actions/runs/50158876532","updatedAt":"2026-12-17T21:27:44Z"},
+		{"workflowName":"Release Artifacts","status":"completed","conclusion":"success","url":"https://github.com/syhgorath/gitarc/actions/runs/50158876500","updatedAt":"2026-12-17T21:14:00Z"}
+	]`
+	applyTagRunsToReleaseStatus(rel, raw)
+	if rel.CIState != "FAILURE" || rel.FailedRun != "https://github.com/syhgorath/gitarc/actions/runs/50158876532" || len(rel.Checks) != 2 {
+		t.Fatalf("unexpected release status: %+v", rel)
+	}
+	diag := releaseStatusDiag(rel)
+	if diag == nil || diag.Kind != "release_ci_failure" || diag.URL != rel.FailedRun {
+		t.Fatalf("expected release_ci_failure diagnostic with rerun URL, got: %+v", diag)
+	}
+
+	// Once published and green, no radar diagnostic should be emitted
+	okRel := &model.ReleaseStatus{Tag: "v0.10.6", State: "PUBLISHED", CIState: "SUCCESS"}
+	if d := releaseStatusDiag(okRel); d != nil {
+		t.Fatalf("published green release must not emit radar diag, got: %+v", d)
+	}
+}
