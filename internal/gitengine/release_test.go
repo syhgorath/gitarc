@@ -174,3 +174,21 @@ func TestDiscoverRepoScriptsFindsRootAndSubdirReleaseScriptsFirst(t *testing.T) 
 		t.Fatalf("expected ./go/scripts/create-release.sh among top release scripts: %+v", got)
 	}
 }
+
+func TestReleaseMainCIGateBlocksPublishWhileRunningOrFailing(t *testing.T) {
+	for _, act := range []string{"tag_release", "run_script"} {
+		if b, _ := releaseMainCIGate(act, "RUNNING", "main"); b == "" {
+			t.Errorf("%s with RUNNING main CI must be blocked", act)
+		}
+		if b, _ := releaseMainCIGate(act, "FAILURE", "main"); b == "" {
+			t.Errorf("%s with FAILURE main CI must be blocked", act)
+		}
+		if b, w := releaseMainCIGate(act, "SUCCESS", "main"); b != "" || w != "" {
+			t.Errorf("%s with SUCCESS main CI must be allowed, got b=%q w=%q", act, b, w)
+		}
+	}
+	// release_pr only warns, never blocks preparing a CHANGELOG PR
+	if b, w := releaseMainCIGate("release_pr", "RUNNING", "main"); b != "" || w == "" {
+		t.Errorf("release_pr with RUNNING should warn only, got b=%q w=%q", b, w)
+	}
+}
