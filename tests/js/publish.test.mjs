@@ -39,3 +39,30 @@ test('publishResultModel: adımlar ✓/✗, PR numarası ve kuyruk notu; yarım 
   assert.match(half.lines[1].text, /^✗ b: push başarısız/);
   assert.deepEqual(publishResultModel(null), { lines: [], completed: false, queueStarted: false });
 });
+
+import { publishCandidatesCount, defaultQueueTab } from '../../web/modules/queue.js';
+
+test('publishCandidatesCount ve defaultQueueTab: açık PR varsa ② Merge Queue, yalnızca yayınlanmamış yerel dal varsa ① Publish açılır', () => {
+  const onlyLocal = {
+    repo: {},
+    branches: [
+      { id: 'l1', state: 'open', aheadMain: 2 },
+      { id: 'l2', state: 'open', aheadMain: 0 },
+      { id: 'm1', state: 'merged', aheadMain: 0, prunable: true },
+    ],
+  };
+  assert.equal(publishCandidatesCount(onlyLocal), 1);
+  assert.equal(defaultQueueTab(onlyLocal), 'publish');
+
+  const withOpenPR = {
+    repo: {},
+    branches: [
+      { id: 'l1', state: 'open', aheadMain: 2 },
+      { id: 'p1', state: 'open', pr: { number: 42 }, unpushedCommits: 1 },
+    ],
+  };
+  assert.equal(publishCandidatesCount(withOpenPR), 2);
+  assert.equal(defaultQueueTab(withOpenPR), 'merge');
+  assert.equal(defaultQueueTab(withOpenPR, { tab: 'publish' }), 'publish');
+  assert.equal(defaultQueueTab(onlyLocal, { only: 'p1' }), 'merge');
+});

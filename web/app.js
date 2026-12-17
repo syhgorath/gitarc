@@ -24,8 +24,7 @@ import { startCockpitTour, closeTour, nextTourStep, prevTourStep, refreshTourLan
 import { openMCPConnectModal, closeMCPConnectModal, buildMCPConfigText } from './modules/mcp-modal.js';
 import { openDiffViewer, closeDiffViewer, initDiffViewerListeners } from './modules/diff-viewer.js';
 import { refreshProtectionPlan, applyShownProtection } from './modules/protection.js';
-import { openQueueModal, closeQueueModal } from './modules/queue.js';
-import { openPublishModal, closePublishModal } from './modules/publish.js';
+import { openQueueModal, closeQueueModal, switchQueueTab } from './modules/queue.js';
 import { openReleaseModal, closeReleaseModal } from './modules/release.js';
 import { mergeBranch } from './modules/merge.js';
 import { promoteCopy } from './modules/inspector-model.js';
@@ -583,12 +582,12 @@ async function bootstrap() {
   });
   el.btnEnableProtection?.addEventListener('click', () => applyShownProtection(applySnapshot));
 
-  // Merge kuyruğu planı penceresi
-  el.btnPublish?.addEventListener('click', () => openPublishModal(applySnapshot));
-  ['publish-close', 'publish-close-btn'].forEach((id) => document.getElementById(id)?.addEventListener('click', closePublishModal));
+  // Yayınla & Merge kuyruğu 2 sekmeli pencere
   document.getElementById('btn-release')?.addEventListener('click', () => openReleaseModal(applySnapshot));
   ['release-close', 'release-close-btn'].forEach((id) => document.getElementById(id)?.addEventListener('click', closeReleaseModal));
   el.btnQueue?.addEventListener('click', () => openQueueModal(applySnapshot));
+  el.queueTabPublish?.addEventListener('click', () => switchQueueTab('publish'));
+  el.queueTabMerge?.addEventListener('click', () => switchQueueTab('merge'));
   ['queue-close', 'queue-close-btn'].forEach((id) => document.getElementById(id)?.addEventListener('click', closeQueueModal));
 
   // MCP Connect Modal Events
@@ -620,7 +619,6 @@ async function bootstrap() {
       if (el.addProjectModal && !el.addProjectModal.hidden) closeAddProjectModal();
       if (el.mcpModal && !el.mcpModal.hidden) closeMCPConnectModal();
       if (el['queue-modal'] && !el['queue-modal'].hidden) closeQueueModal();
-      if (el['publish-modal'] && !el['publish-modal'].hidden) closePublishModal();
       if (el['release-modal'] && !el['release-modal'].hidden) closeReleaseModal();
       if (el.logsModal && !el.logsModal.hidden) el.logsModal.hidden = true;
       if (el.tourCard && !el.tourCard.hidden) closeTour();

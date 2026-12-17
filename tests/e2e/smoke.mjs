@@ -284,9 +284,11 @@ try {
     await click('#studio-close');
     await expect(hidden('#conflict-studio-modal'), 'stüdyo kapanmadı');
   });
-  await step('Toplu Yayınla: aday dallar listelenir, plan hesaplanır, tek tıkla yayınlanır, sonuç adım adım gösterilir', async () => {
-    await click('#btn-publish');
-    await expect(visible('#publish-modal'), 'Toplu Yayınla penceresi açılmadı');
+  await step('Toplu Yayınla (① Publish sekmesi): aday dallar listelenir, plan hesaplanır, tek tıkla yayınlanır, sonuç adım adım gösterilir', async () => {
+    await click('#btn-queue');
+    await expect(visible('#queue-modal'), 'Yayınla & Kuyruk penceresi açılmadı');
+    await click('#queue-tab-publish');
+    await expect(visible('#queue-pane-publish'), '① Publish sekmesi açılmadı');
     await expect(`document.querySelectorAll('#publish-body .publish-row').length >= 2 && !!document.querySelector('#publish-body .publish-go') && !document.querySelector('#publish-body .publish-go').disabled`, 'aday dallar ya da etkin "Yayınla" düğmesi yok');
     // bir dalı çıkarınca plan yeniden hesaplanır (düğme metni dal sayısını söyler)
     await expect(`/2 (branch|dal)/i.test(document.querySelector('#publish-body .publish-go').textContent)`, 'düğme metni 2 dalı söylemiyor');
@@ -297,8 +299,8 @@ try {
     await click('#publish-body .publish-go');
     await expect(`!!document.querySelector('#publish-body .publish-result.ok') && document.querySelectorAll('#publish-body .publish-result .layer-line').length >= 2`, 'yayın sonucu (adım adım) görünmedi');
     await expect(`/(Published|Yayınlandı)/i.test(document.querySelector('#publish-body .publish-result').textContent)`, 'sonuç "Yayınlandı" demiyor');
-    await click('#publish-close');
-    await expect(hidden('#publish-modal'), 'Toplu Yayınla penceresi kapanmadı');
+    await click('#queue-close');
+    await expect(hidden('#queue-modal'), 'Yayınla & Kuyruk penceresi kapanmadı');
   });
   await step('konsolda hata yok', async () => noConsoleErrors());
 
