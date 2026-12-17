@@ -1,0 +1,10 @@
+/Users/ziyayesilbahce/Developer/GitArc/desktop/src-tauri/target/release/build/idna/33f8cacdd3e0b94b/out/idna-33f8cacdd3e0b94b.d: /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/idna-1.1.0/src/lib.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/idna-1.1.0/src/deprecated.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/idna-1.1.0/src/punycode.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/idna-1.1.0/src/uts46.rs
+
+/Users/ziyayesilbahce/Developer/GitArc/desktop/src-tauri/target/release/build/idna/33f8cacdd3e0b94b/out/libidna-33f8cacdd3e0b94b.rlib: /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/idna-1.1.0/src/lib.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/idna-1.1.0/src/deprecated.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/idna-1.1.0/src/punycode.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/idna-1.1.0/src/uts46.rs
+
+/Users/ziyayesilbahce/Developer/GitArc/desktop/src-tauri/target/release/build/idna/33f8cacdd3e0b94b/out/libidna-33f8cacdd3e0b94b.rmeta: /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/idna-1.1.0/src/lib.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/idna-1.1.0/src/deprecated.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/idna-1.1.0/src/punycode.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/idna-1.1.0/src/uts46.rs
+
+/Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/idna-1.1.0/src/lib.rs:
+/Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/idna-1.1.0/src/deprecated.rs:
+/Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/idna-1.1.0/src/punycode.rs:
+/Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/idna-1.1.0/src/uts46.rs:

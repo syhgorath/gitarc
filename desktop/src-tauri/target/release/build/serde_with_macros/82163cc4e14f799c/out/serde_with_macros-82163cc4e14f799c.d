@@ -1,0 +1,8 @@
+/Users/ziyayesilbahce/Developer/GitArc/desktop/src-tauri/target/release/build/serde_with_macros/82163cc4e14f799c/out/serde_with_macros-82163cc4e14f799c.d: /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/lib.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/apply.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/lazy_bool.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/utils.rs
+
+/Users/ziyayesilbahce/Developer/GitArc/desktop/src-tauri/target/release/build/serde_with_macros/82163cc4e14f799c/out/libserde_with_macros-82163cc4e14f799c.dylib: /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/lib.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/apply.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/lazy_bool.rs /Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/utils.rs
+
+/Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/lib.rs:
+/Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/apply.rs:
+/Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/lazy_bool.rs:
+/Users/ziyayesilbahce/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/utils.rs:
