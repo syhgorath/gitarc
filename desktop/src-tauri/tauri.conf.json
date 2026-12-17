@@ -4,7 +4,7 @@
   "version": "0.10.0",
   "identifier": "io.github.syhgorath.gitarc",
   "build": {
-    "frontendDist": "../dist"
+    "frontendDist": "../public"
   },
   "app": {
     "withGlobalTauri": false,
