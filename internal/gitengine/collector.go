@@ -309,6 +309,9 @@ func CollectLiveRepo(repoID, repoName, repoPath string, repos []model.RepoOption
 	if mc := mainCIFor(repoPath); mc != nil && mc.State == "FAILURE" {
 		diags = append([]model.DiagnosticItem{mainCIFailureDiag(mc, defaultBranch)}, diags...)
 	}
+	if rd := releaseStatusDiag(latestReleaseFor(repoPath)); rd != nil {
+		diags = append([]model.DiagnosticItem{*rd}, diags...)
+	}
 
 	versionTag := ""
 	for i := len(nodes) - 1; i >= 0; i-- {
@@ -346,6 +349,7 @@ func CollectLiveRepo(repoID, repoName, repoPath string, repos []model.RepoOption
 			ProtectionState:   protectionState,
 			ProtectionSummary: protectionSummary,
 			MainCI:            mainCIFor(repoPath),
+			LatestRelease:     latestReleaseFor(repoPath),
 			SyncSteps:         syncSteps,
 			AppVersion:        AppVersion,
 			CacheHits:         cacheHits,

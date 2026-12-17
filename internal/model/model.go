@@ -75,6 +75,8 @@ type RepoMeta struct {
 	BaseBranchPinned bool `json:"baseBranchPinned,omitempty"`
 	// MainCI: omurga dalının son CI çalıştırması (merge sonrası testler). Okunamıyorsa/yoksa nil: "yeşil" varsayılmaz.
 	MainCI *MainCIStatus `json:"mainCI,omitempty"`
+	// LatestRelease: en son v* etiketinin GitHub Release (Draft/Published) ve etiket CI (Desktop Packages / Release Artifacts) durumu.
+	LatestRelease *ReleaseStatus `json:"latestRelease,omitempty"`
 	// QueueRun: çalışan (yalnızca "running") otomatik kuyruk koşusunun özeti; kartlardaki "kuyrukta" rozetini besler. Koşu yoksa/bittiyse nil.
 	QueueRun *QueueRunBrief `json:"queueRun,omitempty"`
 	// StrictUpToDate: korumada "dal güncel olmalı" AÇIK mı (gerideki PR birleşemez). Okunamıyorsa/bilinmiyorsa false: arayüz geride kalan
@@ -250,6 +252,18 @@ type MainCIStatus struct {
 	Checks    []CICheckStep   `json:"checks,omitempty"`
 	RawLog    string          `json:"rawLog,omitempty"`
 	Extracts  []CIFailExtract `json:"extracts,omitempty"`
+}
+
+// ReleaseStatus tracks the latest v* tag's GitHub Release (Draft/Published) and tag-triggered CI workflows.
+type ReleaseStatus struct {
+	Tag       string        `json:"tag"`
+	State     string        `json:"state"`               // "DRAFT" | "PUBLISHED" | ""
+	URL       string        `json:"url,omitempty"`       // GitHub Release page URL
+	CIState   string        `json:"ciState,omitempty"`   // "RUNNING" | "SUCCESS" | "FAILURE" | ""
+	Workflow  string        `json:"workflow,omitempty"`  // primary / failing workflow name
+	FailedRun string        `json:"failedRun,omitempty"` // GitHub Actions URL of failed/cancelled run (for --failed rerun)
+	Checks    []CICheckStep `json:"checks,omitempty"`    // workflows triggered on this tag
+	UpdatedAt string        `json:"updatedAt,omitempty"`
 }
 
 // CICheckStep models an individual GitHub Actions status check or job.

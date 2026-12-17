@@ -226,11 +226,14 @@ export function buildCIFailurePrompt(diag, branch, repo) {
   const prNum = branch?.pr?.number;
   const prTitle = branch?.pr?.title || '';
   const isMain = diag?.kind === 'main_ci_failure';
-  const ci = isMain ? (repo?.mainCI || null) : (branch?.pr?.ci || null);
+  const isRel = diag?.kind === 'release_ci_failure';
+  const ci = isMain ? (repo?.mainCI || null) : (isRel ? (repo?.latestRelease || null) : (branch?.pr?.ci || null));
 
-  lines.push(isMain
-    ? `Fix the failing CI check on the default branch \`${branchName}\`${repoName ? ` in ${repoName}` : ''}.`
-    : `Fix the failing CI check on branch \`${branchName}\`${prNum ? ` (PR #${prNum}${prTitle ? `: ${prTitle}` : ''})` : ''}${repoName ? ` in ${repoName}` : ''}.`);
+  lines.push(isRel
+    ? `Fix the failing Release workflow on tag \`${diag?.branchName || ci?.tag || ''}\`${repoName ? ` in ${repoName}` : ''}.`
+    : (isMain
+      ? `Fix the failing CI check on the default branch \`${branchName}\`${repoName ? ` in ${repoName}` : ''}.`
+      : `Fix the failing CI check on branch \`${branchName}\`${prNum ? ` (PR #${prNum}${prTitle ? `: ${prTitle}` : ''})` : ''}${repoName ? ` in ${repoName}` : ''}.`));
   lines.push('');
   const wf = ci?.workflow || ci?.workflowName || '';
   if (wf || ci?.failedStep) {
@@ -345,13 +348,16 @@ export function renderRadar(callbacks = {}) {
     } else if (d.kind === 'stash' || d.kind === 'prereq') {
       actBtnText = '';
       actAction = '';
-    } else if (d.kind === 'main_ci_failure') {
+    } else if (d.kind === 'main_ci_failure' || d.kind === 'release_ci_failure') {
       actBtnText = t('radar.act.openRun');
       actAction = 'open-url';
+    } else if (d.kind === 'release_running' || d.kind === 'release_draft') {
+      actBtnText = '🏷️ Release Stüdyosu';
+      actAction = 'open-release';
     }
 
     const suggestedCmd = b?.suggestedCmd || d.actionHint || '';
-    const isCI = d.kind === 'ci_failure' || d.kind === 'main_ci_failure';
+    const isCI = d.kind === 'ci_failure' || d.kind === 'main_ci_failure' || d.kind === 'release_ci_failure';
     const stashes = d.kind === 'stash' ? (state.snapshot?.repo?.stashes || []) : [];
     const teamMode = Boolean(state.snapshot?.repo?.teamMode);
 
@@ -428,6 +434,10 @@ export function renderRadar(callbacks = {}) {
           } catch {
             showToast('Pano izni verilemedi', 'warn');
           }
+          return;
+        }
+        if (act === 'open-release') {
+          document.getElementById('btn-release')?.click();
           return;
         }
         if (act === 'open-url') {

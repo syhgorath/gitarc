@@ -5,11 +5,14 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
+
+	"gitarc/internal/gitengine"
 )
 
 func (a *App) handleChooseFolder(w http.ResponseWriter, r *http.Request) {
@@ -110,7 +113,20 @@ func (a *App) handleUpdateApply(w http.ResponseWriter, r *http.Request) {
 	if !decodePOST(w, r, &req) {
 		return
 	}
-	res, err := a.mgr.ApplyUpdate(strings.TrimSpace(req.Version))
+	ver := strings.TrimSpace(req.Version)
+	if os.Getenv("GITARC_DESKTOP") == "1" && !a.mgr.IsTeamMode() && ver != "" {
+		// Masaüstü (Tauri) uygulamasında yalnızca Go sidecar'ını değiştirmek .app paketini eski sürümde bırakır ve
+		// açılışta ikinci kez güncelleme sorar. Doğrudan Tauri imzalı güncelleyiciyi tetikle (indir → kur → otomatik yeniden başlat).
+		fmt.Println("::GITARC_TAURI_UPDATE::")
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":             true,
+			"desktopRestart": true,
+			"from":           gitengine.AppVersion,
+			"to":             ver,
+		})
+		return
+	}
+	res, err := a.mgr.ApplyUpdate(ver)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
