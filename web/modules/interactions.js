@@ -49,6 +49,7 @@ export function isPanExemptTarget(target) {
 function setupPanAndZoom(onRenderSVG) {
   el.svg.addEventListener('pointerdown', (ev) => {
     if (isPanExemptTarget(ev.target)) return;
+    ev.preventDefault();
     state.panning = {
       startX: ev.clientX,
       startY: ev.clientY,

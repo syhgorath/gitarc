@@ -1025,6 +1025,13 @@ body {
   height: 100%;
   cursor: grab;
   user-select: none;
+  -webkit-user-select: none;
+}
+
+.svg-viewport svg,
+.svg-viewport svg text {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .svg-viewport.panning {
