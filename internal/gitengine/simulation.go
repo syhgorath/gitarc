@@ -1067,6 +1067,41 @@ func (m *Manager) SyncSpine() (model.CockpitSnapshot, error) {
 	return m.buildSimSnapshotLocked(m.repoOptionsLocked()), nil
 }
 
+// PushSpine pushes local commits on the default spine branch directly to the push remote
+// when the branch is ahead and not protected (never uses --force).
+func (m *Manager) PushSpine() (model.CockpitSnapshot, error) {
+	if live, ok := m.activeLiveRepo(); ok {
+		snap, err := m.pushSpineLive(live)
+		return m.logLiveOutcome("Omurga Push", snap.Repo.DefaultBranch, "omurga dalı uzağa pushlandı", snap, err)
+	}
+	if m.NoProject() {
+		return model.CockpitSnapshot{}, fmt.Errorf("henüz açık bir proje yok")
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	def := m.simRepo.repo.DefaultBranch
+	if def == "" {
+		def = "main"
+	}
+	if m.teamMode {
+		return model.CockpitSnapshot{}, fmt.Errorf("Team Server modunda doğrudan %s push kapalıdır", def)
+	}
+	if m.simRepo.repo.BranchProtected {
+		return model.CockpitSnapshot{}, fmt.Errorf("'%s' koruma altında: doğrudan push edilemez. '+ Yeni Dal' ile dal açıp PR gönderin", def)
+	}
+	if m.simRepo.repo.Ahead <= 0 {
+		return model.CockpitSnapshot{}, fmt.Errorf("%s zaten uzak dalla eşit; pushlanacak yerel commit yok", def)
+	}
+	if m.simRepo.repo.Behind > 0 {
+		return model.CockpitSnapshot{}, fmt.Errorf("uzak %s ileride (↓%d); önce omurgayı eşitleyin", def, m.simRepo.repo.Behind)
+	}
+	pushed := m.simRepo.repo.Ahead
+	m.simRepo.repo.Ahead = 0
+	m.recordLogLocked("ok", "Omurga Push", def, fmt.Sprintf("%s üzerindeki %d yerel commit uzağa pushlandı", def, pushed), "")
+	return m.buildSimSnapshotLocked(m.repoOptionsLocked()), nil
+}
+
 // ResetSimulation restores the initial curated simulation state.
 func (m *Manager) ResetSimulation() model.CockpitSnapshot {
 	m.mu.Lock()

@@ -93,6 +93,19 @@ func (a *App) handleSyncSpine(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, snap)
 }
 
+func (a *App) handlePushSpine(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSONError(w, http.StatusMethodNotAllowed, "POST bekleniyor")
+		return
+	}
+	snap, err := a.mgr.PushSpine()
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, snap)
+}
+
 func (a *App) handleProtectBranch(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Profile string   `json:"profile"`

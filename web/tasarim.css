@@ -730,6 +730,13 @@ body {
   right: 14px;
   z-index: 6;
   pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.canvas-push-spine-btn[hidden] {
+  display: none;
 }
 
 .canvas-float-bottomright {
