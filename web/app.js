@@ -491,7 +491,9 @@ async function bootstrap() {
   const openSecurityModal = () => {
     if (el.securityUpdateModal) el.securityUpdateModal.hidden = false;
     renderSecurityUpdateModal();
-    refreshProtectionPlan();
+    if (state.snapshot?.repo?.mode && state.snapshot.repo.mode !== 'none') {
+      refreshProtectionPlan();
+    }
   };
   el.btnProtectBranch?.addEventListener('click', openSecurityModal);
   el.btnUpdateCheck?.addEventListener('click', openSecurityModal); // sürüm rozeti: sürüm/güncelleme kartını açar (eskiden hiçbir şey yapmıyordu)
@@ -503,9 +505,9 @@ async function bootstrap() {
         : await apiCall('/api/system/update-check', 'POST', {});
       if (!res) return;
       if (state.snapshot) {
-        // Rozet/durum satırı yeni bilgiyle çizilsin; denetlenemediyse "güncelleme var" bayrağına dokunma.
-        const repo = { ...state.snapshot.repo, latestVersion: res.latestVersion, updateAvailable: Boolean(res.updateAvailable) };
-        applySnapshot({ ...state.snapshot, repo });
+        // Yalnızca sürüm rozetini yenile; tam applySnapshot tüm tuvali baştan çizip modalda sıçrama yapmasın.
+        state.snapshot = { ...state.snapshot, repo: { ...state.snapshot.repo, latestVersion: res.latestVersion, updateAvailable: Boolean(res.updateAvailable) } };
+        renderTopbar(getActionCallbacks());
       }
       if (el.secUpdateStatus) el.secUpdateStatus.textContent = updateStatusText(state.snapshot?.repo, res);
       showToast(res.checkError ? 'Sürüm denetlenemedi' : (res.updateAvailable ? `⬆ Yeni sürüm: v${res.latestVersion}` : '✓ GitArc güncel'), res.checkError ? 'danger' : 'ok');

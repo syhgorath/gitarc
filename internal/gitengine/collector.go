@@ -15,11 +15,11 @@ import (
 	"gitarc/internal/model"
 )
 
-const (
-	// AppVersion identifies the current GitArc release embedded at build time.
-	AppVersion        = "0.10.0"
-	maxActiveBranches = 40
-)
+// AppVersion identifies the current GitArc release embedded at build time.
+// Declared as var (not const) so release builds can stamp the exact tag via -ldflags -X.
+var AppVersion = "0.10.0"
+
+const maxActiveBranches = 40
 
 type cachedBranchEval struct {
 	startResolved bool // omurga penceresinde olmayan bir merge-base için konum çözüldü mü

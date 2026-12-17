@@ -24,9 +24,17 @@ if (!env.TAURI_SIGNING_PRIVATE_KEY) {
 }
 
 const args = ['build', ...process.argv.slice(2)];
+const configOverride = {};
+const relVer = (process.env.GITARC_RELEASE_VERSION || '').trim().replace(/^v/, '');
+if (relVer) {
+  configOverride.version = relVer;
+}
 if (!env.TAURI_SIGNING_PRIVATE_KEY) {
   console.log('[run-tauri-build] No TAURI_SIGNING_PRIVATE_KEY found; building without signed updater artifacts.');
-  args.push('--config', JSON.stringify({ bundle: { createUpdaterArtifacts: false } }));
+  configOverride.bundle = { createUpdaterArtifacts: false };
+}
+if (Object.keys(configOverride).length > 0) {
+  args.push('--config', JSON.stringify(configOverride));
 }
 
 execFileSync(tauriBin, args, {
