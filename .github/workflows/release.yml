@@ -31,7 +31,7 @@ jobs:
             GOARCH="${target#*/}"
             EXT=""
             if [ "$GOOS" = "windows" ]; then EXT=".exe"; fi
-            CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath -o "dist/gitarc-${VER}-${GOOS}-${GOARCH}${EXT}" .
+            CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath -ldflags "-s -w -X gitarc/internal/gitengine.AppVersion=${VER}" -o "dist/gitarc-${VER}-${GOOS}-${GOARCH}${EXT}" .
           done
           (cd dist && sha256sum * > SHA256SUMS.txt)
 

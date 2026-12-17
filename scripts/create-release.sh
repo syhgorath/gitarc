@@ -70,7 +70,7 @@ if [ -f "go.mod" ]; then
     EXT=""
     if [ "$GOOS" = "windows" ]; then EXT=".exe"; fi
     OUT="$DIST_DIR/${BIN_PREFIX}-${BARE_VER}-${GOOS}-${GOARCH}${EXT}"
-    CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath -o "$OUT" .
+    CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath -ldflags "-s -w -X gitarc/internal/gitengine.AppVersion=${BARE_VER}" -o "$OUT" .
     ssh-keygen -Y sign -f "$KEY_PATH" -n "$NAMESPACE" "$OUT" >/dev/null 2>&1
   done
   echo "::step::5 platform binaries built & signed with ssh-keygen ($NAMESPACE)"

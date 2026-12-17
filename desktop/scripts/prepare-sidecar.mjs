@@ -45,7 +45,12 @@ const outPath = path.join(binDir, outName);
 fs.mkdirSync(binDir, { recursive: true });
 console.log(`[prepare-sidecar] Building Go sidecar for ${triple} -> ${path.relative(repoRoot, outPath)}`);
 
-execFileSync('go', ['build', '-trimpath', '-ldflags=-s -w', '-o', outPath, '.'], {
+const ver = (process.env.GITARC_RELEASE_VERSION || '').trim().replace(/^v/, '');
+const ldflags = ver
+  ? `-s -w -X gitarc/internal/gitengine.AppVersion=${ver}`
+  : '-s -w';
+
+execFileSync('go', ['build', '-trimpath', `-ldflags=${ldflags}`, '-o', outPath, '.'], {
   cwd: repoRoot,
   env: goEnvForTriple(triple),
   stdio: 'inherit',
