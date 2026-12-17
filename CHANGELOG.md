@@ -4,6 +4,8 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+## [0.10.6] - 2026-12-18
+
 ### Eklenenler
 - **Başarısız CI işlerini tek tıkla yeniden çalıştırma (`POST /api/ci/rerun`, `↻ Yeniden Çalıştır`) ve `🤖 AI İstemi Kopyala` her CI kartında:** Hata Radarı, `main CI` ve PR CI hata kartlarına `gh run rerun <id> --failed` tetikleyen **`↻ Yeniden Çalıştır`** ve **`🤖 AI İstemi Kopyala`** düğmeleri eklendi (üç motorda eş). Üst çubuktaki `main CI` düğmesi artık tarayıcı popup'ı yerine doğrudan `main` düğümünün tam CI detay kartını açar; kuyrukta otomatik birleşmeyi bekleyen PR'larda CI yeşile dönünce düğme `⚡ Merge`e dönmek yerine `⏳ Birleştiriliyor… (İptal)` olarak kalır.
 - **Release Stüdyosu artık başarılı sürüm yayını sonrası `CHANGELOG.md` dosyasını otomatik arşivler (`autoArchiveChangelogPR`):** `tag_release` ve `run_script` (`DRY_RUN=true` hariç) başarıyla tamamlandığında çalışma alanına dokunmadan izole worktree'de `chore/changelog-<sürüm>` dalı açılır, `[Yayımlanmamış]` bölümü `## [X.Y.Z] - YYYY-AA-GG` başlığına taşınır ve otomatik PR açılır; bir sonraki release yalnızca yeni değişiklikleri içerir.
