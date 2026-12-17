@@ -239,13 +239,16 @@ type CIStatus struct {
 
 // MainCIStatus: varsayılan (omurga) dalın son CI çalıştırması, yani merge SONRASI testlerin sonucu.
 type MainCIStatus struct {
-	State     string `json:"state"` // "SUCCESS" | "FAILURE" | "RUNNING"
-	Workflow  string `json:"workflow,omitempty"`
-	Branch    string `json:"branch,omitempty"`
-	SHA       string `json:"sha,omitempty"` // kısa
-	Title     string `json:"title,omitempty"`
-	URL       string `json:"url,omitempty"`
-	UpdatedAt string `json:"updatedAt,omitempty"`
+	State     string          `json:"state"` // "SUCCESS" | "FAILURE" | "RUNNING"
+	Workflow  string          `json:"workflow,omitempty"`
+	Branch    string          `json:"branch,omitempty"`
+	SHA       string          `json:"sha,omitempty"` // kısa
+	Title     string          `json:"title,omitempty"`
+	URL       string          `json:"url,omitempty"`
+	UpdatedAt string          `json:"updatedAt,omitempty"`
+	Checks    []CICheckStep   `json:"checks,omitempty"`
+	RawLog    string          `json:"rawLog,omitempty"`
+	Extracts  []CIFailExtract `json:"extracts,omitempty"`
 }
 
 // CICheckStep models an individual GitHub Actions status check or job.

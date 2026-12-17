@@ -208,7 +208,6 @@ export function renderInspector(callbacks = {}) {
           if (onOpenDiff) onOpenDiff(node.sha || node.shortSha, 'commit');
         });
       }
-      renderStudioInlineDiff(node, onOpenDiff);
       return;
     }
   }

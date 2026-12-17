@@ -1692,22 +1692,17 @@ body {
 }
 
 .studio-col-left {
-  flex: 0 0 28%;
-  max-width: 32%;
+  flex: 0 0 32%;
+  max-width: 380px;
+  min-width: 240px;
   background: var(--surface);
 }
 
 .studio-col-mid {
-  flex: 0 0 36%;
-  max-width: 40%;
-  background: var(--terminal-bg);
-}
-
-.studio-col-right {
   flex: 1;
   min-width: 0;
   border-right: none;
-  background: var(--diff-bg);
+  background: var(--terminal-bg);
 }
 
 .studio-col-head {

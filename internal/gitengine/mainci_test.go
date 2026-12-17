@@ -221,3 +221,34 @@ func TestMergeCommitDerivedBranchesHaveNoInventedCI(t *testing.T) {
 		t.Fatal("expected a merged branch derived from the merge commit")
 	}
 }
+
+func TestFetchMainCIFetchesChecksAndFailedLog(t *testing.T) {
+	stub := newGHStub(t)
+	dir, _ := newGitHubLikeRepo(t)
+	tip := originTip(t, dir)
+	stub.set("run_list", `[
+		{"status":"completed","conclusion":"failure","headSha":"`+tip+`","workflowName":"Go Vet & Test","url":"https://github.com/acme/demo/actions/runs/98765","displayTitle":"Merge PR #42","updatedAt":"2026-12-17T08:00:00Z"},
+		{"status":"completed","conclusion":"success","headSha":"`+tip+`","workflowName":"Pages","url":"https://github.com/acme/demo/actions/runs/98766","displayTitle":"Merge PR #42","updatedAt":"2026-12-17T08:00:01Z"}
+	]`, 0)
+	stub.set("run_view", "--- FAIL: TestMainBroken (0.05s)\n    main_test.go:12: boom\n", 0)
+
+	got, err := fetchMainCI(context.Background(), dir, "main")
+	if err != nil {
+		t.Fatalf("fetchMainCI: %v", err)
+	}
+	if got == nil || got.State != "FAILURE" {
+		t.Fatalf("expected FAILURE mainCI, got %+v", got)
+	}
+	if len(got.Checks) != 2 {
+		t.Fatalf("expected 2 checks on head commit, got %+v", got.Checks)
+	}
+	if !stub.called("run view 98765 --log-failed") {
+		t.Fatalf("expected gh run view 98765 --log-failed, calls=%v", stub.calls())
+	}
+	if len(got.Extracts) == 0 || got.Extracts[0].Symbol != "TestMainBroken" {
+		t.Fatalf("expected TestMainBroken extract, got %+v", got.Extracts)
+	}
+	if !strings.Contains(got.RawLog, "TestMainBroken") {
+		t.Fatalf("expected condensed rawLog to contain TestMainBroken, got %q", got.RawLog)
+	}
+}

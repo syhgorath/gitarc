@@ -79,10 +79,9 @@ export function initElements() {
     'btn-canvas-sync', 'canvas-sync-dot', 'canvas-sync-text', 'dock-copy-btn',
     'canvas-inspector', 'canvas-inspector-close', 'canvas-inspector-title',
     'studio-branch-chip', 'studio-branch-detail', 'studio-mid-status',
-    'studio-diff-meta', 'studio-diff-fullscreen', 'studio-diff-content',
     'diff-viewer-modal', 'diff-modal-close', 'diff-modal-foot-close', 'diff-stats-badge', 'diff-files-count', 'diff-files-list',
     'diff-target-label', 'diff-viewer-container', 'btn-copy-diff',
-    'studio-col-left', 'studio-col-mid', 'studio-col-right',
+    'studio-col-left', 'studio-col-mid',
     'btn-release', 'release-modal', 'release-body', 'release-close', 'release-close-btn'
   ];
 
@@ -99,9 +98,6 @@ export function initElements() {
   el.studioBranchChip = el['studio-branch-chip'];
   el.studioBranchDetail = el['studio-branch-detail'];
   el.studioMidStatus = el['studio-mid-status'];
-  el.studioDiffMeta = el['studio-diff-meta'];
-  el.studioDiffFullscreen = el['studio-diff-fullscreen'];
-  el.studioDiffContent = el['studio-diff-content'];
   el.modeBadge = el['mode-badge'];
   el.headChip = el['head-chip'];
   el.kpiPills = el['kpi-pills'];

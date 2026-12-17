@@ -168,7 +168,7 @@ func listTools() []toolDefinition {
 		},
 		{
 			Name:        "gitarc_ci_failure_digest",
-			Description: "Başarısız GitHub Actions CI koşularından regex ile ayıklanmış gürültüsüz hata satırlarını ve yerel test repro komutlarını döndürür.",
+			Description: "Açık PR'lar ve varsayılan omurga dalındaki (main) başarısız GitHub Actions CI koşularından ayıklanmış gürültüsüz hata satırlarını, check durumlarını ve log özetini döndürür.",
 			InputSchema: emptySchema,
 		},
 		{
@@ -852,7 +852,17 @@ func buildCompactStatusPayload(snap model.CockpitSnapshot) map[string]any {
 		"branchProtected": r.BranchProtected, "protectionState": r.ProtectionState, "strictUpToDate": r.StrictUpToDate,
 	}
 	if r.MainCI != nil {
-		repo["mainCI"] = map[string]string{"state": r.MainCI.State, "sha": r.MainCI.SHA, "workflow": r.MainCI.Workflow}
+		mc := map[string]any{"state": r.MainCI.State, "sha": r.MainCI.SHA, "workflow": r.MainCI.Workflow}
+		if r.MainCI.URL != "" {
+			mc["url"] = r.MainCI.URL
+		}
+		if len(r.MainCI.Checks) > 0 {
+			mc["checksCount"] = len(r.MainCI.Checks)
+		}
+		if r.MainCI.State == "FAILURE" && len(r.MainCI.Extracts) > 0 {
+			mc["failedExtracts"] = len(r.MainCI.Extracts)
+		}
+		repo["mainCI"] = mc
 	}
 	if r.QueueRun != nil {
 		repo["queueRun"] = r.QueueRun
@@ -973,36 +983,78 @@ func buildConflictsPayload(snap model.CockpitSnapshot, mgr *gitengine.Manager) m
 	}
 }
 
+func clipTail(s string, maxChars int) string {
+	s = strings.TrimSpace(s)
+	if maxChars <= 0 || len(s) <= maxChars {
+		return s
+	}
+	return "…\n" + s[len(s)-maxChars:]
+}
+
 func buildCIDigestPayload(snap model.CockpitSnapshot) map[string]any {
 	type ciFailItem struct {
+		IsMain     bool                  `json:"isMain,omitempty"`
 		Branch     string                `json:"branch"`
-		PRNumber   int                   `json:"prNumber"`
+		PRNumber   int                   `json:"prNumber,omitempty"`
+		SHA        string                `json:"sha,omitempty"`
 		Workflow   string                `json:"workflow"`
-		FailedStep string                `json:"failedStep"`
+		FailedStep string                `json:"failedStep,omitempty"`
+		URL        string                `json:"url,omitempty"`
+		Checks     []model.CICheckStep   `json:"checks,omitempty"`
 		Extracts   []model.CIFailExtract `json:"extracts"`
+		RawLog     string                `json:"rawLog,omitempty"`
 	}
-	var items []ciFailItem
+	items := []ciFailItem{}
+	if mc := snap.Repo.MainCI; mc != nil && mc.State == "FAILURE" {
+		branch := mc.Branch
+		if branch == "" {
+			branch = snap.Repo.DefaultBranch
+		}
+		if branch == "" {
+			branch = "main"
+		}
+		items = append(items, ciFailItem{
+			IsMain:   true,
+			Branch:   branch,
+			SHA:      mc.SHA,
+			Workflow: mc.Workflow,
+			URL:      mc.URL,
+			Checks:   mc.Checks,
+			Extracts: mc.Extracts,
+			RawLog:   clipTail(mc.RawLog, 4000),
+		})
+	}
 	for _, b := range snap.Branches {
 		if b.PR == nil || b.PR.CI == nil || b.PR.CI.State != "FAILURE" {
 			continue
+		}
+		rawLog := ""
+		if len(b.PR.CI.Extracts) == 0 && b.PR.CI.RawLog != "" {
+			rawLog = clipTail(b.PR.CI.RawLog, 4000)
 		}
 		items = append(items, ciFailItem{
 			Branch:     b.Name,
 			PRNumber:   b.PR.Number,
 			Workflow:   b.PR.CI.Workflow,
 			FailedStep: b.PR.CI.FailedStep,
+			Checks:     b.PR.CI.Checks,
 			Extracts:   b.PR.CI.Extracts,
+			RawLog:     rawLog,
 		})
 	}
 	mode := snap.Repo.Mode
 	if mode == "" {
 		mode = "live"
 	}
-	return map[string]any{
+	out := map[string]any{
 		"mode":     mode,
 		"repo":     snap.Repo.Name,
 		"failures": items,
 	}
+	if snap.Repo.MainCI != nil {
+		out["mainCIState"] = snap.Repo.MainCI.State
+	}
+	return out
 }
 
 func callProposeCommit(args map[string]any, mgr *gitengine.Manager) toolResult {

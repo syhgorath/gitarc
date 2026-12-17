@@ -9,11 +9,27 @@ import { CHECK_INSPECTOR_VIEW, checkConclusion, classifyCheck } from './inspecto
 export function mainCICardHtml(m) {
   if (!m) return '';
   const rows = m.rows.map(([k, v]) => `<div class="layer-line"><strong>${esc(k)}:</strong> ${esc(v)}</div>`).join('');
+  const checksHtml = Array.isArray(m.checks) && m.checks.length > 0
+    ? `<div class="ci-check-list">${m.checks.map((chk) => {
+        const v = CHECK_INSPECTOR_VIEW[classifyCheck(chk)] || CHECK_INSPECTOR_VIEW.neutral;
+        const label = chk.name || chk.workflow || 'CI';
+        const status = checkConclusion(chk) || chk.status || '';
+        return `<div class="ci-check-row ${esc(v.row)}"><span class="ci-check-icon">${v.icon}</span><span class="ci-check-name">${esc(label)}</span><span class="ci-check-status">${esc(status)}</span></div>`;
+      }).join('')}</div>`
+    : '';
+  const extractsHtml = Array.isArray(m.extracts) && m.extracts.length > 0
+    ? `<div class="ci-extract-list">${m.extracts.slice(0, 5).map((ex) => {
+        const line = [ex.symbol, ex.fileLine, ex.message].filter(Boolean).join(' · ');
+        return `<div class="ci-extract-row">${esc(line)}</div>`;
+      }).join('')}</div>`
+    : '';
   const open = m.url ? `<button type="button" class="btn ghost sm" id="act-mainci-open" data-url="${esc(m.url)}">↗ GitHub'da koşuyu aç</button>` : '';
   return `
         <div class="diag-card mainci-card ${esc(m.tone)}">
           <h4>main CI · <span class="chip ${m.tone === 'ok' ? 'ok' : (m.tone === 'fail' ? 'danger' : 'warn')}">${esc(m.text)}</span></h4>
           ${rows}
+          ${checksHtml}
+          ${extractsHtml}
           <div class="layer-line">${esc(m.note || '')}</div>
           ${open}
         </div>`;

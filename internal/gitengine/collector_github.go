@@ -881,6 +881,12 @@ func mainCIFor(repoPath string) *model.MainCIStatus {
 		return nil
 	}
 	cp := *st.data.mainCI
+	if len(cp.Checks) > 0 {
+		cp.Checks = append([]model.CICheckStep(nil), cp.Checks...)
+	}
+	if len(cp.Extracts) > 0 {
+		cp.Extracts = append([]model.CIFailExtract(nil), cp.Extracts...)
+	}
 	return &cp
 }
 
@@ -966,12 +972,31 @@ func fetchMainCI(ctx context.Context, repoPath, defaultBranch string) (*model.Ma
 			res.State = "FAILURE"
 			res.Workflow, res.URL = r.WorkflowName, r.URL
 		}
+		if r.WorkflowName != "" {
+			res.Checks = append(res.Checks, model.CICheckStep{
+				Name:       r.WorkflowName,
+				Workflow:   r.WorkflowName,
+				Status:     strings.ToUpper(r.Status),
+				Conclusion: strings.ToUpper(r.Conclusion),
+				DetailsURL: r.URL,
+			})
+		}
 		if conc != "skipped" && conc != "neutral" {
 			counted++
 		}
 	}
 	if counted == 0 {
 		return nil, nil // yalnızca atlanmış çalıştırmalar: sonuç yok
+	}
+	if res.State == "FAILURE" {
+		if runID := extractRunIDFromURL(res.URL); runID != "" {
+			logCtx, logCancel := context.WithTimeout(ctx, ghLogTimeout)
+			if logOut, _, err := runGH(logCtx, repoPath, "", "run", "view", runID, "--log-failed"); err == nil && strings.TrimSpace(logOut) != "" {
+				res.Extracts = ExtractCILog(logOut)
+				res.RawLog = CondenseCILog(logOut, 16000)
+			}
+			logCancel()
+		}
 	}
 	return res, nil
 }

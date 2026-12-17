@@ -225,15 +225,16 @@ export function buildCIFailurePrompt(diag, branch, repo) {
   const branchName = branch?.name || diag?.branchName || repo?.defaultBranch || 'main';
   const prNum = branch?.pr?.number;
   const prTitle = branch?.pr?.title || '';
-  const ci = branch?.pr?.ci || null;
   const isMain = diag?.kind === 'main_ci_failure';
+  const ci = isMain ? (repo?.mainCI || null) : (branch?.pr?.ci || null);
 
   lines.push(isMain
     ? `Fix the failing CI check on the default branch \`${branchName}\`${repoName ? ` in ${repoName}` : ''}.`
     : `Fix the failing CI check on branch \`${branchName}\`${prNum ? ` (PR #${prNum}${prTitle ? `: ${prTitle}` : ''})` : ''}${repoName ? ` in ${repoName}` : ''}.`);
   lines.push('');
-  if (ci?.workflowName || ci?.failedStep) {
-    lines.push(`- Workflow / Step: ${[ci.workflowName, ci.failedStep].filter(Boolean).join(' › ')}`);
+  const wf = ci?.workflow || ci?.workflowName || '';
+  if (wf || ci?.failedStep) {
+    lines.push(`- Workflow / Step: ${[wf, ci?.failedStep].filter(Boolean).join(' › ')}`);
   }
   const runUrl = diag?.url || ci?.url || '';
   if (runUrl) lines.push(`- CI Run URL: ${runUrl}`);
