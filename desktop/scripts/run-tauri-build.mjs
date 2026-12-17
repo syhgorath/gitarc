@@ -1,0 +1,34 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const desktopDir = path.resolve(__dirname, '..');
+const tauriBin = path.join(desktopDir, 'node_modules', '.bin', process.platform === 'win32' ? 'tauri.cmd' : 'tauri');
+
+const env = { ...process.env };
+const defaultKeyPath = path.join(os.homedir(), '.config', 'gitarc', 'tauri_updater.key');
+if (!env.TAURI_SIGNING_PRIVATE_KEY) {
+  try {
+    if (fs.existsSync(defaultKeyPath)) {
+      env.TAURI_SIGNING_PRIVATE_KEY = fs.readFileSync(defaultKeyPath, 'utf8').trim();
+    }
+  } catch {
+    // Key file exists on host but is not readable in this environment; fall back to unsigned build.
+  }
+}
+
+const args = ['build', ...process.argv.slice(2)];
+if (!env.TAURI_SIGNING_PRIVATE_KEY) {
+  console.log('[run-tauri-build] No TAURI_SIGNING_PRIVATE_KEY found; building without signed updater artifacts.');
+  args.push('--config', JSON.stringify({ bundle: { createUpdaterArtifacts: false } }));
+}
+
+execFileSync(tauriBin, args, {
+  cwd: desktopDir,
+  env,
+  stdio: 'inherit',
+  shell: process.platform === 'win32',
+});

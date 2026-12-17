@@ -7,6 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{Manager, RunEvent};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_updater::UpdaterExt;
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -98,9 +100,12 @@ fn stop_sidecar(slot: &Arc<Mutex<Option<Child>>>) {
 fn main() {
     let sidecar_slot: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
     let setup_slot = Arc::clone(&sidecar_slot);
+    let updater_slot = Arc::clone(&sidecar_slot);
     let exit_slot = Arc::clone(&sidecar_slot);
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             let (child, url_str) = spawn_sidecar().map_err(std::io::Error::other)?;
             if let Ok(mut guard) = setup_slot.lock() {
@@ -110,6 +115,50 @@ fn main() {
             if let Some(win) = app.get_webview_window("main") {
                 win.navigate(parsed)?;
             }
+
+            // Background signed update check (non-blocking; silent when offline or up-to-date).
+            let handle = app.handle().clone();
+            let slot_for_restart = Arc::clone(&updater_slot);
+            tauri::async_runtime::spawn(async move {
+                let updater = match handle.updater() {
+                    Ok(u) => u,
+                    Err(_) => return,
+                };
+                let update = match updater.check().await {
+                    Ok(Some(u)) => u,
+                    _ => return,
+                };
+                let ver = update.version.clone();
+                let notes = update.body.clone().unwrap_or_default();
+                let prompt = if notes.trim().is_empty() {
+                    format!(
+                        "GitArc v{ver} is available (signed release).\n\nDownload, verify signature, and restart GitArc now?"
+                    )
+                } else {
+                    let preview: String = notes.chars().take(400).collect();
+                    format!(
+                        "GitArc v{ver} is available (signed release).\n\n{preview}\n\nDownload, verify signature, and restart GitArc now?"
+                    )
+                };
+                let accepted = handle
+                    .dialog()
+                    .message(prompt)
+                    .title("GitArc Update Available")
+                    .kind(MessageDialogKind::Info)
+                    .buttons(MessageDialogButtons::OkCancelCustom(
+                        "Update & Restart".to_string(),
+                        "Later".to_string(),
+                    ))
+                    .blocking_show();
+                if !accepted {
+                    return;
+                }
+                if update.download_and_install(|_, _| {}, || {}).await.is_ok() {
+                    stop_sidecar(&slot_for_restart);
+                    handle.restart();
+                }
+            });
+
             Ok(())
         })
         .build(tauri::generate_context!())

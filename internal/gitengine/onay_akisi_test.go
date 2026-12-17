@@ -1,6 +1,7 @@
 package gitengine
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -174,4 +175,39 @@ func TestFreshHeadBranchWithDirtyFilesIsNotALeftover(t *testing.T) {
 		}
 	}
 	t.Fatal("HEAD dalı (taze) listelenmeli")
+}
+
+func TestStagePathHandlesTrackedButGitignoredFile(t *testing.T) {
+	dir, run := newTempRepo(t)
+	if err := os.MkdirAll(filepath.Join(dir, "build"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "build", "app.bin"), []byte("v1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "build/app.bin")
+	run("commit", "-qm", "track build artifact")
+	// Şimdi build/ .gitignore'a ekleniyor ama build/app.bin hâlâ tracked:
+	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("build/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "build", "app.bin"), []byte("v2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "build", "untracked.bin"), []byte("u\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := stagePath(context.Background(), dir, "build/app.bin"); err != nil {
+		t.Fatalf("tracked-but-gitignored file should stage via git add -u: %v", err)
+	}
+	if err := stagePath(context.Background(), dir, "build/untracked.bin"); err == nil {
+		t.Fatal("untracked gitignored file must STILL be rejected")
+	}
+
+	// `git rm --cached` ile silinmiş ama diskte hâlâ duran gitignored dosya:
+	run("rm", "--cached", "build/app.bin")
+	if err := stagePath(context.Background(), dir, "build/app.bin"); err != nil {
+		t.Fatalf("staged git rm --cached deletion must be preserved even when file exists on disk: %v", err)
+	}
 }

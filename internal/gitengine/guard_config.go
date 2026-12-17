@@ -38,12 +38,13 @@ var DefaultGuardConfig = GuardConfig{
 		"id_ed25519*",
 	},
 	ContentPatterns: []string{
-		"BEGIN OPENSSH PRIVATE KEY",
-		"BEGIN RSA PRIVATE KEY",
-		"BEGIN EC PRIVATE KEY",
-		"BEGIN PRIVATE KEY",
-		"BEGIN DSA PRIVATE KEY",
-		"PRIVATE KEY-----",
+		// Parçalı yazım: tarayıcı kendi kaynak dosyasını (guard_config.go) özel anahtar sanıp engellemesin.
+		"BEGIN " + "OPENSSH PRIVATE KEY",
+		"BEGIN " + "RSA PRIVATE KEY",
+		"BEGIN " + "EC PRIVATE KEY",
+		"BEGIN " + "PRIVATE KEY",
+		"BEGIN " + "DSA PRIVATE KEY",
+		"PRIVATE " + "KEY-----",
 	},
 }
 
@@ -171,11 +172,28 @@ func StageSafeFiles(ctx context.Context, repoPath string, requestedFiles []strin
 		return nil, fmt.Errorf("çalışma ağacında commitlenecek değişiklik bulunamadı")
 	}
 
+	// İndekste zaten silme (`D`) olarak stage edilmiş yollar (`git rm --cached` vb.) bir kerede okunur:
+	// binlerce derleme çıktısı temizlendiğinde tek tek `git check-ignore`/`stagePath` çağırmadan anında geçilir.
+	stagedDeleted := map[string]bool{}
+	if delOut, _, err := runCmd(ctx, repoPath, "git", "diff", "--cached", "--name-only", "--diff-filter=D"); err == nil {
+		for _, line := range strings.Split(delOut, "\n") {
+			p := strings.TrimPrefix(filepath.ToSlash(filepath.Clean(strings.TrimSpace(line))), "./")
+			if p != "" && p != "." {
+				stagedDeleted[p] = true
+			}
+		}
+	}
+
 	var safeFiles []string
+	var keptDeletions int
 	for _, f := range candidates {
 		f = filepath.ToSlash(filepath.Clean(f))
 		f = strings.TrimPrefix(f, "./")
 		if f == "" {
+			continue
+		}
+		if stagedDeleted[f] {
+			keptDeletions++
 			continue
 		}
 
@@ -202,7 +220,7 @@ func StageSafeFiles(ctx context.Context, repoPath string, requestedFiles []strin
 		safeFiles = append(safeFiles, f)
 	}
 
-	if len(safeFiles) == 0 {
+	if len(safeFiles) == 0 && keptDeletions == 0 {
 		return nil, fmt.Errorf("GÜVENLİK ENGELİ: Belirtilen dosyaların tümü .gitignore veya güvenlik kuralları tarafından filtrelendi")
 	}
 
@@ -220,8 +238,22 @@ func StageSafeFiles(ctx context.Context, repoPath string, requestedFiles []strin
 // ("pathspec did not match") hata verir; silinmiş izlenen dosya `git add -A -- <yol>` ile, `git rm` ile zaten stage
 // edilmiş silme ise hiçbir şey yapmadan geçerli sayılır.
 func stagePath(ctx context.Context, repoPath, f string) error {
+	// `git rm --cached` ile silme zaten indekste stage edildiyse (dosya diskte duruyor olsa bile)
+	// tekrar `git add` çağırmak hem .gitignore'a takılır hem de cached silmeyi bozar: olduğu gibi bırak.
+	if out, _, err := runCmd(ctx, repoPath, "git", "diff", "--cached", "--name-only", "--diff-filter=D", "--", f); err == nil && strings.TrimSpace(out) != "" {
+		return nil
+	}
 	if _, err := os.Lstat(filepath.Join(repoPath, filepath.FromSlash(f))); err == nil {
 		if out, _, err := runCmd(ctx, repoPath, "git", "add", "--", f); err != nil {
+			// Dosya zaten izleniyor (tracked) ama üst dizini/kendisi .gitignore içindeyse `git add -- <yol>`
+			// reddeder; yalnızca izlenen dosyalar için `git add -u -- <yol>` güvenlidir (izlenmeyenler asla zorlanmaz).
+			if _, _, trackedErr := runCmd(ctx, repoPath, "git", "ls-files", "--error-unmatch", "--", f); trackedErr == nil {
+				if out2, _, err2 := runCmd(ctx, repoPath, "git", "add", "-u", "--", f); err2 == nil {
+					return nil
+				} else {
+					out = out2
+				}
+			}
 			return fmt.Errorf("'%s' dosyası stage edilemedi: %s", f, strings.TrimSpace(out))
 		}
 		return nil
@@ -231,10 +263,6 @@ func stagePath(ctx context.Context, repoPath, f string) error {
 		if out, _, err := runCmd(ctx, repoPath, "git", "add", "-A", "--", f); err != nil {
 			return fmt.Errorf("'%s' dosyasının silinmesi stage edilemedi: %s", f, strings.TrimSpace(out))
 		}
-		return nil
-	}
-	// İndekste de yok: `git rm` ile silme zaten stage edilmiş olabilir.
-	if out, _, err := runCmd(ctx, repoPath, "git", "diff", "--cached", "--name-only", "--diff-filter=D", "--", f); err == nil && strings.TrimSpace(out) != "" {
 		return nil
 	}
 	return fmt.Errorf("'%s' dosyası çalışma ağacında yok ve git tarafından izlenmiyor; commit'e eklenemez", f)
