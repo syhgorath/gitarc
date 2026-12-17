@@ -8,7 +8,7 @@
 .DS_Store
 .idea/
 .vscode/
-dist/
+/dist/
 
 # Desktop (Tauri) build outputs & sidecar binaries
 desktop/node_modules/
