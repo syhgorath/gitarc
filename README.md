@@ -12,7 +12,7 @@
 
 ![GitArc cockpit: parabolic rails, KPI chips, and bottom dock](docs/screenshots/kokpit.svg)
 
-> **Status: early / experimental.** GitArc is a personal tool built by a single developer; it is still evolving and may have rough edges. Prebuilt/signed binaries are not published yet—build from source. The UI supports **Turkish and English** (toggle via `TR/EN` in the top bar; some server messages are still Turkish). Real-world GitHub usage has so far been limited to the author's own repositories; most tests run against a fake `gh` stub.
+> **Status: active beta.** GitArc is built and maintained independently; **signed 5-platform CLI binaries** and **native desktop installers** (macOS `.dmg`, Windows `.msi`/`-setup.exe`, Linux `.deb`/`.AppImage` with built-in signed updates) are published on [GitHub Releases](https://github.com/syhgorath/gitarc/releases). The UI supports **English (default) and Turkish** (`EN/TR` toggle in the top bar).
 >
 > **Try it safely:** open the [live demo](https://syhgorath.github.io/gitarc/) or run `./gitarc -repo sim` (touches no real repository). On real repos, mutating actions like push/merge always require your confirmation; `--force` push is never used. If something breaks, please [open an issue](https://github.com/syhgorath/gitarc/issues).
 
@@ -56,8 +56,8 @@ The `🛡️ main Protected` button distinguishes `Active`, `Unprotected`, and `
 ### Local remnants & fresh local branches
 Unpushed local branches sit on the lower rail (`Uncommitted · No PR`, `Committed · No PR`, `Unpushed · PR exists`). Merged branches that still have a local copy show `💻 Local` + `🧹`; clean merged green pills hide `🧹`.
 
-### Error Radar & bottom dock
-CI failures, merge conflicts, Cross-PR file collisions, `origin: gone` remnants, and rejected action errors appear as full-width cards with affected files, condensed CI failure snippets, copyable terminal commands, and one-click actions.
+### Error Radar & 2-column bottom dock
+The streamlined 2-column bottom dock pairs **Branch & CI/CD** actions on the left with a wide **Radar & Logs** panel on the right. CI failures (both PR and `main`/tag workflows), merge conflicts, Cross-PR file collisions, `origin: gone` remnants, forgotten `git stash` entries (with diff view & drop), rejected action errors, and missing environment prerequisites (`gh` CLI, `gh auth login`, `git >= 2.38`) appear as full-width cards with condensed logs, copyable commands, and 1-click **🤖 Copy AI Prompt**.
 
 ![Error radar: CI failure card, steps, and live diff](docs/screenshots/hata-radari.png)
 
@@ -66,8 +66,11 @@ Selecting a merged branch shows the real GitHub PR title, body, author, and per-
 
 ![Merged PR details and changed files](docs/screenshots/birlesmis-pr-detay.svg)
 
-### Post-merge `main` CI
-The `main CI` badge in the top bar tracks workflows running on `origin/<defaultBranch>` after a merge (`⏳ running` / `✓` / `❌ failing`). Stale green from a previous commit is never shown for a fresh tip.
+### Post-merge `main` & release CI
+The `main CI` badge in the top bar tracks workflows running on the spine tip (`origin/<defaultBranch>` and matching `v*` tag workflows like `Desktop Packages` / `Release Artifacts`) with per-check status, condensed failure logs, Error Radar alerts, and MCP `gitarc_ci_failure_digest` integration. Stale green from a previous commit is never shown for a fresh tip.
+
+### Release Studio & signed self-updates
+The `🏷️ Release` modal supports three modes: **Tag & GitHub Release**, **Release PR (CHANGELOG)**, and **Custom Script (`.gitarc.json`)** with local `ssh-ed25519` signing. Both the standalone CLI (`internal/selfupdate` via embedded `release_signers`) and the native Tauri v2 desktop app (`tauri-plugin-updater` via signed `latest.json`) verify cryptographic signatures before installing updates.
 
 ### Conflict Resolution Studio
 Conflicting files render side-by-side: real 3-way `git merge-file` hunks on the left (**current**) and live preview on the right (**result**), with file-type-aware `★ RECOMMENDED` strategies (`union`, `ours`, `theirs`, or manual edit). Resolution runs in an isolated temporary `git worktree` and passes `go vet ./...` (when `go.mod` exists) before pushing—never touching your dirty working directory.
@@ -75,7 +78,7 @@ Conflicting files render side-by-side: real 3-way `git merge-file` hunks on the 
 ![Conflict Resolution Studio](docs/screenshots/cakisma-studyosu.svg)
 
 ### Interactive tour & Light/Dark theme
-`🎓` launches a 5-step spotlight tour; `◐` switches between dark and light themes; `TR/EN` switches interface language.
+`?` launches a 5-step bilingual spotlight tour; `◐` switches between dark and light themes; `EN/TR` switches interface language; clicking the version pill at top-left opens **Version & Updates** while `🛡️ main Protected` opens **Branch Protection**.
 
 ![Light theme](docs/screenshots/acik-tema.svg)
 
@@ -143,7 +146,7 @@ The `🔌 MCP` modal generates a ready-to-paste config using the running binary 
 | :--- | :--- |
 | `gitarc_status` | Cockpit status. Defaults to compact summary (`detail=compact`: active branch, dirty files, `unfinished` unpushed work, `recentErrors`, diagnostics, open PRs, queue run). Pass `branch=<name>` for full single-branch details or `detail=full` for the full snapshot |
 | `gitarc_check_conflicts` | Read-only `git merge-tree` conflict & Cross-PR collision report |
-| `gitarc_ci_failure_digest` | Condensed CI failure summary and local repro command |
+| `gitarc_ci_failure_digest` | Condensed CI failure summary (both open PRs and `main` / tag workflows), check statuses, and log excerpt |
 | `gitarc_sync_main` | Fast-forward `origin/main` without touching dirty files |
 | `gitarc_queue_plan` | Read-only in-memory sequential merge queue simulation |
 | `gitarc_update_branch_plan` / `gitarc_update_branch` | Plan & apply base-into-PR merge + push (**opt-in:** `GITARC_MCP_ALLOW_UPDATE=1` + plan `fingerprint`) |
@@ -176,6 +179,7 @@ for f in web/*.js web/modules/*.js; do node --check "$f"; done
 ```
 
 - Pure Go standard library (`go.mod` has zero external dependencies); `web/` is embedded via `//go:embed web`.
+- Native desktop shell lives in `desktop/` (Tauri v2 + Go sidecar): build locally with `npm --prefix desktop run build` (requires Rust + Node; core Go binary stays 100% zero-dependency).
 - Tests use real temporary Git repositories, a fake `gh` stub, and local bare remotes—no network access, never touches `~/.gitarc`.
 - Frontend pure logic is tested with Node's built-in test runner (`tests/js/*.test.mjs`, also executed by `go test`).
 

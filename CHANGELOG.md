@@ -5,6 +5,7 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 ## [Yayımlanmamış]
 
 ### Belgeler
+- **`README.md` ve `README.tr.md` güncel özelliklerle yenilendi:** İmzalı 5 platform CLI + 3 işletim sistemi masaüstü kurucuları, Tauri v2 otomatik güncelleyici, Release Stüdyosu, 2 kolonlu alt çekmece, `main`/etiket CI takibi, `?` tur düğmesi ve ayrılmış Sürüm / Dal Koruması pencereleri belgelendi.
 - **AGENTS.md: PR/commit akışı güncellendi:** Commit/push/PR GitArc'tan yapıldığı için yapay zekâ artık komut/PR metni bloğu vermez; PR başlığı ve gövdesi dalın CHANGELOG maddelerinden üretildiği için her değişiklikte temiz başlıklı bir madde yazılır (ayrıntı: AGENTS.md Bölüm 1).
 - **README: "ham / deneysel" durum notu ve `git` 2.38 gereksinimi:** şans eseri deneyen biri hazır sürüm/imzalı ikili olmadığını, arayüzün yalnızca Türkçe olduğunu, gerçek GitHub'da henüz sınırlı denendiğini ve güvenle nasıl deneyeceğini (canlı demo, `-repo sim`) baştan görür; `git merge-tree --write-tree` için gereken en düşük `git` sürümü yazıldı.
 - **MIT lisansı eklendi (`LICENSE`):** README "açık kaynak" diyordu ama repoda lisans dosyası yoktu (lisans yoksa varsayılan olarak tüm haklar saklıdır, kullanım/dağıtım izni yoktur). Metin KeyLab'ınkiyle aynı (MIT, © 2026 syhgorath); README'ye lisans rozeti ve "Lisans" bölümü eklendi.

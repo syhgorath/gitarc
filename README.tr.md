@@ -12,7 +12,7 @@
 
 ![GitArc kokpiti: parabolik raylar, KPI çipleri ve alt çekmece](docs/screenshots/kokpit.svg)
 
-> **Durum: ham / deneysel.** GitArc tek bir geliştiricinin kişisel aracıdır; hâlâ erken aşamadadır ve hata çıkarabilir. Hazır sürüm ya da imzalı ikili yoktur, kaynaktan derlenir. Arayüz **Türkçe ve İngilizce** destekler (üst çubuktaki `TR/EN` düğmesiyle değiştirilebilir; bazı sunucu mesajları hâlâ Türkçedir). Gerçek GitHub'da şimdilik yalnızca yazarın kendi depolarında kullanıldı; testlerin büyük kısmı sahte `gh` ile çalışır.
+> **Durum: aktif beta.** GitArc bağımsız olarak geliştirilmektedir; **SSH imzalı 5 platform CLI ikilileri** ve **yerel masaüstü kurucuları** (macOS `.dmg`, Windows `.msi`/`-setup.exe`, Linux `.deb`/`.AppImage` ve yerleşik imzalı otomatik güncelleme) [GitHub Releases](https://github.com/syhgorath/gitarc/releases) sayfasında yayınlanır. Arayüz **İngilizce (varsayılan) ve Türkçe** destekler (`EN/TR` düğmesi).
 >
 > **Güvenle denemek için:** önce [canlı demoyu](https://syhgorath.github.io/gitarc/) ya da `./gitarc -repo sim` (hiçbir depoya dokunmaz) açın. Gerçek depoda push/birleştirme gibi işlemler her zaman sizin onayınızla yapılır; zorla push (`--force`) yoktur. Bir şey ters giderse [issue açın](https://github.com/syhgorath/gitarc/issues).
 
@@ -60,8 +60,8 @@ Pushlanmamış yeni dal alt yarı-kürede mor kesikli yay olarak durur (`Yarım 
 ### Son İşlemler ve işlem hataları
 Alt çekmecedeki **Son İşlemler** sekmesi başarıyla tamamlanan işlemleri, **Hata Radarı** ise reddedilen yazan işlemleri (ör. `Merge başarısız`) kapatılabilir kartlar olarak, tekrar sayacıyla gösterir. Kuyruk koşusunun durması kritik karttır.
 
-### Hata Radarı ve alt çekmece
-CI hatası, çakışma, Cross-PR dosya çarpışması ve `origin: gone` kalıntıları tam genişlikte kartlarla listelenir. Kartlar etkilenen dosyaları, ayıklanmış CI hata logunu, kopyalanabilir terminal komutunu ve tek tıkla eylemleri (`CI Hatasını Gör`, `Çakışma Stüdyosu`, `Dalı Temizle`) içerir.
+### Hata Radarı ve 2 kolonlu alt çekmece
+Sadeleştirilmiş 2 kolonlu alt çekmecede solda **Dal & CI/CD** hızlı aksiyonları, sağda geniş **Radar & Log** alanı yer alır. PR ve `main`/etiket CI hataları, çakışmalar, Cross-PR dosya çarpışmaları, `origin: gone` kalıntıları, unutulmuş `git stash` kayıtları (içerik önizleme & silme), reddedilen işlem hataları ve ortam eksikleri (`gh` CLI, `gh auth login`, `git >= 2.38`) tam genişlikte kartlarla, kopyalanabilir komutlarla ve tek tık **🤖 AI İstemi Kopyala** düğmesiyle listelenir.
 
 ![Hata radarı: CI hatası kartı, adımlar ve canlı diff](docs/screenshots/hata-radari.png)
 
@@ -70,8 +70,11 @@ Birleşmiş bir dalı seçince GitHub'daki gerçek PR başlığı, açıklaması
 
 ![Birleşmiş PR detayı ve değişen dosyalar](docs/screenshots/birlesmis-pr-detay.svg)
 
-### Merge sonrası `main` testleri
-Üst çubuktaki `main CI` rozeti, birleştirdikten sonra omurgada çalışan testin sonucunu gösterir (`⏳ koşuyor` / `✓` / `❌ kırık`). Kırılırsa Hata Radarı'nda kritik bir kart belirir. Veri okunamıyorsa rozet gizlenir; GitArc hiçbir yerde sahte yeşil göstermez.
+### Merge sonrası `main` ve sürüm (tag) testleri
+Üst çubuktaki `main CI` rozeti, omurga ucunda (`origin/<varsayılan>` ve aynı commit'e atılan `v*` etiket iş akışları: `Desktop Packages`, `Release Artifacts`) çalışan testleri adım adım gösterir (`⏳ koşuyor` / `✓` / `❌ kırık`). Kırılırsa Hata Radarı'nda kritik kart belirir ve MCP `gitarc_ci_failure_digest` çıktısına da dahil olur. Veri okunamıyorsa rozet gizlenir; GitArc hiçbir yerde sahte yeşil göstermez.
+
+### Release Stüdyosu ve imzalı otomatik güncelleme
+`🏷️ Release` penceresi üç modu destekler: **Tag & GitHub Release**, **Release PR (CHANGELOG)** ve yerel `ssh-ed25519` imzalamalı **Özel Script (`.gitarc.json`)**. Hem CLI ikilisi (`internal/selfupdate` + gömülü `release_signers`) hem de Tauri v2 masaüstü uygulaması (`tauri-plugin-updater` + imzalı `latest.json`) kurulumdan önce kriptografik imzayı doğrular.
 
 ### Çakışma Çözüm Stüdyosu
 Çakışan dosyalar sol tarafta (**şu an olan**) gerçek 3 yollu `git merge-file` blokları, sağ tarafta (**olacak olan**) canlı önizleme olarak yan yana gösterilir. Dosya türüne göre `★ ÖNERİLEN` strateji sunulur: `union`, `ours`, `theirs` veya elle/AI düzenleme. Çözüm, çalışma ağacınıza dokunmadan geçici bir `git worktree` içinde uygulanır; `go.mod` varsa `go vet ./...` geçmeden pushlanmaz.
@@ -79,7 +82,7 @@ Birleşmiş bir dalı seçince GitHub'daki gerçek PR başlığı, açıklaması
 ![Çakışma Çözüm Stüdyosu](docs/screenshots/cakisma-studyosu.svg)
 
 ### Etkileşimli tur
-`🎓 Tur` düğmesi, kokpitin bölümlerini adım adım tanıtan 5 adımlı bir rehber açar.
+`?` düğmesi, kokpitin bölümlerini adım adım tanıtan iki dilli 5 adımlı bir rehber açar; sol üstteki sürüm rozeti **Sürüm & Güncelleme**, `🛡️ main Korumalı` düğmesi ise **Dal Koruması** penceresini açar.
 
 ![Kokpit turu](docs/screenshots/kokpit-turu.svg)
 
@@ -189,7 +192,7 @@ Arayüzdeki `🔌 MCP` düğmesi yapılandırmayı (çalışan GitArc ikilisinin
 | :--- | :--- |
 | `gitarc_status` | Kokpit durumu. **Varsayılan KISA özet** (`detail=compact`: aktif dal, kirli dosyalar, koruma/main CI, açık PR başına tek satır, tanılama, çalışan kuyruk koşusu; ~2 bin karakter). Tek dalın ayrıntısı için `branch=<ad>` (PR gövdesi, dosyalar, taslak PR); bugünkü tam döküm için `detail=full` (~11 kat büyük) |
 | `gitarc_check_conflicts` | `git merge-tree` çakışma ve Cross-PR kesişim raporu |
-| `gitarc_ci_failure_digest` | Gürültüsüz CI hata özeti ve yerel repro komutu |
+| `gitarc_ci_failure_digest` | Açık PR'lar ve `main`/etiket iş akışları için gürültüsüz CI hata özeti, check durumları ve log kesiti |
 | `gitarc_sync_main` | Çalışma dizinini bozmadan `origin/main` eşitleme |
 | `gitarc_queue_plan` | **Merge kuyruğu planı** (salt okunur): seçilen PR'ları verilen sırayla `main`'e birleştirilmiş gibi bellekte simüle eder; her PR öncekiler birleşmiş olarak denenir. Hangi PR'ın çakıştığını, nedenini, kuyruğun nerede durduğunu ve tahmini CI tur sayısını söyler; hiçbir şey birleştirmez/güncellemez/push etmez |
 | `gitarc_update_branch_plan` | Bir PR dalını ana dala göre güncellemenin planı (ana dalı dalın içine merge): `ready` / `up_to_date` / `conflict` / `blocked`; dalın ve ana dalın ucundan oluşan `fingerprint` (salt okunur) |
@@ -232,6 +235,7 @@ for f in web/*.js web/modules/*.js; do node --check "$f"; done
 ```
 
 - Yalnızca Go standart kütüphanesi kullanılır; `web/` dizini `//go:embed` ile ikiliye gömülür (arayüz değişikliğinden sonra yeniden derleyin).
+- Yerel masaüstü kabuğu `desktop/` altındadır (Tauri v2 + Go sidecar): yerelde `npm --prefix desktop run build` ile derlenir (Rust + Node gerekir; kök Go ikilisi %100 sıfır bağımlılık kalır).
 - Testler gerçek geçici Git depoları, sahte bir `gh` ikilisi ve yerel bare uzak depolarla çalışır; ağa veya gerçek GitHub hesabına dokunmaz, `~/.gitarc` dizinini de kirletmez.
 - Arayüzün saf kuralları (yerleşim, süzgeç, kapsül kararları, kaydırma/yakınlaştırma) için Node'un yerleşik test koşucusuyla yazılmış testler (`tests/js/`) `go test` içinden de çalışır (node kuruluysa).
 
