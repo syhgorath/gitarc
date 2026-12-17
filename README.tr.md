@@ -127,7 +127,18 @@ Birleşmiş bir dalı seçince GitHub'daki gerçek PR başlığı, açıklaması
 
 ## Hızlı başlangıç
 
-**İndirme:** Hazır (derlenmiş) ikili henüz yayınlanmıyor; [Releases](https://github.com/syhgorath/gitarc/releases) sayfasındaki arşivler yalnızca kaynak koddur. Kaynaktan derlemek için:
+### Masaüstü uygulaması (macOS / Windows / Linux)
+[Releases](https://github.com/syhgorath/gitarc/releases) sayfasından işletim sisteminize uygun paketi indirin (macOS `.dmg`, Windows `.msi`/`.exe`, Linux `.deb`/`.AppImage`) — Go, Node veya Rust kurmanız gerekmez.
+
+- **macOS (ilk açılış):** Paketler henüz Apple notarization sertifikalı değildir. Gatekeeper engellerse `GitArc.app` üzerine **sağ tık → Aç** deyin veya terminalde bir kez çalıştırın:
+  ```bash
+  xattr -cr /Applications/GitArc.app
+  ```
+- **Windows (ilk açılış):** SmartScreen *"Windows kişisel bilgisayarınızı korudu"* uyarısı verirse **Ek bilgi → Yine de çalıştır** seçin.
+- **Linux:** `.deb` için `sudo apt install ./GitArc_*.deb`, `.AppImage` için `chmod +x GitArc_*.AppImage && ./GitArc_*.AppImage`.
+- **Ön koşullar:** **`git` 2.38+** (çakışma/kuyruk planı için) ve GitHub PR/CI/koruma özellikleri için [`gh` CLI](https://cli.github.com/) (`gh auth login`). `gh` kurulu değilse, oturumu kapalıysa veya `git` 2.38 altındaysa GitArc bunu doğrudan **Hata Radarı**'nda kurulum/giriş komutuyla birlikte bildirir; yerel Git özellikleri çalışmaya devam eder.
+
+### Kaynaktan derleme (CLI / MCP / Team Server)
 
 ```bash
 git clone https://github.com/syhgorath/gitarc.git && cd gitarc && go build -o gitarc .

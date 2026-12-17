@@ -314,6 +314,8 @@ func CollectLiveRepo(repoID, repoName, repoPath string, repos []model.RepoOption
 	}
 
 	cfg := LoadGuardConfig(repoPath)
+	syncSteps := syncStepsFor(repoPath)
+	diags = append(diags, envPrereqDiagnostics(ctx, syncSteps)...)
 
 	return model.CockpitSnapshot{
 		Repo: model.RepoMeta{
@@ -339,7 +341,7 @@ func CollectLiveRepo(repoID, repoName, repoPath string, repos []model.RepoOption
 			ProtectionState:   protectionState,
 			ProtectionSummary: protectionSummary,
 			MainCI:            mainCIFor(repoPath),
-			SyncSteps:         syncStepsFor(repoPath),
+			SyncSteps:         syncSteps,
 			AppVersion:        AppVersion,
 			CacheHits:         cacheHits,
 			SecretPatterns:    cfg.SecretPatterns,
