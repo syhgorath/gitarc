@@ -14,6 +14,9 @@ if (!env.TAURI_SIGNING_PRIVATE_KEY) {
   try {
     if (fs.existsSync(defaultKeyPath)) {
       env.TAURI_SIGNING_PRIVATE_KEY = fs.readFileSync(defaultKeyPath, 'utf8').trim();
+      if (env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD === undefined) {
+        env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD = '';
+      }
     }
   } catch {
     // Key file exists on host but is not readable in this environment; fall back to unsigned build.
