@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"gitarc/internal/model"
 )
@@ -72,6 +73,39 @@ func TestApplyTagRunsToReleaseStatusPrioritizesFailureOverRunning(t *testing.T) 
 	applyTagRunsToReleaseStatus(rel, raw)
 	if rel.CIState != "FAILURE" {
 		t.Fatalf("expected FAILURE to take precedence over RUNNING, got %q", rel.CIState)
+	}
+}
+
+func TestQueueRunSimDoesNotBlockWhenHeadIsEmptyInSimulation(t *testing.T) {
+	mgr := NewManager("")
+	// Fix CI on br-open-422 and br-open-424 so simulation queue runs update -> merge cleanly
+	if _, err := mgr.FixCI("br-open-422"); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := mgr.QueueRunPlan([]string{"br-open-422"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Items) == 0 || plan.Fingerprint == "" {
+		t.Fatalf("expected ready sim queue plan, got %+v", plan)
+	}
+	if _, err := mgr.StartQueueRun([]string{"br-open-422"}, plan.Fingerprint); err != nil {
+		t.Fatal(err)
+	}
+	// Wait briefly for simulation run to finish
+	var st *model.QueueRun
+	for i := 0; i < 50; i++ {
+		st, err = mgr.QueueRunStatus()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st != nil && st.Status != "running" {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if st == nil || st.Status == "blocked" {
+		t.Fatalf("expected simulation queue run not to block on empty sim head, got %+v", st)
 	}
 }
 

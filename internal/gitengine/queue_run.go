@@ -107,7 +107,7 @@ outer:
 				waitStart, lastWait = d.now(), ""
 				if plan.Action == "update" {
 					nextHead := d.head(it.BranchID)
-					if nextHead == "" {
+					if expected[it.BranchID] != "" && nextHead == "" {
 						return queueRunOutcome{"blocked", fmt.Sprintf("%s güncellendi ancak yeni dal ucu okunamadı; güvenlik için durduruldu", label(it))}
 					}
 					expected[it.BranchID] = nextHead
