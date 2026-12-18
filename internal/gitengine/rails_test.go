@@ -29,8 +29,8 @@ func TestDiscoverEnvironmentRailsAndPRIsolation(t *testing.T) {
 	}
 
 	betaPRs := filterOpenPRsForActiveRail(allPRs, "beta", rails)
-	if len(betaPRs) != 1 || betaPRs["feat/beta-ui"].Number != 10 {
-		t.Fatalf("beta rail must only include PRs targeting beta (excluding cross-rail promotion PR), got: %+v", betaPRs)
+	if len(betaPRs) != 2 || betaPRs["feat/beta-ui"].Number != 10 || betaPRs["develop"].Number != 12 {
+		t.Fatalf("beta rail must include both feature PRs and incoming promotion PRs targeting beta, got: %+v", betaPRs)
 	}
 
 	devPRs := filterOpenPRsForActiveRail(allPRs, "develop", rails)
@@ -84,5 +84,54 @@ func TestCollectMultiRailsBuildsPassiveTracksAndCrossRailLinks(t *testing.T) {
 	}
 	if !hasIncomingMerge || !hasOutgoingPR {
 		t.Fatalf("expected incoming develop->beta merge and outgoing beta->main PR #42, got links: %+v", links)
+	}
+}
+
+func TestCollectMultiRailsIgnoresSharedHistoryMerges(t *testing.T) {
+	dir, run := newTempRepo(t)
+
+	// Create a feature merge on main BEFORE beta is branched from main.
+	run("checkout", "-b", "feat/old")
+	if err := os.WriteFile(filepath.Join(dir, "old.txt"), []byte("old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "old.txt")
+	run("commit", "-qm", "feat: old")
+	run("checkout", "main")
+	run("merge", "--no-ff", "feat/old", "-m", "Merge pull request #1 from feat/old")
+
+	// Now branch beta from main (same shared history).
+	run("branch", "beta")
+
+	_, links := collectMultiRails(context.Background(), dir, "", "beta", []string{"main", "beta"}, nil, nil)
+	if len(links) != 0 {
+		t.Fatalf("freshly branched beta shares history with main and must produce 0 cross-rail bridges, got: %+v", links)
+	}
+}
+
+func TestCreateChannelLiveAndValidation(t *testing.T) {
+	dir, _ := newTempRepo(t)
+	mgr := NewManager(dir)
+
+	// Reject non-long-lived names
+	if _, err := mgr.CreateChannel("feat/random"); err == nil {
+		t.Fatalf("expected CreateChannel to reject non-long-lived branch name")
+	}
+
+	// Create beta channel cleanly without changing HEAD
+	snap, err := mgr.CreateChannel("beta")
+	if err != nil {
+		t.Fatalf("CreateChannel(beta) failed: %v", err)
+	}
+	if snap.Repo.CurrentBranch != "main" {
+		t.Fatalf("CreateChannel must not switch HEAD; expected main, got %q", snap.Repo.CurrentBranch)
+	}
+	if len(snap.Repo.Tracks) < 2 {
+		t.Fatalf("expected at least 2 rail tracks (main + beta), got %+v", snap.Repo.Tracks)
+	}
+
+	// Duplicate channel must fail
+	if _, err := mgr.CreateChannel("beta"); err == nil {
+		t.Fatalf("expected duplicate CreateChannel(beta) to fail")
 	}
 }

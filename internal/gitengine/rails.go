@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"gitarc/internal/model"
 )
@@ -83,10 +84,6 @@ func filterOpenPRsForActiveRail(allPRs map[string]model.PRStatus, activeRail str
 	for head, pr := range allPRs {
 		// If the PR explicitly targets another known environment rail, hide it from this rail's parabolas.
 		if pr.BaseRef != "" && pr.BaseRef != activeRail && railSet[pr.BaseRef] {
-			continue
-		}
-		// If the PR is a cross-rail promotion PR (e.g. develop -> beta), show it as a CrossRailLink bridge, not a normal branch parabola.
-		if railSet[head] && pr.BaseRef == activeRail {
 			continue
 		}
 		filtered[head] = pr
@@ -206,15 +203,14 @@ func collectMultiRails(ctx context.Context, repoPath, remoteName, activeRail str
 		}
 
 		// Up to 8 compact nodes for the passive rail.
-		if logOut, _, err := runCmd(ctx, repoPath, "git", "log", pRef, "-n", "8", "--first-parent", "--format=%H%x1f%h%x1f%s%x1f%P"); err == nil {
+		if logOut, _, err := runCmd(ctx, repoPath, "git", "log", pRef, "-n", "8", "--first-parent", "--format=%H%x1f%h%x1f%s"); err == nil {
 			var pNodes []model.CommitNode
-			var pMergeSecondParents []struct{ mergeShort, parent2 string }
 			for _, line := range strings.Split(strings.TrimSpace(logOut), "\n") {
 				if strings.TrimSpace(line) == "" {
 					continue
 				}
 				f := strings.Split(line, "\x1f")
-				if len(f) < 4 {
+				if len(f) < 3 {
 					continue
 				}
 				pNodes = append(pNodes, model.CommitNode{
@@ -222,13 +218,6 @@ func collectMultiRails(ctx context.Context, repoPath, remoteName, activeRail str
 					ShortSHA: strings.TrimSpace(f[1]),
 					Subject:  strings.TrimSpace(f[2]),
 				})
-				parents := strings.Fields(strings.TrimSpace(f[3]))
-				if len(parents) >= 2 {
-					pMergeSecondParents = append(pMergeSecondParents, struct{ mergeShort, parent2 string }{
-						mergeShort: strings.TrimSpace(f[1]),
-						parent2:    parents[1],
-					})
-				}
 			}
 			// Reverse to chronological left-to-right order.
 			for a, b := 0, len(pNodes)-1; a < b; a, b = a+1, b-1 {
@@ -238,24 +227,37 @@ func collectMultiRails(ctx context.Context, repoPath, remoteName, activeRail str
 				pNodes[idx].SpineIndex = idx
 			}
 			track.Nodes = pNodes
+		}
 
-			// Detect outgoing merges (activeRail merged into passive rail r).
+		// Detect outgoing merges (activeRail merged into passive rail r).
+		// Only inspect commits exclusively on pRef (activeRef..pRef) so shared ancestor merges
+		// from before the branches diverged never produce false cross-rail bridges.
+		if logOut, _, err := runCmd(ctx, repoPath, "git", "log", activeRef+".."+pRef, "-n", "8", "--first-parent", "--merges", "--format=%h%x1f%P"); err == nil {
 			outCount := 0
-			for _, pm := range pMergeSecondParents {
-				if outCount >= 2 {
-					break
+			for _, line := range strings.Split(strings.TrimSpace(logOut), "\n") {
+				if outCount >= 2 || strings.TrimSpace(line) == "" {
+					continue
 				}
-				if _, _, err := runCmd(ctx, repoPath, "git", "merge-base", "--is-ancestor", pm.parent2, activeRef); err == nil {
-					shortP2 := pm.parent2
+				f := strings.Split(line, "\x1f")
+				if len(f) < 2 {
+					continue
+				}
+				parents := strings.Fields(strings.TrimSpace(f[1]))
+				if len(parents) < 2 {
+					continue
+				}
+				p2 := parents[1]
+				if _, _, err := runCmd(ctx, repoPath, "git", "merge-base", "--is-ancestor", p2, activeRef); err == nil {
+					shortP2 := p2
 					if len(shortP2) > 7 {
 						shortP2 = shortP2[:7]
 					}
 					addLink(model.CrossRailLink{
-						ID:        fmt.Sprintf("merge-out-%s-%s-%s", activeRail, r, pm.mergeShort),
+						ID:        fmt.Sprintf("merge-out-%s-%s-%s", activeRail, r, strings.TrimSpace(f[0])),
 						FromRail:  activeRail,
 						ToRail:    r,
 						FromSHA:   shortP2,
-						ToSHA:     pm.mergeShort,
+						ToSHA:     strings.TrimSpace(f[0]),
 						Direction: "outgoing",
 						State:     "merged",
 						Label:     fmt.Sprintf("%s → %s", activeRail, r),
@@ -266,7 +268,8 @@ func collectMultiRails(ctx context.Context, repoPath, remoteName, activeRail str
 		}
 
 		// Detect incoming merges (passive rail r merged into activeRail).
-		if logOut, _, err := runCmd(ctx, repoPath, "git", "log", activeRef, "-n", "12", "--first-parent", "--merges", "--format=%h%x1f%P"); err == nil {
+		// Only inspect commits exclusively on activeRef (pRef..activeRef) to ignore shared history.
+		if logOut, _, err := runCmd(ctx, repoPath, "git", "log", pRef+".."+activeRef, "-n", "12", "--first-parent", "--merges", "--format=%h%x1f%P"); err == nil {
 			inCount := 0
 			for _, line := range strings.Split(strings.TrimSpace(logOut), "\n") {
 				if inCount >= 2 || strings.TrimSpace(line) == "" {
@@ -346,4 +349,55 @@ func simEnterpriseTracks(repo model.RepoMeta, nodes []model.CommitNode) ([]model
 		},
 	}
 	return tracks, links
+}
+
+// CreateChannel creates a new long-lived environment rail (e.g. beta, develop, staging) from the
+// active base branch without touching the working tree HEAD, and pushes it to the remote if configured.
+func (m *Manager) CreateChannel(name string) (model.CockpitSnapshot, error) {
+	name = strings.TrimSpace(name)
+	if err := validateBranchName(name); err != nil {
+		return model.CockpitSnapshot{}, err
+	}
+	if !IsLongLivedBranch(name, "") {
+		return model.CockpitSnapshot{}, fmt.Errorf("'%s' geçerli bir uzun ömürlü ortam kanalı değil (örn. beta, develop, staging)", name)
+	}
+	live, ok := m.activeLiveRepo()
+	if !ok || live == nil {
+		return model.CockpitSnapshot{}, fmt.Errorf("simülasyonda yeni ortam kanalı oluşturulamaz; gerçek bir proje açın")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	if _, _, err := runCmd(ctx, live.path, "git", "show-ref", "--verify", "--quiet", "refs/heads/"+name); err == nil {
+		return model.CockpitSnapshot{}, fmt.Errorf("'%s' kanalı yerelde zaten mevcut", name)
+	}
+
+	defBranch := detectDefaultBranch(ctx, live.path)
+	if defBranch == "" {
+		defBranch = "HEAD"
+	}
+	remote := pushRemoteFor(ctx, live.path, "")
+	baseRef := defBranch
+	if remote != "" {
+		if _, _, err := runCmd(ctx, live.path, "git", "show-ref", "--verify", "--quiet", "refs/remotes/"+remote+"/"+defBranch); err == nil {
+			baseRef = remote + "/" + defBranch
+		}
+	}
+
+	if out, _, err := runCmd(ctx, live.path, "git", "branch", name, baseRef); err != nil {
+		return model.CockpitSnapshot{}, fmt.Errorf("'%s' kanalı oluşturulamadı: %s", name, shortErr(out, err))
+	}
+	if remote != "" {
+		if out, _, err := runCmd(ctx, live.path, "git", "push", "-u", remote, name); err != nil {
+			m.recordLog("warn", "Kanal Oluştur", name, fmt.Sprintf("yerel oluşturuldu ama '%s' uzağına pushlanamadı: %s", remote, shortErr(out, err)), "")
+		} else {
+			m.recordLog("ok", "Kanal Oluştur", name, fmt.Sprintf("'%s' kanalı '%s' üzerinden oluşturuldu ve %s/%s olarak pushlandı", name, defBranch, remote, name), "")
+		}
+	} else {
+		m.recordLog("ok", "Kanal Oluştur", name, fmt.Sprintf("'%s' kanalı '%s' üzerinden yerelde oluşturuldu", name, defBranch), "")
+	}
+
+	InvalidateGHCache(live.path)
+	return m.Snapshot()
 }

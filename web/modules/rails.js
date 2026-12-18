@@ -109,35 +109,80 @@ export function setupBasePicker() {
   });
 }
 
+const STANDARD_CHANNELS = ['beta', 'develop', 'staging'];
+
+export function missingChannelsFor(repo) {
+  if (!repo || repo.mode !== 'live') return [];
+  const existing = new Set((repo.tracks || []).map((t) => String(t.name || '').toLowerCase()));
+  const def = String(repo.defaultBranch || '').toLowerCase();
+  if (def) existing.add(def);
+  (repo.baseCandidates || []).forEach((c) => existing.add(String(c || '').toLowerCase()));
+  return STANDARD_CHANNELS.filter((ch) => !existing.has(ch));
+}
+
 export function renderRailTracksBar(callbacks = {}) {
   const bar = document.getElementById('rail-tracks-bar');
   if (!bar) return;
-  const tracks = state.snapshot?.repo?.tracks || [];
-  if (tracks.length < 2) {
+  const repo = state.snapshot?.repo;
+  const tracks = repo?.tracks || [];
+  const missing = missingChannelsFor(repo);
+  if (tracks.length < 2 && missing.length === 0) {
     bar.hidden = true;
     bar.innerHTML = '';
     return;
   }
   bar.hidden = false;
   bar.innerHTML = '';
-  tracks.forEach((tr) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `rail-track-pill tone-${tr.tone || 'sky'}${tr.active ? ' active' : ''}`;
-    btn.setAttribute('role', 'tab');
-    btn.setAttribute('aria-selected', String(Boolean(tr.active)));
-    const delta = tr.aheadBase > 0 ? ` ↑${tr.aheadBase}` : '';
-    const prs = tr.openPrs > 0 ? ` · ${tr.openPrs} PR` : '';
-    btn.textContent = `${tr.active ? '● ' : ''}${tr.name}${delta}${prs}`;
-    btn.title = tr.active
-      ? `Aktif omurga: ${tr.name}`
-      : `${tr.name} rayını öne al (aktif omurga yap)`;
-    btn.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      if (!tr.active && callbacks.onSetBaseBranch) callbacks.onSetBaseBranch(tr.name);
+  if (tracks.length >= 2) {
+    tracks.forEach((tr) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `rail-track-pill tone-${tr.tone || 'sky'}${tr.active ? ' active' : ''}`;
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(Boolean(tr.active)));
+      const delta = tr.aheadBase > 0 ? ` ↑${tr.aheadBase}` : '';
+      const prs = tr.openPrs > 0 ? ` · ${tr.openPrs} PR` : '';
+      btn.textContent = `${tr.active ? '● ' : ''}${tr.name}${delta}${prs}`;
+      btn.title = tr.active
+        ? `Aktif omurga: ${tr.name}`
+        : `${tr.name} rayını öne al (aktif omurga yap)`;
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (!tr.active && callbacks.onSetBaseBranch) callbacks.onSetBaseBranch(tr.name);
+      });
+      bar.appendChild(btn);
     });
-    bar.appendChild(btn);
-  });
+  }
+
+  if (missing.length > 0 && callbacks.onCreateChannel) {
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'rail-track-pill rail-add-channel-btn';
+    addBtn.textContent = '+ Kanal';
+    addBtn.title = 'Yeni uzun ömürlü ortam kanalı ekle (beta / develop / staging)';
+    const picker = document.createElement('span');
+    picker.className = 'rail-channel-picker';
+    picker.hidden = true;
+    missing.forEach((ch) => {
+      const chBtn = document.createElement('button');
+      chBtn.type = 'button';
+      chBtn.className = 'rail-track-pill rail-channel-opt';
+      chBtn.textContent = `+ ${ch}`;
+      chBtn.title = `'${ch}' uzun ömürlü ortam kanalını oluştur ve origin'e pushla`;
+      chBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        picker.hidden = true;
+        callbacks.onCreateChannel(ch, chBtn);
+      });
+      picker.appendChild(chBtn);
+    });
+    addBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      picker.hidden = !picker.hidden;
+    });
+    bar.appendChild(addBtn);
+    bar.appendChild(picker);
+  }
 }
 
 export function renderRayPopovers(callbacks = {}) {

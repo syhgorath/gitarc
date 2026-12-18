@@ -4,7 +4,13 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+### Eklenenler
+- **Ortam kanalları (`beta` / `develop` / `staging`) için tek tıkla `+ Kanal` oluşturma ve tam CI desteği (`rails.go`, `rails.js`, `ci.yml`):** Tuval üstü ray çubuğuna çalışma ağacına dokunmadan yeni uzun ömürlü ortam kanalı açıp `origin`'e pushlayan `+ Kanal` (`POST /api/repo/channel`) eklendi; `.github/workflows/ci.yml` artık `main` yanında `beta` ve `develop` dallarında da aynı `go vet` / `-race` test / derleme kontrollerini çalıştırır.
+
 ### Düzeltilenler
+- **Raylar arası terfi PR'ları (`beta → main`, `develop → beta`) artık üst rayda tam PR kartı ve Birleştir düğmesiyle gösteriliyor (`rails.go`):** `filterOpenPRsForActiveRail` gelen çapraz ray PR'larını üst raydan gizlediği için açılan `beta → main` PR'ı `Committed · No PR` olarak alt rayda kalıp birleştirilemiyordu; artık hem üst rayda CI/Merge kartıyla hem de pasif rayda kesik geçiş köprüsüyle görünür.
+- **Çoklu raylı depolarda ortak geçmişten kaynaklı sahte çapraz geçiş köprüleri temizlendi (`rails.go`):** `collectMultiRails` artık yalnızca dallar ayrıldıktan sonraki merge commit'lerini (`activeRef..pRef` / `pRef..activeRef`) tarar; yeni açılan `beta` dalında üst üste binen sahte `main → beta` etiketleri kaldırıldı.
+- **Windows otomatik güncelleyici artık `.msi` paketini önceliklendiriyor (`desktop/scripts/gen-latest-json.mjs`):** NSIS `-setup.exe` mevcut MSI kurulumlarının üzerine güncellenirken hata verebildiği için `latest.json` üretiminde `.msi` / `.msi.zip` paketi `-setup.exe` önüne alındı.
 - **Çoklu ortam raylı (2+ uzun ömürlü dal: `main`/`beta`/`develop`) depolarda açılış çökmesi (`SPINE_START_X is not defined`) giderildi (`scene.js`):** `drawPassiveRail` ve `renderPassiveRailsAndLinks` içinde kullanılan `SPINE_START_X` sabiti `constants.js`'ten içe aktarılmadığı için 2+ raylı depolarda `renderSVG` `ReferenceError` fırlatıp uygulamayı bozuyordu; eksik içe aktarma eklendi ve çoklu ray çizim birim testi (`scene.test.mjs`) yazıldı.
 - **Masaüstü / yerel sunucuda sessizce GitHub Pages demosuna (`Offline Mode`) düşme hatası giderildi (`api.js`, `app.js`):** `LocalFallbackEngine` yalnızca gerçek statik ortamlarda (`file://` veya GitHub Pages) etkinleşir; `127.0.0.1` / `localhost` üzerinde çalışan masaüstü/yerel sunucu açılışında oturum (`401`) bir kez yenilenir, depo/sunucu hatasında ise sahte demo yerine net hata uyarısı ve `mode: "none"` (proje yok) ekranı gösterilir.
 
