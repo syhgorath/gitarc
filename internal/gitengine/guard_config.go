@@ -136,9 +136,44 @@ func IsSecretPath(relPath string, patterns []string) (bool, string) {
 	return false, ""
 }
 
+// SafeRepoPath ensures relPath stays strictly inside repoPath (rejecting absolute paths, ".." traversal, and outside symlinks).
+func SafeRepoPath(repoPath, relPath string) (string, error) {
+	relPath = strings.TrimSpace(relPath)
+	if relPath == "" {
+		return "", fmt.Errorf("boş dosya yolu")
+	}
+	if filepath.IsAbs(relPath) || strings.HasPrefix(relPath, "/") || strings.HasPrefix(relPath, "\\") {
+		return "", fmt.Errorf("mutlak dosya yoluna izin verilmez: %q", relPath)
+	}
+	absRepo, err := filepath.Abs(repoPath)
+	if err != nil {
+		return "", err
+	}
+	realRepo, err := filepath.EvalSymlinks(absRepo)
+	if err != nil {
+		realRepo = absRepo
+	}
+	full := filepath.Clean(filepath.Join(realRepo, filepath.FromSlash(relPath)))
+	rel, err := filepath.Rel(realRepo, full)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("depo dışına çıkan dosya yoluna izin verilmez: %q", relPath)
+	}
+	if realTarget, err := filepath.EvalSymlinks(full); err == nil {
+		relReal, err := filepath.Rel(realRepo, realTarget)
+		if err != nil || relReal == ".." || strings.HasPrefix(relReal, ".."+string(filepath.Separator)) {
+			return "", fmt.Errorf("depo dışına işaret eden sembolik bağa izin verilmez: %q", relPath)
+		}
+		return realTarget, nil
+	}
+	return full, nil
+}
+
 // CheckFileContentForSecrets inspects file content for sensitive private key headers.
 func CheckFileContentForSecrets(repoPath, relPath string, contentPatterns []string) (bool, string) {
-	fullPath := filepath.Join(repoPath, relPath)
+	fullPath, err := SafeRepoPath(repoPath, relPath)
+	if err != nil {
+		return false, ""
+	}
 	data, err := os.ReadFile(fullPath)
 	if err != nil {
 		return false, ""

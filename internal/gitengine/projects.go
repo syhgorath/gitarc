@@ -215,6 +215,9 @@ func (m *Manager) RemoveProject(repoID string) (model.CockpitSnapshot, error) {
 
 // DiscardWorkingTree discards all uncommitted/staged/untracked changes in the active repository.
 func (m *Manager) DiscardWorkingTree() (model.CockpitSnapshot, error) {
+	if m.IsTeamMode() {
+		return model.CockpitSnapshot{}, fmt.Errorf("Team Server modunda paylaşılan çalışma ağacı sıfırlanamaz")
+	}
 	m.mu.RLock()
 	activeID := m.activeRepoID
 	var live *repoEntry
@@ -247,8 +250,12 @@ func (m *Manager) DiscardWorkingTree() (model.CockpitSnapshot, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	_, _, _ = runCmd(ctx, live.path, "git", "restore", "--staged", "--worktree", ".")
-	_, _, _ = runCmd(ctx, live.path, "git", "clean", "-fd")
+	if out, _, err := runCmd(ctx, live.path, "git", "restore", "--staged", "--worktree", "."); err != nil {
+		return model.CockpitSnapshot{}, fmt.Errorf("çalışma ağacı geri alınamadı: %s", strings.TrimSpace(out))
+	}
+	if out, _, err := runCmd(ctx, live.path, "git", "clean", "-fd"); err != nil {
+		return model.CockpitSnapshot{}, fmt.Errorf("izlenmeyen dosyalar temizlenemedi: %s", strings.TrimSpace(out))
+	}
 
 	InvalidateGHCache(live.path)
 	return m.Snapshot()

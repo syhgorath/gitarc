@@ -61,8 +61,29 @@ func randomHex(nBytes int) string {
 
 func (a *App) newSession() string {
 	tok := randomHex(24)
+	now := time.Now()
 	a.sessMu.Lock()
-	a.sessions[tok] = time.Now().Add(12 * time.Hour)
+	if len(a.sessions) >= 256 {
+		for k, exp := range a.sessions {
+			if now.After(exp) {
+				delete(a.sessions, k)
+			}
+		}
+		// Hâlâ doluysa en eski oturumu düşür (bellek DoS koruması)
+		if len(a.sessions) >= 256 {
+			var oldestKey string
+			var oldestExp time.Time
+			for k, exp := range a.sessions {
+				if oldestKey == "" || exp.Before(oldestExp) {
+					oldestKey, oldestExp = k, exp
+				}
+			}
+			if oldestKey != "" {
+				delete(a.sessions, oldestKey)
+			}
+		}
+	}
+	a.sessions[tok] = now.Add(12 * time.Hour)
 	a.sessMu.Unlock()
 	return tok
 }
@@ -109,7 +130,7 @@ const repoBindingHeader = "X-GitArc-Repo"
 // da: sekme yeni etkin projeyi bunlarla öğrenir).
 func repoBindingExempt(path string) bool {
 	switch path {
-	case "/api/snapshot", "/api/repo/switch", "/api/repo/add", "/api/repo/remove":
+	case "/api/snapshot", "/api/repo/switch", "/api/repo/add", "/api/repo/remove", "/api/logs/clear":
 		return true
 	}
 	return strings.HasPrefix(path, "/api/system/")
@@ -198,6 +219,17 @@ func (a *App) root(static http.Handler) http.Handler {
 		w.Header().Set("Content-Security-Policy", contentSecurityPolicy)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		// İlk açılışta gömülü index.html içindeki sabit "v0.10.0" metninin flaş yapmasını önle:
+		// release ikilisindeki gerçek AppVersion değerini doğrudan ilk HTML yanıtına bas.
+		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+			if raw, err := webFS.ReadFile("web/index.html"); err == nil {
+				body := strings.ReplaceAll(string(raw), ">v0.10.0</button>", ">v"+gitengine.AppVersion+"</button>")
+				body = strings.ReplaceAll(body, "Mevcut sürüm: v0.10.0", "Mevcut sürüm: v"+gitengine.AppVersion)
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				_, _ = w.Write([]byte(body))
+				return
+			}
+		}
 		static.ServeHTTP(w, r)
 	})
 }
@@ -250,6 +282,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/release/plan", a.guard(a.handleReleasePlan))
 	mux.HandleFunc("/api/release/apply", a.guard(a.handleReleaseApply))
 	mux.HandleFunc("/api/release/config", a.guard(a.handleReleaseConfig))
+	mux.HandleFunc("/api/release/progress", a.guard(a.handleReleaseProgress))
 	mux.HandleFunc("/api/branch/update/plan", a.guard(a.handleBranchUpdatePlan))
 	mux.HandleFunc("/api/branch/update", a.guard(a.handleBranchUpdate))
 	mux.HandleFunc("/api/queue/step/plan", a.guard(a.handleQueueStepPlan))
@@ -360,6 +393,9 @@ func main() {
 	srv := &http.Server{
 		Handler:           app.routes(),
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
 	}
 
 	url := fmt.Sprintf("http://%s/?t=%s", host, app.token)

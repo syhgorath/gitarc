@@ -16,11 +16,11 @@ import {
   changedFilesCardHtml, prEditCardHtml, prDetailCardHtml, amendCardHtml, suggestedCmdCardHtml,
   mergedFilesCardHtml, mergedFilesRowsHtml,
 } from './inspector-cards.js';
-import { renderStudioInlineDiff, updateStudioPanels } from './studio.js';
+import { updateStudioPanels } from './studio.js';
 import { wireProposalActions } from './proposal.js';
 import { mainCICardModel } from './syncsteps.js';
 
-export { renderStudioInlineDiff, updateStudioPanels, wireProposalActions };
+export { updateStudioPanels, wireProposalActions };
 
 // Dal seçiliyken inspector'daki tüm kontrollerin olay bağlamaları.
 function wireBranchControls(b, v, callbacks) {

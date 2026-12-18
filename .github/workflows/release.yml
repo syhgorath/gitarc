@@ -47,5 +47,5 @@ jobs:
             fi
             gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/* --title "$TAG" --generate-notes
+            gh release create "$TAG" dist/* --draft --title "$TAG" --generate-notes
           fi

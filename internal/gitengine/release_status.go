@@ -110,6 +110,8 @@ func applyTagRunsToReleaseStatus(rel *model.ReleaseStatus, rawJSON string) {
 	seen := map[string]bool{}
 	hasRunning := false
 	hasFailed := false
+	hasSuccess := false
+	hasUnknown := false
 	var failWorkflow, failURL string
 	for _, r := range runs {
 		name := strings.TrimSpace(r.WorkflowName)
@@ -138,26 +140,33 @@ func applyTagRunsToReleaseStatus(rel *model.ReleaseStatus, rawJSON string) {
 			DetailsURL: u,
 		})
 
-		if st != "completed" {
+		switch {
+		case st != "completed":
 			hasRunning = true
-		} else if conc == "failure" || conc == "cancelled" || conc == "timed_out" || conc == "startup_failure" {
+		case conc == "failure" || conc == "cancelled" || conc == "timed_out" || conc == "startup_failure" || conc == "action_required":
 			hasFailed = true
 			if failWorkflow == "" {
 				failWorkflow = name
 				failURL = u
 			}
+		case conc == "success":
+			hasSuccess = true
+		case conc == "skipped" || conc == "neutral":
+			// tek başına yeşil sayılmaz
+		default:
+			hasUnknown = true
 		}
 	}
 
 	switch {
-	case hasRunning:
-		rel.CIState = "RUNNING"
-		rel.Workflow = rel.Checks[0].Name
 	case hasFailed:
 		rel.CIState = "FAILURE"
 		rel.Workflow = failWorkflow
 		rel.FailedRun = failURL
-	case len(rel.Checks) > 0:
+	case hasRunning:
+		rel.CIState = "RUNNING"
+		rel.Workflow = rel.Checks[0].Name
+	case hasSuccess && !hasUnknown:
 		rel.CIState = "SUCCESS"
 		rel.Workflow = rel.Checks[0].Name
 	}

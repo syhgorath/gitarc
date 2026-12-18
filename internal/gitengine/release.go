@@ -200,7 +200,15 @@ func parseReleaseSteps(output string) []string {
 	return steps
 }
 
-// SaveReleaseConfig validates and writes the `release` block of `.gitarc.json` in the active repo.
+func isForbiddenReleaseEnvKey(key string) bool {
+	k := strings.ToUpper(strings.TrimSpace(key))
+	switch k {
+	case "PATH", "HOME", "USER", "SHELL", "IFS", "ENV", "BASH_ENV", "CDPATH", "TERM",
+		"GOFLAGS", "GOTOOLCHAIN", "GOCACHE", "GOPATH", "GOROOT", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY":
+		return true
+	}
+	return strings.HasPrefix(k, "LD_") || strings.HasPrefix(k, "DYLD_") || strings.HasPrefix(k, "GIT_") || strings.HasPrefix(k, "SSH_")
+}
 func (m *Manager) SaveReleaseConfig(cfg model.ReleaseConfig) (model.ReleasePlan, error) {
 	if m.NoProject() {
 		return model.ReleasePlan{}, fmt.Errorf("henüz açık bir proje yok")
@@ -216,6 +224,9 @@ func (m *Manager) SaveReleaseConfig(cfg model.ReleaseConfig) (model.ReleasePlan,
 		if !reParamKey.MatchString(cfg.Params[i].Key) {
 			return model.ReleasePlan{}, fmt.Errorf("geçersiz parametre anahtarı: %q (yalnızca A-Z, 0-9, _)", cfg.Params[i].Key)
 		}
+		if isForbiddenReleaseEnvKey(cfg.Params[i].Key) {
+			return model.ReleasePlan{}, fmt.Errorf("güvenlik nedeniyle bu ortam değişkeni anahtarına izin verilmez: %q", cfg.Params[i].Key)
+		}
 		if cfg.Params[i].Type != "boolean" {
 			cfg.Params[i].Type = "text"
 		}
@@ -227,6 +238,11 @@ func (m *Manager) SaveReleaseConfig(cfg model.ReleaseConfig) (model.ReleasePlan,
 	live, ok := m.activeLiveRepo()
 	if !ok {
 		return m.releasePlanSim("", "run_script")
+	}
+	if cfg.Changelog != "" {
+		if _, err := SafeRepoPath(live.path, cfg.Changelog); err != nil {
+			return model.ReleasePlan{}, fmt.Errorf("geçersiz release.changelog yolu: %w", err)
+		}
 	}
 	if cfg.Script != "" {
 		if _, err := resolveRepoScript(live.path, cfg.Script); err != nil {
@@ -250,26 +266,15 @@ func (m *Manager) SaveReleaseConfig(cfg model.ReleaseConfig) (model.ReleasePlan,
 	return m.releasePlanLive(live, "", "run_script")
 }
 
-// resolveRepoScript ensures a configured release script stays strictly inside repoPath.
+// resolveRepoScript ensures a configured release script stays strictly inside repoPath (including symlinks).
 func resolveRepoScript(repoPath, scriptRel string) (string, error) {
 	scriptRel = strings.TrimSpace(scriptRel)
 	if scriptRel == "" {
 		return "", fmt.Errorf(".gitarc.json içinde release.script tanımlı değil")
 	}
-	if filepath.IsAbs(scriptRel) {
-		return "", fmt.Errorf("release.script depo içi göreli yol olmalıdır (örn. ./scripts/create-release.sh)")
-	}
-	absRepo, err := filepath.Abs(repoPath)
+	absScript, err := SafeRepoPath(repoPath, scriptRel)
 	if err != nil {
-		return "", err
-	}
-	absScript, err := filepath.Abs(filepath.Join(absRepo, scriptRel))
-	if err != nil {
-		return "", err
-	}
-	rel, err := filepath.Rel(absRepo, absScript)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("release.script depo dışına çıkamaz: %q", scriptRel)
+		return "", fmt.Errorf("release.script depo dışına çıkamaz: %w", err)
 	}
 	info, err := os.Stat(absScript)
 	if err != nil || info.IsDir() {
@@ -558,12 +563,18 @@ func (m *Manager) ApplyRelease(version, action, notes, confirm string, paramValu
 		return m.applyReleaseLive(live, plan, finalNotes, paramValues)
 	}
 	// Simulation mode
+	isDry := isDryRunRelease(plan.Config.Params, paramValues)
+	m.beginReleaseProgress(plan.Version, plan.Action, isDry)
+	m.addReleaseStep("Demo plan doğrulandı", "ok")
+	m.addReleaseStep(plan.Version+" simüle edildi", "ok")
+	m.finishReleaseProgress(nil)
 	m.recordLog("ok", "Release", plan.Version, fmt.Sprintf("Demo release (%s) oluşturuldu", plan.Action), "")
 	snap, _ := m.Snapshot()
 	return model.ReleaseResult{
 		OK:          true,
 		Version:     plan.Version,
 		Action:      plan.Action,
+		DryRun:      isDry,
 		Tag:         plan.Version,
 		ParsedSteps: []string{"Demo plan doğrulandı", plan.Version + " yayınlandı"},
 		Message:     fmt.Sprintf("✓ Demo: %s (%s) simüle edildi", plan.Version, plan.Action),
@@ -571,9 +582,15 @@ func (m *Manager) ApplyRelease(version, action, notes, confirm string, paramValu
 	}, nil
 }
 
-func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, notes string, paramValues map[string]string) (model.ReleaseResult, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, notes string, paramValues map[string]string) (res model.ReleaseResult, retErr error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
+
+	isDry := plan.Action == "run_script" && isDryRunRelease(plan.Config.Params, paramValues)
+	m.beginReleaseProgress(plan.Version, plan.Action, isDry)
+	defer func() {
+		m.finishReleaseProgress(retErr)
+	}()
 
 	remoteName := pushRemoteFor(ctx, live.path, plan.DefaultBranch)
 	hasOrigin := false
@@ -589,24 +606,29 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 
 	switch plan.Action {
 	case "tag_release":
+		m.addReleaseStep("git tag -a "+plan.Version+" oluşturuluyor", "running")
 		if out, _, err := runCmd(ctx, live.path, "git", "tag", "-a", plan.Version, "-m", "Release "+plan.Version); err != nil {
 			m.recordLog("error", "Release", plan.Version, "Tag oluşturulamadı", strings.TrimSpace(out))
 			return model.ReleaseResult{}, fmt.Errorf("tag oluşturulamadı: %s", strings.TrimSpace(out))
 		}
+		m.appendReleaseLogLine("✓ git tag -a " + plan.Version + " ok")
 		var outputs []string
 		outputs = append(outputs, "git tag -a "+plan.Version+" ok")
 		var parsedSteps []string
 		parsedSteps = append(parsedSteps, "Tag "+plan.Version+" oluşturuldu")
 		if hasOrigin {
+			m.addReleaseStep("Tag "+remoteName+" uzak deposuna pushlanıyor", "running")
 			if out, _, err := runCmd(ctx, live.path, "git", "push", remoteName, plan.Version); err != nil {
 				m.recordLog("error", "Release", plan.Version, "Tag pushlanamadı", strings.TrimSpace(out))
 				return model.ReleaseResult{}, fmt.Errorf("tag oluşturuldu ama %s uzak deposuna pushlanamadı: %s", remoteName, strings.TrimSpace(out))
 			}
+			m.appendReleaseLogLine("✓ git push " + remoteName + " " + plan.Version + " ok")
 			outputs = append(outputs, "git push "+remoteName+" "+plan.Version+" ok")
 			parsedSteps = append(parsedSteps, "Tag "+remoteName+" uzak deposuna pushlandı")
 		}
 		relURL := ""
 		if hasGH {
+			m.addReleaseStep("GitHub Release "+plan.Version+" oluşturuluyor", "running")
 			args := []string{"release", "create", plan.Version, "--title", plan.Version, "--notes", notes}
 			out, _, err := runGH(ctx, live.path, remoteName, args...)
 			if err != nil {
@@ -614,12 +636,16 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 				return model.ReleaseResult{}, fmt.Errorf("tag pushlandı ama GitHub Release oluşturulamadı: %s", strings.TrimSpace(out))
 			}
 			relURL = strings.TrimSpace(out)
+			m.appendReleaseLogLine("✓ gh release create: " + relURL)
 			outputs = append(outputs, "gh release create: "+relURL)
 			parsedSteps = append(parsedSteps, "GitHub Release "+plan.Version+" yayınlandı")
 		}
+		m.addReleaseStep("CHANGELOG arşiv PR'ı kontrol ediliyor", "running")
 		if step, line := autoArchiveChangelogPR(ctx, live.path, remoteName, hasOrigin, hasGH, plan); step != "" {
 			parsedSteps = append(parsedSteps, step)
+			m.addReleaseStep(step, "ok")
 			if line != "" {
+				m.appendReleaseLogLine(line)
 				outputs = append(outputs, line)
 			}
 		}
@@ -655,7 +681,10 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 		if changelogName == "" {
 			changelogName = "CHANGELOG.md"
 		}
-		clPath := filepath.Join(wtDir, changelogName)
+		clPath, clErr := SafeRepoPath(wtDir, changelogName)
+		if clErr != nil {
+			return model.ReleaseResult{}, fmt.Errorf("geçersiz changelog yolu: %w", clErr)
+		}
 		updated := false
 		if raw, err := os.ReadFile(clPath); err == nil {
 			if next, ok := promoteChangelogSection(string(raw), plan.Version, time.Now().Format("2006-01-02")); ok {
@@ -667,7 +696,7 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 		}
 		commitArgs := []string{"commit", "-m", "chore(release): prepare " + plan.Version}
 		if updated {
-			if out, _, err := runCmd(ctx, wtDir, "git", "add", changelogName); err != nil {
+			if out, _, err := runCmd(ctx, wtDir, "git", "add", "--", changelogName); err != nil {
 				return model.ReleaseResult{}, fmt.Errorf("changelog stage edilemedi: %s", strings.TrimSpace(out))
 			}
 		} else {
@@ -720,8 +749,11 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 			"GITARC_RELEASE_NOTES="+notes,
 			"GITARC_DEFAULT_BRANCH="+plan.DefaultBranch,
 		)
-		// Sadece .gitarc.json içinde beyan edilen parametre anahtarları iletilir (key allowlist).
+		// Sadece .gitarc.json içinde beyan edilen güvenli parametre anahtarları iletilir (key allowlist + güvenlik filtresi).
 		for _, p := range plan.Config.Params {
+			if isForbiddenReleaseEnvKey(p.Key) {
+				continue
+			}
 			val := p.Default
 			if paramValues != nil {
 				if v, ok := paramValues[p.Key]; ok {
@@ -731,17 +763,21 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 			env = append(env, p.Key+"="+val)
 		}
 		cmd.Env = env
-		rawOut, err := cmd.CombinedOutput()
-		outStr := strings.TrimSpace(string(rawOut))
+		m.addReleaseStep(plan.Config.Script+" çalıştırılıyor ("+plan.Version+")", "running")
+		rawOut, err := runCmdStreaming(ctx, cmd, m.appendReleaseLogLine)
+		outStr := strings.TrimSpace(rawOut)
 		if err != nil {
 			m.recordLog("error", "Release Script", plan.Version, "Özel release scripti başarısız", outStr)
 			return model.ReleaseResult{}, fmt.Errorf("release scripti hata verdi: %v\n%s", err, outStr)
 		}
 		parsedSteps := parseReleaseSteps(outStr)
-		if !isDryRunRelease(plan.Config.Params, paramValues) {
+		if !isDry {
+			m.addReleaseStep("CHANGELOG arşiv PR'ı hazırlanıyor", "running")
 			if step, line := autoArchiveChangelogPR(ctx, live.path, remoteName, hasOrigin, hasGH, plan); step != "" {
 				parsedSteps = append(parsedSteps, step)
+				m.addReleaseStep(step, "ok")
 				if line != "" {
+					m.appendReleaseLogLine(line)
 					if outStr != "" {
 						outStr += "\n"
 					}
@@ -756,6 +792,7 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 			OK:          true,
 			Version:     plan.Version,
 			Action:      plan.Action,
+			DryRun:      isDry,
 			Tag:         plan.Version,
 			Output:      outStr,
 			ParsedSteps: parsedSteps,

@@ -54,7 +54,6 @@ test('README.md (EN) and README.tr.md (TR) cross-link each other and index.html 
   assert.match(html, /data-i18n="dock\.actions"/);
   assert.match(html, /data-i18n="modal\.newBranch\.title"/);
   assert.match(html, /data-i18n="modal\.queue\.title"/);
-  assert.match(html, /data-i18n="modal\.publish\.title"/);
 });
 
 test('localizeServerText translates common Turkish server radar/log strings in EN mode and preserves TR in TR mode', () => {

@@ -1,7 +1,7 @@
 // web/modules/release.js - Release Studio modal: Plan → Fingerprint Confirm → Apply (Tag & Release / Release PR / Visual Custom Script)
 import { state, el } from './state.js';
 import { apiCall } from './api.js';
-import { esc, showToast, runWithBtnBusy } from './utils.js';
+import { esc, showToast, runWithBtnBusy, appConfirm } from './utils.js';
 import { t, getLang } from './i18n.js';
 import { buildCIFailurePrompt } from './dock.js';
 
@@ -334,18 +334,63 @@ export async function refreshReleasePlan() {
   }
 }
 
-async function applyShownRelease(btnEl) {
+function renderLiveProgressHtml(prog, fallbackTitle) {
+  const steps = prog?.steps || [];
+  const logs = prog?.logLines || [];
+  const head = prog?.dryRun
+    ? `🧪 Dry-Run çalışıyor (${esc(prog?.version || '')})…`
+    : `🚀 ${esc(fallbackTitle || 'Release çalışıyor…')}`;
+  const listHtml = steps.length
+    ? `<ul class="rel-progress-list">${steps.map((s) => {
+        const ico = s.state === 'error' ? '❌' : (s.state === 'ok' ? '✓' : '⏳');
+        const cls = s.state === 'error' ? 'danger' : (s.state === 'ok' ? 'ok' : 'running');
+        return `<li class="rel-progress-item ${cls}"><span class="rel-progress-ico">${ico}</span><span class="rel-progress-time mono">${esc(s.time || '')}</span><span>${esc(s.text || '')}</span></li>`;
+      }).join('')}</ul>`
+    : `<div class="rel-progress-hint">Adımlar başlatılıyor…</div>`;
+  const logHtml = logs.length
+    ? `<pre class="rel-output rel-live-log mono">${esc(logs.join('\n'))}</pre>`
+    : '';
+  return `<div class="rel-progress-head"><strong>${head}</strong></div>${listHtml}${logHtml}`;
+}
+
+async function applyShownRelease(btnEl, overrideParams = null) {
   const plan = view.plan;
   if (!canApplyRelease(plan)) return;
   const host = el['release-body'];
   const notes = document.getElementById('rel-notes-input')?.value ?? plan.notes ?? '';
-  const params = plan.action === 'run_script' ? collectScriptParamValues(host, plan.config?.params) : {};
-  await runWithBtnBusy(btnEl, t('rel.applying'), async () => {
+  const params = overrideParams
+    ? { ...overrideParams }
+    : (plan.action === 'run_script' ? collectScriptParamValues(host, plan.config?.params) : {});
+  const isDryRun = plan.action === 'run_script' && String(params.DRY_RUN || '').toLowerCase() === 'true';
+  let dryRunSucceeded = false;
+
+  await runWithBtnBusy(btnEl, isDryRun ? '🧪 Dry-Run...' : t('rel.applying'), async () => {
+    const box = document.getElementById('rel-result');
+    let pollTimer = null;
+    if (box) {
+      box.hidden = false;
+      box.className = 'rel-result running';
+      box.innerHTML = renderLiveProgressHtml({ running: true, version: plan.version, dryRun: isDryRun, steps: [] }, `${plan.version} başlatılıyor…`);
+    }
+    if (!state.offlineMode) {
+      pollTimer = setInterval(async () => {
+        try {
+          const prog = await apiCall('/api/release/progress', 'GET');
+          if (box && prog && (prog.running || (prog.steps && prog.steps.length) || (prog.logLines && prog.logLines.length))) {
+            box.innerHTML = renderLiveProgressHtml(prog, `${plan.version} çalışıyor…`);
+            const pre = box.querySelector('.rel-live-log');
+            if (pre) pre.scrollTop = pre.scrollHeight;
+          }
+        } catch {
+          // yoklama hatası sessizce geçilir
+        }
+      }, 400);
+    }
     try {
       const res = await applyCall(plan.version, plan.action, notes, plan.fingerprint, params);
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
       if (res.snapshot && view.onApply) view.onApply(res.snapshot);
       showToast(res.message || `✓ ${plan.version}`, 'ok');
-      const box = document.getElementById('rel-result');
       if (box) {
         box.hidden = false;
         box.className = 'rel-result ok';
@@ -353,13 +398,16 @@ async function applyShownRelease(btnEl) {
           ? `<div class="rel-step-chips">${res.parsedSteps.map((s) => `<span class="rel-step-chip">✓ ${esc(s)}</span>`).join('')}</div>`
           : '';
         const rawOutHtml = res.output
-          ? `<details class="rel-raw-details"><summary>Log</summary><pre class="rel-output mono">${esc(res.output)}</pre></details>`
+          ? `<details class="rel-raw-details" open><summary>Log</summary><pre class="rel-output mono">${esc(res.output)}</pre></details>`
           : '';
         box.innerHTML = `<div><strong>${esc(res.message)}</strong></div>${stepsHtml}${res.url ? `<div class="mono">${esc(res.url)}</div>` : ''}${rawOutHtml}`;
       }
+      if (isDryRun || res.dryRun) {
+        dryRunSucceeded = true;
+      }
     } catch (err) {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
       showToast(err.message, 'danger');
-      const box = document.getElementById('rel-result');
       if (box) {
         box.hidden = false;
         box.className = 'rel-result danger';
@@ -367,6 +415,29 @@ async function applyShownRelease(btnEl) {
       }
     }
   });
+
+  if (dryRunSucceeded) {
+    const isTr = getLang() === 'tr';
+    const msg = isTr
+      ? `✓ Dry-run (test koşusu) hatasız tamamlandı!\n\nŞimdi ${plan.version} için GERÇEK release yapmak ister misiniz? (DRY_RUN kapatılacak)`
+      : `✓ Dry-run completed with zero errors!\n\nWould you like to run the REAL release for ${plan.version} now? (DRY_RUN will be turned off)`;
+    const ok = await appConfirm(msg, {
+      title: isTr ? 'Gerçek Release Başlatılsın mı?' : 'Proceed to Real Release?',
+      okLabel: isTr ? `🚀 ${plan.version} Yayınla` : `🚀 Release ${plan.version}`,
+    });
+    if (ok) {
+      const dryInput = host?.querySelector('[data-rel-param="DRY_RUN"]');
+      if (dryInput && dryInput.type === 'checkbox') dryInput.checked = false;
+      const realParams = { ...params, DRY_RUN: 'false' };
+      try {
+        const freshPlan = await planCall(plan.version, plan.action);
+        view.plan = freshPlan;
+      } catch {
+        // mevcut plan parmak iziyle devam et
+      }
+      await applyShownRelease(btnEl, realParams);
+    }
+  }
 }
 
 export function openReleaseModal(onApply) {

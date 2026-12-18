@@ -22,7 +22,18 @@ function walk(dir) {
 }
 
 const files = walk(artifactsDir);
-const sigFiles = files.filter((f) => f.endsWith('.sig'));
+// Deterministik sıralama: Windows'ta NSIS (-setup.exe / .nsis.zip) her zaman .msi'dan önce gelir;
+// böylece otomatik güncelleme MSI ve NSIS arasında gidip gelip "Programlar ve Özellikler"de çift kayıt oluşturmaz.
+const sigFiles = files.filter((f) => f.endsWith('.sig')).sort((a, b) => {
+  const rank = (p) => {
+    const n = path.basename(p.slice(0, -4));
+    if (n.endsWith('.nsis.zip') || n.endsWith('-setup.exe')) return 0;
+    if (n.endsWith('.msi.zip') || n.endsWith('.msi')) return 1;
+    return 0;
+  };
+  const ra = rank(a), rb = rank(b);
+  return ra !== rb ? ra - rb : a.localeCompare(b);
+});
 
 const platforms = {};
 for (const sigPath of sigFiles) {

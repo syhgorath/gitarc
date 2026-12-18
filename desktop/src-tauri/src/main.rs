@@ -3,6 +3,7 @@
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -62,6 +63,7 @@ fn spawn_sidecar(
     thread::spawn(move || {
         let reader = BufReader::new(stdout);
         let mut sent_url = false;
+        let update_in_flight = Arc::new(AtomicBool::new(false));
         for line in reader.lines().map_while(Result::ok) {
             if !sent_url {
                 if let Some(idx) = line.find("http://127.0.0.1:") {
@@ -73,11 +75,18 @@ fn spawn_sidecar(
                 }
             }
             if line.trim() == "::GITARC_TAURI_UPDATE::" {
-                let h = app_handle.clone();
-                let s = Arc::clone(&updater_slot);
-                tauri::async_runtime::spawn(async move {
-                    run_tauri_updater(h, s, false).await;
-                });
+                if update_in_flight
+                    .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                    .is_ok()
+                {
+                    let h = app_handle.clone();
+                    let s = Arc::clone(&updater_slot);
+                    let flag = Arc::clone(&update_in_flight);
+                    tauri::async_runtime::spawn(async move {
+                        run_tauri_updater(h, s, false).await;
+                        flag.store(false, Ordering::SeqCst);
+                    });
+                }
             }
         }
     });

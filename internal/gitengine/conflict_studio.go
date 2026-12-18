@@ -755,20 +755,11 @@ func (m *Manager) resolveConflictLive(live *repoEntry, branchID, strategy string
 	}
 	newSHA := strings.TrimSpace(shaOut)
 
-	if b.HasLocal {
-		if b.IsHEAD {
-			if _, rErr, _, err := runCmdStdout(ctx, live.path, "git", "reset", "--hard", newSHA); err != nil {
-				return failStep(b.Name, "git reset --hard "+newSHA, fmt.Errorf("aktif dal güncellenemedi: %s", strings.TrimSpace(rErr)))
-			}
-		} else {
-			if _, bErr, _, err := runCmdStdout(ctx, live.path, "git", "branch", "-f", b.Name, newSHA); err != nil {
-				return failStep(b.Name, "git branch -f "+b.Name, fmt.Errorf("yerel dal güncellenemedi: %s", strings.TrimSpace(bErr)))
-			}
-		}
-	}
-
 	if b.HasRemote {
-		remoteName := snap.Repo.RemoteName
+		remoteName := pushRemoteFor(ctx, live.path, b.Name)
+		if remoteName == "" {
+			remoteName = snap.Repo.RemoteName
+		}
 		if remoteName == "" {
 			remoteName = "origin"
 		}
@@ -776,6 +767,24 @@ func (m *Manager) resolveConflictLive(live *repoEntry, branchID, strategy string
 			return failStep(b.Name, fmt.Sprintf("git push %s %s:refs/heads/%s", remoteName, newSHA, b.Name), fmt.Errorf("çözüm pushlanamadı: %s", strings.TrimSpace(pErr)))
 		}
 		_, _, _, _ = runCmdStdout(ctx, live.path, "git", "fetch", remoteName)
+	}
+
+	if b.HasLocal {
+		if b.IsHEAD {
+			if !m.IsTeamMode() {
+				curBranchOut, _, _, _ := runCmdStdout(ctx, live.path, "git", "branch", "--show-current")
+				statusOut, _, _, _ := runCmdStdout(ctx, live.path, "git", "status", "--porcelain")
+				if strings.TrimSpace(curBranchOut) == b.Name && strings.TrimSpace(statusOut) == "" {
+					if _, rErr, _, err := runCmdStdout(ctx, live.path, "git", "merge", "--ff-only", newSHA); err != nil {
+						return failStep(b.Name, "git merge --ff-only "+newSHA, fmt.Errorf("aktif dal güncellenemedi: %s", strings.TrimSpace(rErr)))
+					}
+				}
+			}
+		} else {
+			if _, bErr, _, err := runCmdStdout(ctx, live.path, "git", "branch", "-f", b.Name, newSHA); err != nil {
+				return failStep(b.Name, "git branch -f "+b.Name, fmt.Errorf("yerel dal güncellenemedi: %s", strings.TrimSpace(bErr)))
+			}
+		}
 	}
 
 	shortNew := newSHA

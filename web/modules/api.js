@@ -6,7 +6,7 @@ import { REPO_STORAGE_KEY } from './constants.js';
 // proje seçme/ekleme/kaldırma, sekmenin etkin projeyi öğrenmesi/değiştirmesi içindir.
 export function isRepoBindingExempt(path) {
   const p = String(path).split('?')[0];
-  return ['/api/snapshot', '/api/repo/switch', '/api/repo/add', '/api/repo/remove'].includes(p) || p.startsWith('/api/system/');
+  return ['/api/snapshot', '/api/repo/switch', '/api/repo/add', '/api/repo/remove', '/api/logs/clear'].includes(p) || p.startsWith('/api/system/');
 }
 
 export async function apiCall(path, method = 'GET', body = null) {
