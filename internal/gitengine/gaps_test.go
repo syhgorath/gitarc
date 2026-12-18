@@ -298,6 +298,14 @@ func TestQuickRepoSignatureChangesWithHEAD(t *testing.T) {
 	if before == after {
 		t.Fatalf("signature should change after HEAD/index change: %q", after)
 	}
+	// Unstaged / untracked file edits must also change QuickRepoSignature without requiring `git add` or manual Sync.
+	if err := os.WriteFile(filepath.Join(dir, "unstaged.txt"), []byte("hello"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	afterUnstaged := live.QuickRepoSignature()
+	if after == afterUnstaged {
+		t.Fatalf("signature must change after untracked/unstaged working-tree edit: %q", afterUnstaged)
+	}
 }
 
 func TestDismissProposalAndFileRoundTrip(t *testing.T) {

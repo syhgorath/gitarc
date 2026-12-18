@@ -130,6 +130,10 @@ function renderLatestReleaseBanner(rel) {
   const openBtn = (rel.failedRun || rel.url)
     ? `<button type="button" class="btn ghost sm" id="rel-live-open" data-url="${esc(rel.failedRun || rel.url)}">↗ GitHub</button>`
     : '';
+  const assets = rel.assets || [];
+  const assetsHtml = assets.length > 0
+    ? `<details class="rel-assets-details"><summary>📦 Yüklenen paketler (${assets.length})</summary><div class="rel-assets-list">${assets.map((a) => `<code class="rel-asset-chip">${esc(a)}</code>`).join('')}</div></details>`
+    : '';
   return `
     <div class="rel-box rel-live-banner ${tone}">
       <div class="rel-live-head">
@@ -137,9 +141,63 @@ function renderLatestReleaseBanner(rel) {
         <span class="chip ${tone} sm">${stateLabel}</span>
         ${checksHtml}
       </div>
+      ${assetsHtml}
       ${(rerunBtn || aiBtn || openBtn) ? `<div class="rel-live-actions">${rerunBtn}${aiBtn}${openBtn}</div>` : ''}
     </div>
   `;
+}
+
+function wireLiveBannerEvents(scopeEl) {
+  if (!scopeEl) return;
+  scopeEl.querySelector('#rel-live-open')?.addEventListener('click', (ev) => {
+    const url = ev.currentTarget.dataset.url || '';
+    if (url.startsWith('https://')) window.open(url, '_blank', 'noopener');
+  });
+  scopeEl.querySelector('#rel-live-ai')?.addEventListener('click', async () => {
+    const rel = state.snapshot?.repo?.latestRelease;
+    if (!rel) return;
+    const prompt = buildCIFailurePrompt({
+      kind: 'release_ci_failure',
+      branchName: rel.tag,
+      url: rel.failedRun || rel.url || '',
+      detail: `${rel.tag} (${rel.state || ''}) · ${rel.workflow || 'Release CI'}`,
+    }, null, state.snapshot?.repo);
+    try {
+      await navigator.clipboard.writeText(prompt);
+      showToast(t('radar.toast.aiPromptCopied'), 'ok');
+    } catch {
+      showToast('Pano izni verilemedi', 'warn');
+    }
+  });
+  scopeEl.querySelector('#rel-live-rerun')?.addEventListener('click', async (ev) => {
+    const btn = ev.currentTarget;
+    const url = btn.dataset.url || '';
+    await runWithBtnBusy(btn, '⏳ Tetikleniyor...', async () => {
+      try {
+        const nextSnap = state.offlineMode && window.LocalFallbackEngine
+          ? window.LocalFallbackEngine.rerunFailedCI('')
+          : await apiCall('/api/ci/rerun', 'POST', { url });
+        if (nextSnap && view.onApply) view.onApply(nextSnap);
+        showToast(t('radar.toast.ciRerunning'), 'ok');
+        refreshReleaseLiveBanner();
+      } catch (err) {
+        showToast(`CI yeniden tetiklenemedi: ${err.message}`, 'danger');
+      }
+    });
+  });
+}
+
+/** Modal açıkken arka plan polling'iyle üstteki Son Release durum şeridini (CI + yüklenen paketler) canlı tazeler. */
+export function refreshReleaseLiveBanner() {
+  const slot = document.getElementById('rel-live-banner-slot');
+  if (!slot) return;
+  const wasOpen = Boolean(slot.querySelector('.rel-assets-details')?.open);
+  slot.innerHTML = renderLatestReleaseBanner(state.snapshot?.repo?.latestRelease);
+  if (wasOpen) {
+    const det = slot.querySelector('.rel-assets-details');
+    if (det) det.open = true;
+  }
+  wireLiveBannerEvents(slot);
 }
 
 function renderPlan(plan) {
@@ -163,7 +221,7 @@ function renderPlan(plan) {
     : '';
 
   host.innerHTML = `
-    ${liveBannerHtml}
+    <div id="rel-live-banner-slot">${liveBannerHtml}</div>
     <div class="rel-top-strip">
       <div class="rel-ver-group">
         <input type="text" id="rel-version-input" class="input-control mono sm rel-ver-inp" value="${esc(plan.version)}" placeholder="v0.10.1" aria-label="${esc(t('rel.versionLabel'))}" autocomplete="off">
@@ -257,43 +315,7 @@ function renderPlan(plan) {
 
   const applyBtn = host.querySelector('#rel-apply-btn');
   applyBtn?.addEventListener('click', () => applyShownRelease(applyBtn));
-
-  host.querySelector('#rel-live-open')?.addEventListener('click', (ev) => {
-    const url = ev.currentTarget.dataset.url || '';
-    if (url.startsWith('https://')) window.open(url, '_blank', 'noopener');
-  });
-  host.querySelector('#rel-live-ai')?.addEventListener('click', async () => {
-    const rel = state.snapshot?.repo?.latestRelease;
-    if (!rel) return;
-    const prompt = buildCIFailurePrompt({
-      kind: 'release_ci_failure',
-      branchName: rel.tag,
-      url: rel.failedRun || rel.url || '',
-      detail: `${rel.tag} (${rel.state || ''}) · ${rel.workflow || 'Release CI'}`,
-    }, null, state.snapshot?.repo);
-    try {
-      await navigator.clipboard.writeText(prompt);
-      showToast(t('radar.toast.aiPromptCopied'), 'ok');
-    } catch {
-      showToast('Pano izni verilemedi', 'warn');
-    }
-  });
-  host.querySelector('#rel-live-rerun')?.addEventListener('click', async (ev) => {
-    const btn = ev.currentTarget;
-    const url = btn.dataset.url || '';
-    await runWithBtnBusy(btn, '⏳ Tetikleniyor...', async () => {
-      try {
-        const nextSnap = state.offlineMode && window.LocalFallbackEngine
-          ? window.LocalFallbackEngine.rerunFailedCI('')
-          : await apiCall('/api/ci/rerun', 'POST', { url });
-        if (nextSnap && view.onApply) view.onApply(nextSnap);
-        showToast(t('radar.toast.ciRerunning'), 'ok');
-        refreshReleasePlan();
-      } catch (err) {
-        showToast(`CI yeniden tetiklenemedi: ${err.message}`, 'danger');
-      }
-    });
-  });
+  wireLiveBannerEvents(host.querySelector('#rel-live-banner-slot'));
 }
 
 export async function refreshReleasePlan() {

@@ -22,6 +22,9 @@ func latestReleaseFor(repoPath string) *model.ReleaseStatus {
 	if len(st.data.latestRelease.Checks) > 0 {
 		cp.Checks = append([]model.CICheckStep(nil), st.data.latestRelease.Checks...)
 	}
+	if len(st.data.latestRelease.Assets) > 0 {
+		cp.Assets = append([]string(nil), st.data.latestRelease.Assets...)
+	}
 	return &cp
 }
 
@@ -29,6 +32,9 @@ type ghReleaseViewPayload struct {
 	TagName string `json:"tagName"`
 	IsDraft bool   `json:"isDraft"`
 	URL     string `json:"url"`
+	Assets  []struct {
+		Name string `json:"name"`
+	} `json:"assets"`
 }
 
 type ghTagRunPayload struct {
@@ -65,7 +71,7 @@ func fetchLatestReleaseStatus(ctx context.Context, repoPath, defaultBranch strin
 	}
 
 	rel := &model.ReleaseStatus{Tag: latestTag}
-	if out, _, rerr := runGH(ctx, repoPath, remoteName, "release", "view", latestTag, "--json", "tagName,isDraft,url"); rerr == nil {
+	if out, _, rerr := runGH(ctx, repoPath, remoteName, "release", "view", latestTag, "--json", "tagName,isDraft,url,assets"); rerr == nil {
 		var p ghReleaseViewPayload
 		if json.Unmarshal([]byte(out), &p) == nil && p.TagName != "" {
 			if p.IsDraft {
@@ -75,6 +81,11 @@ func fetchLatestReleaseStatus(ctx context.Context, repoPath, defaultBranch strin
 			}
 			if strings.HasPrefix(p.URL, "https://") {
 				rel.URL = p.URL
+			}
+			for _, a := range p.Assets {
+				if name := strings.TrimSpace(a.Name); name != "" {
+					rel.Assets = append(rel.Assets, name)
+				}
 			}
 		}
 	}

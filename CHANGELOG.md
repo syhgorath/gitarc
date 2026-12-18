@@ -4,6 +4,15 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+### Eklenenler
+- **Release Stüdyosu canlı durum güncellemesi & yüklenen paketler (`assets`) listesi:** Pencere açıkken arka plan yoklamasıyla üstteki `Son Release` şeridi (Taslak → Yayında, CI iş akışları ve yüklenen `.dmg`/`.msi`/`.deb`/`latest.json` paketleri) kendiliğinden tazelenir.
+- **Uzun ömürlü dal korumasına `beta`, `alpha`, `canary` eklendi (`longlived.go`, `fallback.js`):** 3+ dallı (`main`/`beta`/`develop`) projelerde `beta` dalı da `Prune` ve silmeden korunur.
+
+### Düzeltilenler
+- **Yerel dosya değişiklikleri artık `Eşitle`ye basmadan anında (4 sn içinde) tuvalde görünür (`QuickRepoSignature` + polling düzeltmesi):** `QuickRepoSignature` yalnızca `.git/HEAD` ve `.git/index` zaman damgalarına baktığı için `git add` yapılmamış/yeni oluşturulan dosyaları fark etmiyordu; hafif `git status --porcelain` özeti eklendi. Ayrıca `app.js` yoklama döngüsünde Inspector açıkken atlanan `pingChanged` imzalarının kalıcı olarak yutulması ve kapalı Inspector'ın güncellemeyi engellemesi giderildi.
+- **Birleşmiş kalıntı dalda kaydedilmemiş dosya varken mor `✏️ Çalışma Alanı` kartı artık doğrudan görünür (`collector_branches.go`):** `HEAD` birleşmiş bir kalıntı dalda kaldığında kirli dosyalar artık yeşil hapın içine saklanmaz; tuvalde hemen mor `✏️ Çalışma Alanı` kartı açılır.
+- **Açık dal kartları genişletildi (`FO_W: 222 → 260px`, `FO_H: 130 → 136px`):** Uzun dal adları (`chore/changelog-v0.10.8`) ve `⏳ CI Bekleniyor` düğme metinleri erken kesilmeden daha okunaklı görünür.
+
 ## [0.10.8] - 2026-12-18
 
 ### Eklenenler
