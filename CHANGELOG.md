@@ -5,6 +5,7 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 ## [Yayımlanmamış]
 
 ### Eklenenler
+- **Pasif uzak tazeleme (`REMOTE_REFRESH_MS = 45s`, `polling.js`):** Canlı ve uzak depolu projelerde ekran boşta beklerken (başka bir bilgisayardan veya ekipten yeni PR/merge/push geldiğinde) `Sync` düğmesine basmadan her 45 saniyede bir otomatik tazelenir.
 - **Release Stüdyosu canlı durum güncellemesi & yüklenen paketler (`assets`) listesi:** Pencere açıkken arka plan yoklamasıyla üstteki `Son Release` şeridi (Taslak → Yayında, CI iş akışları ve yüklenen `.dmg`/`.msi`/`.deb`/`latest.json` paketleri) kendiliğinden tazelenir.
 - **Uzun ömürlü dal korumasına `beta`, `alpha`, `canary` eklendi (`longlived.go`, `fallback.js`):** 3+ dallı (`main`/`beta`/`develop`) projelerde `beta` dalı da `Prune` ve silmeden korunur.
 

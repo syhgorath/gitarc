@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { CI_REFRESH_MS, hasPendingCI, pollDecision } from '../../web/modules/polling.js';
+import { CI_REFRESH_MS, REMOTE_REFRESH_MS, hasPendingCI, pollDecision } from '../../web/modules/polling.js';
 
 const running = { branches: [{ state: 'open', pr: { ci: { state: 'RUNNING' } } }] };
 const done = { branches: [{ state: 'open', pr: { ci: { state: 'SUCCESS' } } }] };
@@ -49,4 +49,13 @@ test('main CI running after a merge keeps the loop refreshing until it finishes'
 test('fresh background data fetches even while a branch is selected (server shows stale data first now)', () => {
   assert.equal(pollDecision({ bgChanged: true, selectionActive: true, snap: { branches: [] }, now: 1, lastFullAt: 1 }), 'fetch');
   assert.equal(pollDecision({ bgChanged: false, pingChanged: false, selectionActive: true, snap: { branches: [] }, now: 1, lastFullAt: 1 }), 'skip');
+});
+
+test('idle live repo with a remote refreshes every REMOTE_REFRESH_MS to pick up remote PRs/merges without manual Sync', () => {
+  const live = { repo: { mode: 'live', remoteName: 'origin' }, branches: [] };
+  assert.equal(pollDecision({ snap: live, now: 1000 + REMOTE_REFRESH_MS - 1, lastFullAt: 1000, selectionActive: false }), 'skip');
+  assert.equal(pollDecision({ snap: live, now: 1000 + REMOTE_REFRESH_MS, lastFullAt: 1000, selectionActive: false }), 'fetch');
+  assert.equal(pollDecision({ snap: live, now: 1000 + REMOTE_REFRESH_MS, lastFullAt: 1000, selectionActive: true }), 'skip');
+  const localOnly = { repo: { mode: 'live', remoteName: '' }, branches: [] };
+  assert.equal(pollDecision({ snap: localOnly, now: 1000 + REMOTE_REFRESH_MS, lastFullAt: 1000, selectionActive: false }), 'skip');
 });
