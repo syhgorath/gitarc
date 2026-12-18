@@ -29,8 +29,8 @@ func TestDiscoverEnvironmentRailsAndPRIsolation(t *testing.T) {
 	}
 
 	betaPRs := filterOpenPRsForActiveRail(allPRs, "beta", rails)
-	if len(betaPRs) != 1 || betaPRs["feat/beta-ui"].Number != 10 {
-		t.Fatalf("beta rail must only include PRs targeting beta (excluding cross-rail promotion PR), got: %+v", betaPRs)
+	if len(betaPRs) != 2 || betaPRs["feat/beta-ui"].Number != 10 || betaPRs["develop"].Number != 12 {
+		t.Fatalf("beta rail must include both feature PRs and incoming promotion PRs targeting beta, got: %+v", betaPRs)
 	}
 
 	devPRs := filterOpenPRsForActiveRail(allPRs, "develop", rails)

@@ -86,10 +86,6 @@ func filterOpenPRsForActiveRail(allPRs map[string]model.PRStatus, activeRail str
 		if pr.BaseRef != "" && pr.BaseRef != activeRail && railSet[pr.BaseRef] {
 			continue
 		}
-		// If the PR is a cross-rail promotion PR (e.g. develop -> beta), show it as a CrossRailLink bridge, not a normal branch parabola.
-		if railSet[head] && pr.BaseRef == activeRail {
-			continue
-		}
 		filtered[head] = pr
 	}
 	return filtered
