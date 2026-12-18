@@ -4,6 +4,8 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+## [0.10.8] - 2026-12-18
+
 ### Eklenenler
 - **3-OS dağıtım otomasyonu (macOS Homebrew Cask, Linux tek komut `apt` kurulumu, Windows Winget manifest):** `syhgorath/homebrew-tap` (`brew install --cask --no-quarantine syhgorath/tap/gitarc`) kuruldu, `desktop.yml` otomatik Cask güncelleme + `scripts/gen-winget-manifest.mjs` Winget manifest üretimi ve `scripts/install-linux.sh` eklendi.
 
