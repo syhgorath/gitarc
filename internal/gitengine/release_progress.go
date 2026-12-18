@@ -95,6 +95,12 @@ func (m *Manager) appendReleaseLogLine(line string) {
 
 	// Promote notable progress lines into live checklist steps
 	clean := strings.TrimSpace(trimmed)
+	if strings.HasPrefix(clean, "::step::") {
+		if stepText := strings.TrimSpace(strings.TrimPrefix(clean, "::step::")); stepText != "" {
+			m.addReleaseStep(stepText, "running")
+		}
+		return
+	}
 	for _, prefix := range []string{"==> ", "=== ", "✓ ", "✔ ", "[dry-run]", "[DRY_RUN]"} {
 		if strings.HasPrefix(clean, prefix) {
 			st := "running"
