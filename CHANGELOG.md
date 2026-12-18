@@ -4,6 +4,12 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+### Eklenenler
+- **3-OS dağıtım otomasyonu (macOS Homebrew Cask, Linux tek komut `apt` kurulumu, Windows Winget manifest):** `syhgorath/homebrew-tap` (`brew install --cask --no-quarantine syhgorath/tap/gitarc`) kuruldu, `desktop.yml` otomatik Cask güncelleme + `scripts/gen-winget-manifest.mjs` Winget manifest üretimi ve `scripts/install-linux.sh` eklendi.
+
+### Düzeltilenler
+- **Windows `PATH` otomatik tespiti (`desktop_env.go`) ve çift klasör seçici hatası (`project-modals.js`, `handlers_system.go`):** Windows masaüstü uygulamasında `C:\Program Files\Git\cmd`, `GitHub CLI` ve `scoop\shims` dizinleri başlangıçta otomatik `PATH`'e eklenir (`git` bulunamama hatası giderildi); klasör seçici iptal edildiğinde artık ikinci tarayıcı klasör penceresi açılmaz ve PowerShell seçicisi `-STA` ile çalışır. `prereq.go` içinde `gh` uyarısı isteğe bağlı/bilgilendirici tona yumuşatıldı ve eksik `git` algılaması eklendi.
+
 ### Belgeler
 - **`README.md`, `README.tr.md`, `docs/HOW_TO*.md`, `HANDOVER.md`, `AGENTS.md` ve tüm ekran görüntüleri `v0.10.7` arayüzüyle yenilendi:** 11 ekran görüntüsü (`docs/screenshots/*.svg` + `.png`, yeni `release.svg` dahil) güncel 2 kolonlu alt panel, birleşik 2 sekmeli Publish+Queue, `local-spine-unpushed` ve Release Stüdyosu ile yeniden üretildi (`tests/e2e/ekran-goruntuleri.mjs` EN/TR uyumlu güncellendi).
 

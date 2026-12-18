@@ -31,12 +31,18 @@ export async function handleBrowseFolderClick() {
       showToast(`✓ Klasör seçildi: ${res.name}`, 'ok');
     }
   } catch (err) {
-    const fallbackPicker = document.getElementById('fallback-folder-picker');
-    if (fallbackPicker) {
-      fallbackPicker.click();
-    } else {
-      showToast(`Klasör seçilemedi: ${err.message}`, 'warn');
+    const msg = String(err?.message || '');
+    if (/iptal|cancel/i.test(msg)) {
+      return; // Kullanıcı işletim sistemi klasör seçicisini kapattı; ikinci bir seçici açma
     }
+    if (state.offlineMode) {
+      const fallbackPicker = document.getElementById('fallback-folder-picker');
+      if (fallbackPicker) {
+        fallbackPicker.click();
+        return;
+      }
+    }
+    showToast(`Klasör seçilemedi (yolu elle yapıştırabilirsiniz): ${msg}`, 'warn');
   } finally {
     if (btn) btn.disabled = false;
   }

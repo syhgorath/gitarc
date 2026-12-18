@@ -98,15 +98,22 @@ Conflicting files render side-by-side: real 3-way `git merge-file` hunks on the 
 ## Quick start
 
 ### Desktop app (macOS / Windows / Linux)
-Download the latest installer from [Releases](https://github.com/syhgorath/gitarc/releases) (`.dmg` for macOS, `.msi`/`.exe` for Windows, `.deb`/`.AppImage` for Linux) — no Go, Node, or Rust required.
+Download the latest installer from [Releases](https://github.com/syhgorath/gitarc/releases) (`.dmg` for macOS, `.msi`/`.exe` for Windows, `.deb`/`.AppImage` for Linux) — **no Go, Node, Python, or Rust required**.
 
-- **macOS (first launch):** Builds are not Apple-notarized yet. If Gatekeeper blocks the first launch, right-click `GitArc.app` → **Open**, or run:
+- **macOS (Homebrew Cask — recommended):**
   ```bash
-  xattr -cr /Applications/GitArc.app
+  brew install --cask --no-quarantine syhgorath/tap/gitarc
   ```
-- **Windows (first launch):** If SmartScreen prompts *"Windows protected your PC"*, click **More info → Run anyway**.
-- **Linux:** Install `.deb` with `sudo apt install ./GitArc_*.deb`, or run `chmod +x GitArc_*.AppImage && ./GitArc_*.AppImage`.
-- **Prerequisites:** **`git` 2.38+** (for `git merge-tree --write-tree` conflict/queue checks) and [`gh` CLI](https://cli.github.com/) (`gh auth login`) for GitHub PR/CI/protection features. If `gh` is missing, not authenticated, or `git` is older than 2.38, GitArc notifies you directly in the Error Radar with the exact command while keeping all local Git features working.
+  *(Or download `.dmg` from Releases; builds are not Apple-notarized yet, so if Gatekeeper prompts on first launch, right-click `GitArc.app` → **Open** or run `xattr -cr /Applications/GitArc.app`.)*
+- **Linux (Debian / Ubuntu one-liner via `apt`):**
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/syhgorath/gitarc/main/scripts/install-linux.sh | sh
+  ```
+  *(Or install `.deb` with `sudo apt install ./GitArc_*.deb`, or run `chmod +x GitArc_*.AppImage && ./GitArc_*.AppImage`.)*
+- **Windows:** Run `GitArc_*_x64-setup.exe` or `.msi` from [Releases](https://github.com/syhgorath/gitarc/releases) *(official Winget manifests are generated with every release)*. If SmartScreen prompts *"Windows protected your PC"*, click **More info → Run anyway**. GitArc automatically detects standard Git for Windows and GitHub CLI install paths even if `PATH` hasn't refreshed.
+- **Prerequisites:**
+  - **`git` 2.38+ (required):** Core local Git operations, zero-touch conflict radar (`git merge-tree --write-tree`), and isolated worktree resolution.
+  - **[`gh` CLI](https://cli.github.com/) (`gh auth login`) — optional, recommended:** All local Git features work without `gh`, but installing and signing into `gh` unlocks GitHub PRs, CI tracking, `↻ Re-run Failed`, Merge Queue, Branch Protection, and Releases. GitArc notifies you gently in Error Radar if anything is missing.
 
 ### Build from source (CLI / MCP / Team Server)
 
@@ -189,6 +196,12 @@ for f in web/*.js web/modules/*.js; do node --check "$f"; done
 - Frontend pure logic is tested with Node's built-in test runner (`tests/js/*.test.mjs`, also executed by `go test`).
 
 More docs: [README.tr.md](README.tr.md) (Turkish), [HANDOVER.md](HANDOVER.md) (architecture & engineering guide), [AGENTS.md](AGENTS.md) (workspace rules), [CHANGELOG.md](CHANGELOG.md), [docs/PLAN.md](docs/PLAN.md).
+
+## Related projects
+
+- **[KeyLab (`keylab`)](https://github.com/syhgorath/keylab):** Modular macOS SSH launcher carried on a USB drive with Keychain-backed passphrases and zero secrets on disk.
+- **[Linux Hardening (`linux-hardening`)](https://github.com/syhgorath/linux-hardening):** Ansible-based Linux server hardening suite (Ubuntu 26.04 first, extensible).
+- **[Utility (`utility`)](https://github.com/syhgorath/utility):** Ready-to-use `sshpocket` / KeyLab server setup modules for Docker, Nginx, MariaDB, and Redis.
 
 ## License
 

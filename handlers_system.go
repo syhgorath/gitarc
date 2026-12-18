@@ -42,8 +42,8 @@ func (a *App) handleChooseFolder(w http.ResponseWriter, r *http.Request) {
 			err = e
 		}
 	case "windows":
-		psScript := `Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog; if($f.ShowDialog() -eq 'OK'){ $f.SelectedPath }`
-		cmd := exec.Command("powershell", "-NoProfile", "-Command", psScript)
+		psScript := `Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description = 'GitArc proje klasorunu secin'; if($f.ShowDialog() -eq 'OK'){ $f.SelectedPath }`
+		cmd := exec.Command("powershell", "-NoProfile", "-STA", "-Command", psScript)
 		out, e := cmd.Output()
 		if e == nil {
 			selectedPath = strings.TrimSpace(string(out))
