@@ -6,6 +6,9 @@
 // dek "Kontroller Devam Ediyor..." kalıyordu. Şimdi CI koşuyorsa seçili olsa bile aralıklı tam snapshot çekilir.
 
 export const CI_REFRESH_MS = 8000;
+// Başka bir bilgisayardan/ekiplerden gelen uzak GitHub değişiklikleri (yeni PR, merge, main CI) yerel disk değişmeden de
+// görünsün diye canlı + uzak depolu projelerde boşta 45 sn'de bir hafif tazeleme yapılır.
+export const REMOTE_REFRESH_MS = 45000;
 
 export function hasPendingCI(snap) {
   if (snap?.repo?.queueRun) return true; // çalışan kuyruk koşusu: kartlardaki rozet/aşama güncel kalsın
@@ -22,5 +25,8 @@ export function pollDecision(ctx) {
   if (bgChanged) return 'fetch';
   if (hasPendingCI(snap) && now - lastFullAt >= CI_REFRESH_MS) return 'fetch';
   if (pingChanged && !selectionActive) return 'fetch'; // seçili öğeyi git değişikliğiyle zıplatma
+  if (!selectionActive && snap?.repo?.mode === 'live' && snap?.repo?.remoteName && now - lastFullAt >= REMOTE_REFRESH_MS) {
+    return 'fetch';
+  }
   return 'skip';
 }
