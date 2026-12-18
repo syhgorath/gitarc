@@ -137,15 +137,22 @@ Birleşmiş bir dalı seçince GitHub'daki gerçek PR başlığı, açıklaması
 ## Hızlı başlangıç
 
 ### Masaüstü uygulaması (macOS / Windows / Linux)
-[Releases](https://github.com/syhgorath/gitarc/releases) sayfasından işletim sisteminize uygun paketi indirin (macOS `.dmg`, Windows `.msi`/`.exe`, Linux `.deb`/`.AppImage`) — Go, Node veya Rust kurmanız gerekmez.
+[Releases](https://github.com/syhgorath/gitarc/releases) sayfasından işletim sisteminize uygun paketi indirin (macOS `.dmg`, Windows `.msi`/`.exe`, Linux `.deb`/`.AppImage`) — **son kullanıcı için Go, Node, Python veya Rust gerekmez**.
 
-- **macOS (ilk açılış):** Paketler henüz Apple notarization sertifikalı değildir. Gatekeeper engellerse `GitArc.app` üzerine **sağ tık → Aç** deyin veya terminalde bir kez çalıştırın:
+- **macOS (Homebrew Cask — önerilen):**
   ```bash
-  xattr -cr /Applications/GitArc.app
+  brew install --cask --no-quarantine syhgorath/tap/gitarc
   ```
-- **Windows (ilk açılış):** SmartScreen *"Windows kişisel bilgisayarınızı korudu"* uyarısı verirse **Ek bilgi → Yine de çalıştır** seçin.
-- **Linux:** `.deb` için `sudo apt install ./GitArc_*.deb`, `.AppImage` için `chmod +x GitArc_*.AppImage && ./GitArc_*.AppImage`.
-- **Ön koşullar:** **`git` 2.38+** (çakışma/kuyruk planı için) ve GitHub PR/CI/koruma özellikleri için [`gh` CLI](https://cli.github.com/) (`gh auth login`). `gh` kurulu değilse, oturumu kapalıysa veya `git` 2.38 altındaysa GitArc bunu doğrudan **Hata Radarı**'nda kurulum/giriş komutuyla birlikte bildirir; yerel Git özellikleri çalışmaya devam eder.
+  *(Veya Releases'ten `.dmg` indirin; paketler henüz Apple notarization sertifikalı olmadığı için ilk açılışta Gatekeeper uyarısı çıkarsa `GitArc.app` üzerine **sağ tık → Aç** deyin veya `xattr -cr /Applications/GitArc.app` çalıştırın.)*
+- **Linux (Debian / Ubuntu tek komut `apt` kurulumu):**
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/syhgorath/gitarc/main/scripts/install-linux.sh | sh
+  ```
+  *(Veya `.deb` için `sudo apt install ./GitArc_*.deb`, `.AppImage` için `chmod +x GitArc_*.AppImage && ./GitArc_*.AppImage`.)*
+- **Windows:** [Releases](https://github.com/syhgorath/gitarc/releases) sayfasından `GitArc_*_x64-setup.exe` veya `.msi` kurucusunu çalıştırın *(her sürümde Winget manifest dosyaları da otomatik üretilir)*. SmartScreen *"Windows kişisel bilgisayarınızı korudu"* uyarısı verirse **Ek bilgi → Yine de çalıştır** seçin. GitArc, Windows'taki standart Git ve GitHub CLI kurulum dizinlerini otomatik `PATH`'e ekler.
+- **Ön koşullar:**
+  - **`git` 2.38+ (zorunlu):** Tüm yerel Git işlemleri, çalışma dizinine dokunmayan çakışma radarı (`git merge-tree --write-tree`) ve izole `worktree` çözümü için.
+  - **[`gh` CLI](https://cli.github.com/) (`gh auth login`) — isteğe bağlı, önerilir:** `gh` olmadan da tüm yerel Git özellikleri çalışır; ancak GitHub PR, CI takibi, `↻ Yeniden Çalıştır`, Merge Kuyruğu, Dal Koruması ve Release için kurmanız deneyimi çok güçlendirir. Eksik varsa GitArc Hata Radarı'nda tek tıkla kopyalanabilir kurulum komutunu gösterir.
 
 ### Kaynaktan derleme (CLI / MCP / Team Server)
 
@@ -246,6 +253,12 @@ for f in web/*.js web/modules/*.js; do node --check "$f"; done
 - Arayüzün saf kuralları (yerleşim, süzgeç, kapsül kararları, kaydırma/yakınlaştırma) için Node'un yerleşik test koşucusuyla yazılmış testler (`tests/js/`) `go test` içinden de çalışır (node kuruluysa).
 
 Daha fazlası: [HANDOVER.md](HANDOVER.md) (teknik devir teslim ve mimari harita), [AGENTS.md](AGENTS.md) (çalışma kuralları), [CHANGELOG.md](CHANGELOG.md), [docs/PLAN.md](docs/PLAN.md).
+
+## Diğer projeler
+
+- **[KeyLab (`keylab`)](https://github.com/syhgorath/keylab):** USB bellekte taşınabilen, Keychain destekli ve diske gizli veri yazmayan modüler macOS SSH başlatıcısı.
+- **[Linux Hardening (`linux-hardening`)](https://github.com/syhgorath/linux-hardening):** Ansible tabanlı, genişletilebilir Linux sunucu sıkılaştırma (hardening) seti.
+- **[Utility (`utility`)](https://github.com/syhgorath/utility):** Docker, Nginx, MariaDB ve Redis için hazır `sshpocket` / KeyLab kurulum paketleri.
 
 ## Lisans
 

@@ -81,7 +81,16 @@ func isGHAuthError(msg string) bool {
 // Eksik `gh`, oturumu kapalı `gh`, veya eski `git < 2.38` durumlarında Radar'a net kurulum/giriş komutuyla kart ekler.
 func buildPrereqDiagnostics(gitMajor, gitMinor int, gitOK, ghInstalled bool, syncSteps []model.SyncStep, goos string) []model.DiagnosticItem {
 	var out []model.DiagnosticItem
-	if gitOK && (gitMajor < 2 || (gitMajor == 2 && gitMinor < 38)) {
+	if !gitOK {
+		out = append(out, model.DiagnosticItem{
+			ID:         "prereq-git-missing",
+			Severity:   "critical",
+			Kind:       "prereq",
+			Title:      "Git bulunamadı (PATH içinde git yok)",
+			Detail:     "GitArc yerel depo işlemleri için Git 2.38+ gerektirir. Git kuruluysa uygulamayı yeniden başlatın; kurulu değilse aşağıdaki komutla kurabilirsiniz.",
+			ActionHint: gitUpgradeCmd(goos),
+		})
+	} else if gitMajor < 2 || (gitMajor == 2 && gitMinor < 38) {
 		out = append(out, model.DiagnosticItem{
 			ID:         "prereq-git-version",
 			Severity:   "warning",
@@ -94,10 +103,10 @@ func buildPrereqDiagnostics(gitMajor, gitMinor int, gitOK, ghInstalled bool, syn
 	if !ghInstalled {
 		out = append(out, model.DiagnosticItem{
 			ID:         "prereq-gh-missing",
-			Severity:   "warning",
+			Severity:   "info",
 			Kind:       "prereq",
-			Title:      "GitHub CLI (gh) kurulu değil",
-			Detail:     "PR listesi, CI durumu, Dal Koruması ve tek tıkla Merge için GitHub CLI (gh) gerekir. Yerel Git özellikleri çalışmaya devam eder.",
+			Title:      "GitHub CLI (gh) kurulu değil — isteğe bağlı ama önerilir",
+			Detail:     "Zorunlu değildir: yerel Git özellikleri (dal, commit, push, diff, stash, çakışma çözümü) gh olmadan da çalışır. GitHub PR, CI takibi, Merge Kuyruğu ve Dal Koruması için gh kurmanız deneyimi çok güçlendirir.",
 			ActionHint: ghInstallCmd(goos),
 		})
 		return out
@@ -106,10 +115,10 @@ func buildPrereqDiagnostics(gitMajor, gitMinor int, gitOK, ghInstalled bool, syn
 		if (st.State == "failed" || st.State == "unknown") && isGHAuthError(st.Detail) {
 			out = append(out, model.DiagnosticItem{
 				ID:         "prereq-gh-auth",
-				Severity:   "warning",
+				Severity:   "info",
 				Kind:       "prereq",
-				Title:      "GitHub CLI (gh) oturumu açık değil",
-				Detail:     "GitHub PR, CI ve Dal Koruması verilerini okumak için terminalde oturum açın.",
+				Title:      "GitHub CLI (gh) oturumu açık değil — isteğe bağlı",
+				Detail:     "Yerel Git özellikleri çalışmaya devam eder; GitHub PR, CI ve Dal Koruması verilerini görmek için terminalde bir kez oturum açmanız yeterlidir.",
 				ActionHint: "gh auth login",
 			})
 			break

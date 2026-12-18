@@ -105,6 +105,16 @@ jobs:
           TAG="${GITHUB_REF#refs/tags/}"
           node desktop/scripts/gen-latest-json.mjs "$TAG" "$GITHUB_REPOSITORY" release-artifacts release-artifacts/latest.json
 
+      - name: Generate Winget manifests (Windows)
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          SETUP_EXE="$(find release-artifacts -name '*_x64-setup.exe' | head -n 1)"
+          if [ -n "$SETUP_EXE" ]; then
+            mkdir -p winget-manifests
+            node scripts/gen-winget-manifest.mjs "$TAG" "$GITHUB_REPOSITORY" "$SETUP_EXE" winget-manifests
+            tar -czf "release-artifacts/winget-manifests-${TAG}.tar.gz" -C winget-manifests .
+          fi
+
       - name: Upload desktop bundles to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -115,3 +125,30 @@ jobs:
           fi
           find release-artifacts -type f -print0 | xargs -0 gh release upload "$TAG" --clobber
           gh release edit "$TAG" --draft=false --latest
+
+      - name: Update Homebrew Cask (syhgorath/homebrew-tap)
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$HOMEBREW_TAP_TOKEN" ]; then
+            echo "HOMEBREW_TAP_TOKEN not set; skipping automatic Homebrew tap bump."
+            exit 0
+          fi
+          TAG="${GITHUB_REF#refs/tags/}"
+          VER="${TAG#v}"
+          DMG="$(find release-artifacts -name '*_aarch64.dmg' | head -n 1)"
+          if [ -z "$DMG" ]; then
+            echo "No aarch64 dmg found; skipping Homebrew tap bump."
+            exit 0
+          fi
+          SHA="$(sha256sum "$DMG" | awk '{print $1}')"
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/syhgorath/homebrew-tap.git" tap-repo
+          sed -i "s/version \".*\"/version \"${VER}\"/" tap-repo/Casks/gitarc.rb
+          sed -i "s/sha256 \".*\"/sha256 \"${SHA}\"/" tap-repo/Casks/gitarc.rb
+          cd tap-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet; then
+            git commit -am "chore(cask): bump gitarc to ${TAG}"
+            git push origin main
+          fi
