@@ -4,6 +4,13 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+### Eklenenler
+- **Release Stüdyosu canlı adım dökümü ve Dry-Run sonrası gerçek release onayı (`release_progress.go`, `release.js`):** Release işlemi yürütülürken `GET /api/release/progress` üzerinden kurulum benzeri canlı adım listesi ve akan konsol çıktısı gösterilir; `DRY_RUN=true` koşusu hatasız bittiğinde kullanıcıya tek tıkla gerçek release başlatmak isteyip istemediği sorulur.
+
+### Düzeltilenler
+- **Güvenlik sertleştirmesi ve veri kaybı korumaları:** `handleRunLocalTest` tehlikeli `go test` bayraklarına (`-exec`, `-toolexec`) ve `-team` moduna karşı kapatıldı; `GetDiff` (`type=commit`) için katı hex SHA doğrulaması ve `--` eklendi; `gitarc_scan_secrets` ve `ProposeCommit` için `SafeRepoPath` path-traversal koruması getirildi; `resolveConflictLive` uzak push'u öne alıp `git reset --hard` yerine temiz `merge --ff-only` kullanır hale getirildi; `DiscardWorkingTree` ve `advanceLocalBranch` `-team` korumasına alındı; `Release Studio` symlink/changelog/env enjeksiyonuna karşı sertleştirildi; `handleDismissProposal` `POST` zorunlu kılındı ve oturum haritası sınırlandı.
+- **CI dürüstlüğü, Windows güncelleme/sürüm flaşı ve 3 kırık JS testi düzeltildi:** `fetchGHPRs`/`fetchMainCI`/`release_status.go` ve `studio.js:summaryCheckClass` artık bilinmeyen/hatalı (`STARTUP_FAILURE`, `ACTION_REQUIRED`, `EXPECTED`, boş conclusion) durumları yeşil saymaz; `gen-latest-json.mjs` Windows'ta deterministik olarak NSIS (`-setup.exe`) seçer (`installMode: currentUser`) böylece "Programlar ve Özellikler"de çift kayıt oluşmaz; `main.go` ilk HTML yanıtına gerçek `AppVersion`'ı basarak açılıştaki `v0.10.0` flaşını giderir; `app.js` çevrimdışı `editPR`/`amendCommit`/`commitWorkingTree` çağrıları ve 3 JS birim testi onarıldı.
+
 ## [0.10.10] - 2026-12-18
 
 ### Eklenenler

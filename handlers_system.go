@@ -24,9 +24,12 @@ func (a *App) handleChooseFolder(w http.ResponseWriter, r *http.Request) {
 	var selectedPath string
 	var err error
 
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer cancel()
+
 	switch runtime.GOOS {
 	case "darwin":
-		cmd := exec.Command("osascript", "-e", `POSIX path of (choose folder with prompt "GitArc için Git Deposu / Proje Klasörünü Seçin:")`)
+		cmd := exec.CommandContext(ctx, "osascript", "-e", `POSIX path of (choose folder with prompt "GitArc için Git Deposu / Proje Klasörünü Seçin:")`)
 		out, e := cmd.Output()
 		if e == nil {
 			selectedPath = strings.TrimSpace(string(out))
@@ -34,7 +37,7 @@ func (a *App) handleChooseFolder(w http.ResponseWriter, r *http.Request) {
 			err = e
 		}
 	case "linux":
-		cmd := exec.Command("zenity", "--file-selection", "--directory", "--title=GitArc için Git Proje Klasörünü Seçin")
+		cmd := exec.CommandContext(ctx, "zenity", "--file-selection", "--directory", "--title=GitArc için Git Proje Klasörünü Seçin")
 		out, e := cmd.Output()
 		if e == nil {
 			selectedPath = strings.TrimSpace(string(out))
@@ -43,7 +46,7 @@ func (a *App) handleChooseFolder(w http.ResponseWriter, r *http.Request) {
 		}
 	case "windows":
 		psScript := `Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description = 'GitArc proje klasorunu secin'; if($f.ShowDialog() -eq 'OK'){ $f.SelectedPath }`
-		cmd := exec.Command("powershell", "-NoProfile", "-STA", "-Command", psScript)
+		cmd := exec.CommandContext(ctx, "powershell", "-NoProfile", "-STA", "-Command", psScript)
 		out, e := cmd.Output()
 		if e == nil {
 			selectedPath = strings.TrimSpace(string(out))
@@ -160,11 +163,54 @@ func (a *App) handleSkillInstall(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, info)
 }
 
+func validateSafeGoTestArgs(raw string) ([]string, error) {
+	fields := strings.Fields(strings.TrimSpace(raw))
+	if len(fields) < 2 || len(fields) > 8 || fields[0] != "go" || fields[1] != "test" {
+		return nil, fmt.Errorf("yalnızca güvenli 'go test ...' komutlarına izin verilir")
+	}
+	safeNoVal := map[string]bool{"-v": true, "-race": true, "-short": true, "-cover": true, "-failfast": true}
+	safeWithVal := map[string]bool{"-run": true, "-count": true, "-timeout": true}
+	args := []string{"test"}
+	for i := 2; i < len(fields); i++ {
+		tok := fields[i]
+		if strings.HasPrefix(tok, "-") {
+			if safeNoVal[tok] {
+				args = append(args, tok)
+				continue
+			}
+			if eq := strings.IndexByte(tok, '='); eq > 0 {
+				flagName := tok[:eq]
+				val := tok[eq+1:]
+				if !safeWithVal[flagName] || val == "" || strings.HasPrefix(val, "-") {
+					return nil, fmt.Errorf("izin verilmeyen go test bayrağı: %s", tok)
+				}
+				args = append(args, tok)
+				continue
+			}
+			if safeWithVal[tok] && i+1 < len(fields) && !strings.HasPrefix(fields[i+1], "-") {
+				args = append(args, tok, fields[i+1])
+				i++
+				continue
+			}
+			return nil, fmt.Errorf("izin verilmeyen go test bayrağı: %s", tok)
+		}
+		if strings.Contains(tok, "..") && tok != "./..." && !strings.HasSuffix(tok, "/...") {
+			return nil, fmt.Errorf("geçersiz paket yolu: %s", tok)
+		}
+		args = append(args, tok)
+	}
+	return args, nil
+}
+
 func (a *App) handleRunLocalTest(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Cmd string `json:"cmd"`
 	}
 	if !decodePOST(w, r, &req) {
+		return
+	}
+	if a.mgr.IsTeamMode() {
+		writeJSONError(w, http.StatusForbidden, "Team Server modunda yerel test komutu çalıştırılamaz")
 		return
 	}
 	snap, err := a.mgr.Snapshot()
@@ -173,24 +219,26 @@ func (a *App) handleRunLocalTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if snap.Repo.Mode == "live" && strings.HasPrefix(strings.TrimSpace(req.Cmd), "go test ") {
-		fields := strings.Fields(req.Cmd)
-		if len(fields) >= 2 && len(fields) <= 8 {
-			ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
-			defer cancel()
-			cmd := exec.CommandContext(ctx, fields[0], fields[1:]...)
-			cmd.Dir = snap.Repo.Path
-			var buf bytes.Buffer
-			cmd.Stdout = &buf
-			cmd.Stderr = &buf
-			runErr := cmd.Run()
-			out := fmt.Sprintf("$ %s\n%s", req.Cmd, buf.String())
-			if runErr != nil {
-				out += fmt.Sprintf("\nexit: %v", runErr)
-			}
-			writeJSON(w, http.StatusOK, map[string]string{"output": out})
+	if snap.Repo.Mode == "live" {
+		args, valErr := validateSafeGoTestArgs(req.Cmd)
+		if valErr != nil {
+			writeJSONError(w, http.StatusBadRequest, valErr.Error())
 			return
 		}
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "go", args...)
+		cmd.Dir = snap.Repo.Path
+		var buf bytes.Buffer
+		cmd.Stdout = &buf
+		cmd.Stderr = &buf
+		runErr := cmd.Run()
+		out := fmt.Sprintf("$ go %s\n%s", strings.Join(args, " "), buf.String())
+		if runErr != nil {
+			out += fmt.Sprintf("\nexit: %v", runErr)
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"output": out})
+		return
 	}
 
 	simOut := fmt.Sprintf("$ %s\n=== RUN   TestShellGoldCompare\n    compare_test.go:118: golden output mismatch on key 'hardening_pve_apply': got \"true\", want \"false\"\n--- FAIL: TestShellGoldCompare (0.41s)\nFAIL\tkeylab/internal/shellgold\t0.431s", req.Cmd)

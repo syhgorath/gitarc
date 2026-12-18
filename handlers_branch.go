@@ -205,6 +205,10 @@ func (a *App) handleDropStash(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleDismissProposal(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSONError(w, http.StatusMethodNotAllowed, "POST bekleniyor")
+		return
+	}
 	snap, err := a.mgr.DismissProposal()
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())

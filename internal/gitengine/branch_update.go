@@ -326,6 +326,9 @@ func (m *Manager) advanceLocalBranch(ctx context.Context, repoPath string, b *mo
 		return " (yerel dal uzakla aynı noktada değildi, dokunulmadı)"
 	}
 	if b.IsHEAD {
+		if m.IsTeamMode() {
+			return " (Team Server modunda aktif yerel HEAD değiştirilmedi)"
+		}
 		if dirty > 0 {
 			return " (aktif dalda kaydedilmemiş değişiklik var, yerel dal ilerletilmedi)"
 		}

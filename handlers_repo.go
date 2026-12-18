@@ -197,3 +197,11 @@ func (a *App) handleReleaseConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, plan)
 }
+
+func (a *App) handleReleaseProgress(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSONError(w, http.StatusMethodNotAllowed, "GET bekleniyor")
+		return
+	}
+	writeJSON(w, http.StatusOK, a.mgr.ReleaseProgress())
+}

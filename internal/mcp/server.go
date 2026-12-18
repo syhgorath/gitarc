@@ -518,7 +518,15 @@ func buildScanSecretsPayload(paths []string, mgr *gitengine.Manager) map[string]
 			})
 		}
 
-		fullPath := filepath.Join(repoPath, p)
+		fullPath, pathErr := gitengine.SafeRepoPath(repoPath, p)
+		if pathErr != nil {
+			findings = append(findings, finding{
+				Path:    p,
+				Pattern: "path-traversal",
+				Reason:  "GÜVENLİK ENGELİ: Depo dışındaki dosya yolları taranamaz.",
+			})
+			continue
+		}
 		if data, err := os.ReadFile(fullPath); err == nil {
 			content := string(data)
 			keyMarker := strings.Join([]string{"BEGIN", "PRIVATE", "KEY"}, " ")

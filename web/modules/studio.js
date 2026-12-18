@@ -44,11 +44,12 @@ export function diffPanelHtml(firstFile, linesHtml) {
     `;
 }
 
-// Özet CI durumunun (SUCCESS/FAILURE/RUNNING) kontrol görünümü sınıfı.
+// Özet CI durumunun (SUCCESS/FAILURE/RUNNING/UNKNOWN) kontrol görünümü sınıfı.
 export function summaryCheckClass(state) {
   if (state === 'FAILURE') return 'fail';
   if (state === 'RUNNING') return 'running';
-  return 'ok';
+  if (state === 'SUCCESS') return 'ok';
+  return 'skip';
 }
 
 // Sol kolon: CI adımları. Gerçek kontrol listesi varsa onu, yoksa yalnızca özet durumu gösterir (adım UYDURULMAZ).
@@ -147,68 +148,6 @@ export function studioDetailHtml(b) {
   `;
 }
 
-
-export async function renderStudioInlineDiff(targetObj, onOpenDiff = null) {
-  if (!el.studioDiffContent) return;
-
-  if (!targetObj) {
-    el.studioDiffContent.innerHTML = '<div class="studio-placeholder">Diff görüntülemek için bir dal veya commit seçin</div>';
-    if (el.studioDiffMeta) el.studioDiffMeta.textContent = '';
-    return;
-  }
-
-  el.studioDiffContent.innerHTML = '<div class="studio-placeholder">Diff yükleniyor...</div>';
-  if (el.studioDiffMeta) el.studioDiffMeta.textContent = 'Yükleniyor...';
-
-  const isCommit = Boolean(targetObj.shortSha && !targetObj.name);
-  const isWorkingTree = isWorkingTreeBranch(targetObj);
-  const [branchTarget, branchType] = isCommit ? [targetObj.sha || targetObj.shortSha, 'commit'] : diffArgsFor(targetObj, state.snapshot);
-  const target = isWorkingTree ? 'working-tree' : branchTarget;
-  const diffType = isWorkingTree ? 'working-tree' : branchType;
-
-  if (el.studioDiffFullscreen) {
-    el.studioDiffFullscreen.onclick = () => {
-      if (onOpenDiff) onOpenDiff(target, diffType);
-    };
-  }
-
-  try {
-    let diffData = null;
-    if (!state.offlineMode) {
-      diffData = await apiCall(`/api/diff?target=${encodeURIComponent(target)}&type=${diffType}`, 'GET');
-    } else if (window.LocalFallbackEngine) {
-      diffData = window.LocalFallbackEngine.getDiff(target, diffType);
-    }
-
-    if (!diffData || !diffData.files || diffData.files.length === 0) {
-      el.studioDiffContent.innerHTML = '<div class="studio-placeholder">Bu dalda veya committe farklı dosya değişikliği yok.</div>';
-      if (el.studioDiffMeta) el.studioDiffMeta.textContent = '0 dosya';
-      return;
-    }
-
-    const files = diffData.files;
-    if (el.studioDiffMeta) {
-      el.studioDiffMeta.textContent = `${files.length} ${t('studio.filesWord')} · +${diffData.totalAdds || 0} / -${diffData.totalDels || 0}`;
-    }
-
-    // Dosya sekmeleri: her dosyanın içeriği (eklenen/silinen satırlar) bir tıkla görünür.
-    const show = (idx) => {
-      const file = files[idx];
-      const rawPatch = file.patch || '';
-      const body = rawPatch
-        ? diffPanelHtml(file, diffLinesHtml(rawPatch))
-        : `<div class="studio-placeholder">Dosya: ${esc(file.path)} (ikili dosya ya da içerik yok)</div>`;
-      el.studioDiffContent.innerHTML = (files.length > 1 ? diffTabsHtml(files, idx) : '') + body;
-      el.studioDiffContent.querySelectorAll('.studio-diff-tab').forEach((tab) => {
-        tab.addEventListener('click', () => show(Number(tab.getAttribute('data-diff-tab'))));
-      });
-    };
-    show(0);
-  } catch (err) {
-    el.studioDiffContent.innerHTML = `<div class="studio-placeholder">Diff alınamadı: ${esc(err.message)}</div>`;
-    if (el.studioDiffMeta) el.studioDiffMeta.textContent = 'Hata';
-  }
-}
 
 // Stüdyo sol kolonundaki butonların (id) karşılığı geri çağrılar.
 export const STUDIO_ACTION_IDS = [

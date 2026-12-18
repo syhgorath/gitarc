@@ -118,6 +118,9 @@ func (m *Manager) ProposeCommit(branchName, message string, files []string, prTi
 		}
 
 		if repoPath != "" {
+			if _, pathErr := SafeRepoPath(repoPath, f); pathErr != nil {
+				return model.CommitProposal{}, fmt.Errorf("GÜVENLİK ENGELİ: %v", pathErr)
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			if _, _, err := runCmd(ctx, repoPath, "git", "check-ignore", "-q", "--", f); err == nil {
 				cancel()

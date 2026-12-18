@@ -106,7 +106,11 @@ outer:
 				}
 				waitStart, lastWait = d.now(), ""
 				if plan.Action == "update" {
-					expected[it.BranchID] = d.head(it.BranchID)
+					nextHead := d.head(it.BranchID)
+					if nextHead == "" {
+						return queueRunOutcome{"blocked", fmt.Sprintf("%s güncellendi ancak yeni dal ucu okunamadı; güvenlik için durduruldu", label(it))}
+					}
+					expected[it.BranchID] = nextHead
 					d.emit(model.QueueRunEvent{Kind: "update", Branch: it.Branch, PR: it.PR, Message: fmt.Sprintf("%s main'e göre güncellendi; CI yeniden başladı", label(it))})
 					continue
 				}

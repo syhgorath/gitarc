@@ -150,12 +150,15 @@ func (m *Manager) getDiffLive(live *repoEntry, target, diffType string) (model.D
 
 	isCommit := diffType == "commit" || (len(target) >= 7 && len(target) <= 40 && isHex(target))
 	if isCommit {
+		if len(target) < 4 || len(target) > 40 || !isHex(target) {
+			return model.DiffResult{}, fmt.Errorf("geçersiz commit SHA: %q", target)
+		}
 		title := "Commit " + target
-		subjectOut, _, err := runCmd(ctx, live.path, "git", "log", "-1", "--format=%s (%h · %an)", target)
+		subjectOut, _, err := runCmd(ctx, live.path, "git", "log", "-1", "--format=%s (%h · %an)", target, "--")
 		if err == nil && strings.TrimSpace(subjectOut) != "" {
 			title = strings.TrimSpace(subjectOut)
 		}
-		out, _, err := runCmd(ctx, live.path, "git", "show", "--color=never", "-M", target)
+		out, _, err := runCmd(ctx, live.path, "git", "show", "--color=never", "-M", target, "--")
 		if err != nil {
 			return model.DiffResult{}, fmt.Errorf("commit diff alınamadı (%s): %w", target, err)
 		}

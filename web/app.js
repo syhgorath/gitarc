@@ -191,7 +191,7 @@ async function handleCommitWorkingTree(branchName, commitMsg, pushAndPR = false,
   await runWithBtnBusy(btnEl, pushAndPR ? '🚀 Commit + Push & PR...' : '💾 Commit Atılıyor...', async () => {
     try {
       const snap = state.offlineMode
-        ? (window.LocalFallbackEngine ? window.LocalFallbackEngine.commitWorkingTree(branchName, commitMsg, pushAndPR, prTitle, prBody) : state.snapshot)
+        ? (window.LocalFallbackEngine ? window.LocalFallbackEngine.commitWorkingTree(branchName, commitMsg, prTitle, prBody, pushAndPR) : state.snapshot)
         : await apiCall('/api/working-tree/commit', 'POST', {
           branchName: (branchName || '').trim(),
           commitMsg: (commitMsg || '').trim(),
@@ -240,10 +240,14 @@ async function handleDiscardWorkingTree() {
 }
 
 async function handleFixCI(branchId) {
-  showToast('🛠️ Test hatası düzeltildi, commit atıldı ve CI yeniden tetiklendi (Simülasyon)', 'ok');
-  if (state.offlineMode && window.LocalFallbackEngine) {
-    const snap = window.LocalFallbackEngine.fixCI(branchId);
+  try {
+    const snap = state.offlineMode
+      ? (window.LocalFallbackEngine ? window.LocalFallbackEngine.fixCI(branchId) : state.snapshot)
+      : await apiCall('/api/branch/fix-ci', 'POST', { branchId });
     applySnapshot(snap);
+    showToast('🛠️ Test hatası düzeltildi, commit atıldı ve CI yeniden tetiklendi (Simülasyon)', 'ok');
+  } catch (err) {
+    showToast(err.message, 'danger');
   }
 }
 
@@ -264,7 +268,7 @@ async function handleLocalTestRun(branchId, cmd) {
 async function handleEditPR(branchId, title, body) {
   try {
     const snap = state.offlineMode
-      ? (window.LocalFallbackEngine ? window.LocalFallbackEngine.editPR(branchId, title, body) : state.snapshot)
+      ? (window.LocalFallbackEngine ? window.LocalFallbackEngine.updatePRMeta(branchId, title, body) : state.snapshot)
       : await apiCall('/api/pr/edit', 'POST', { branchId, title, body });
     applySnapshot(snap);
     showToast('PR bilgileri güncellendi', 'ok');
@@ -276,7 +280,7 @@ async function handleEditPR(branchId, title, body) {
 async function handleAmendCommit(branchId, message) {
   try {
     const snap = state.offlineMode
-      ? (window.LocalFallbackEngine ? window.LocalFallbackEngine.amendCommit(branchId, message) : state.snapshot)
+      ? (window.LocalFallbackEngine ? window.LocalFallbackEngine.amendLastCommit(branchId, message) : state.snapshot)
       : await apiCall('/api/commit/amend', 'POST', { branchId, message });
     applySnapshot(snap);
     showToast('Son commit mesajı güncellendi', 'ok');

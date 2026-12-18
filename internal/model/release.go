@@ -44,11 +44,31 @@ type ReleasePlan struct {
 	Fingerprint       string        `json:"fingerprint"`
 }
 
+// ReleaseProgressStep represents one live step displayed during Release execution.
+type ReleaseProgressStep struct {
+	Time  string `json:"time"`
+	Text  string `json:"text"`
+	State string `json:"state"` // "running" | "ok" | "error"
+}
+
+// ReleaseProgress is returned by GET /api/release/progress while a release is executing or just finished.
+type ReleaseProgress struct {
+	Running  bool                  `json:"running"`
+	Version  string                `json:"version,omitempty"`
+	Action   string                `json:"action,omitempty"`
+	DryRun   bool                  `json:"dryRun,omitempty"`
+	Steps    []ReleaseProgressStep `json:"steps,omitempty"`
+	LogLines []string              `json:"logLines,omitempty"`
+	Done     bool                  `json:"done,omitempty"`
+	Error    string                `json:"error,omitempty"`
+}
+
 // ReleaseResult is returned by POST /api/release/apply.
 type ReleaseResult struct {
 	OK          bool            `json:"ok"`
 	Version     string          `json:"version"`
 	Action      string          `json:"action"`
+	DryRun      bool            `json:"dryRun,omitempty"`
 	Tag         string          `json:"tag,omitempty"`
 	Branch      string          `json:"branch,omitempty"`
 	URL         string          `json:"url,omitempty"`

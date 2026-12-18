@@ -103,7 +103,7 @@ test('ciCardHtml: failing CI shows findings, repro and the local-run/copy button
   const b = open('a', { pr: pr(1, { state: 'FAILURE', failedStep: 'test', rawLog: `RAW ${EVIL}`, extracts: [{ kind: 'test_fail', symbol: 'TestX', fileLine: 'a_test.go:9', message: 'm', reproCmd: 'go test -run TestX' }],
     checks: [{ name: 'test', conclusion: 'failure', detailsUrl: 'https://x/y?a=1&b=2' }, { name: 'lint', conclusion: 'success' }, { name: 'e2e', status: 'pending' }, { name: 'docs', conclusion: 'skipped' }] }) });
   const live = ciCardHtml(b, { isLive: true, localRunOut: '' });
-  assert.deepEqual(ids(live).filter((i) => i.startsWith('act-')), ['act-copy-log', 'act-run-local'], 'no fix-CI button on a live repo');
+  assert.deepEqual(ids(live).filter((i) => i.startsWith('act-')), ['act-ci-rerun', 'act-ci-ai', 'act-copy-log', 'act-run-local'], 'no fix-CI button on a live repo');
   assert.ok(ids(ciCardHtml(b, { isLive: false, localRunOut: '' })).includes('act-fix-ci'));
   assert.match(live, /Patlayan Adım: test/);
   assert.match(live, /\$ go test -run TestX/);

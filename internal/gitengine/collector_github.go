@@ -714,8 +714,12 @@ func fetchGHPRs(ctx context.Context, repoPath string) (map[string]model.PRStatus
 		// GitHub boş `reviewDecision` döner: inceleme zorunlu değil ya da henüz karar yok. Boş bırakılır; eskiden her PR'a
 		// "REVIEW_REQUIRED" (inceleme gerekli) uydurulup inceleme zorunluluğu olmayan depoda da gösteriliyordu.
 		rev := it.ReviewDecision
-		ciState := "SUCCESS"
+		ciState := ""
 		knownChecks := 0 // tanınan (durumu/sonucu olan) kontrol sayısı: yoksa CI durumu BİLİNMİYOR demektir
+		hasSuccess := false
+		hasFailure := false
+		hasRunning := false
+		hasUnknown := false
 		failedStep := ""
 		runID := ""
 		workflow := "" // bilinmiyorsa uydurma: gerçek iş akışı adı kontrol listesinden gelir
@@ -734,9 +738,6 @@ func fetchGHPRs(ctx context.Context, repoPath string) (map[string]model.PRStatus
 			if conc == "" && ctxSt != "" {
 				conc = ctxSt
 			}
-			if conc == "" && st == "COMPLETED" {
-				conc = "SUCCESS"
-			}
 			if conc != "" || st != "" {
 				knownChecks++
 			}
@@ -752,8 +753,9 @@ func fetchGHPRs(ctx context.Context, repoPath string) (map[string]model.PRStatus
 				DetailsURL: detURL,
 			})
 
-			if conc == "FAILURE" || conc == "TIMED_OUT" || conc == "CANCELLED" || ctxSt == "FAILURE" || ctxSt == "ERROR" {
-				ciState = "FAILURE"
+			switch {
+			case conc == "FAILURE" || conc == "TIMED_OUT" || conc == "CANCELLED" || conc == "STARTUP_FAILURE" || conc == "ACTION_REQUIRED" || ctxSt == "FAILURE" || ctxSt == "ERROR":
+				hasFailure = true
 				if failedStep == "" {
 					failedStep = chkName
 				}
@@ -763,11 +765,32 @@ func fetchGHPRs(ctx context.Context, repoPath string) (map[string]model.PRStatus
 						runID = extractRunIDFromURL(chk.TargetURL)
 					}
 				}
-			} else if (st != "" && st != "COMPLETED") || ctxSt == "PENDING" {
-				if ciState != "FAILURE" {
-					ciState = "RUNNING"
+			case (st != "" && st != "COMPLETED") || ctxSt == "PENDING" || ctxSt == "EXPECTED" || conc == "EXPECTED":
+				hasRunning = true
+			case conc == "SUCCESS":
+				hasSuccess = true
+			case conc == "SKIPPED" || conc == "NEUTRAL":
+				// nötr / atlandı — tek başına yeşil sayılmaz
+			default:
+				if conc != "" || st != "" {
+					hasUnknown = true
 				}
 			}
+		}
+		switch {
+		case hasFailure:
+			ciState = "FAILURE"
+		case hasRunning:
+			ciState = "RUNNING"
+		case hasUnknown:
+			ciState = ""
+		case hasSuccess:
+			ciState = "SUCCESS"
+		default:
+			ciState = ""
+		}
+		if ciState == "" {
+			knownChecks = 0
 		}
 
 		var rawLog string
@@ -964,11 +987,11 @@ func fetchMainCI(ctx context.Context, repoPath, defaultBranch string) (*model.Ma
 			break
 		}
 	}
-	res := &model.MainCIStatus{State: "SUCCESS", Branch: defaultBranch, Title: first.DisplayTitle, UpdatedAt: first.UpdatedAt, Workflow: first.WorkflowName, URL: first.URL}
+	res := &model.MainCIStatus{Branch: defaultBranch, Title: first.DisplayTitle, UpdatedAt: first.UpdatedAt, Workflow: first.WorkflowName, URL: first.URL}
 	if len(head) >= 7 {
 		res.SHA = head[:7]
 	}
-	counted := 0
+	hasFailure, hasRunning, hasSuccess, hasUnknown := false, false, false, false
 	for _, r := range runs {
 		if r.HeadSHA != head {
 			continue
@@ -977,13 +1000,19 @@ func fetchMainCI(ctx context.Context, repoPath, defaultBranch string) (*model.Ma
 		conc := strings.ToLower(r.Conclusion)
 		switch {
 		case st != "" && st != "completed":
-			if res.State != "FAILURE" {
-				res.State = "RUNNING"
+			hasRunning = true
+			if !hasFailure {
 				res.Workflow, res.URL = r.WorkflowName, r.URL
 			}
-		case conc == "failure" || conc == "timed_out" || conc == "cancelled" || conc == "startup_failure":
-			res.State = "FAILURE"
+		case conc == "failure" || conc == "timed_out" || conc == "cancelled" || conc == "startup_failure" || conc == "action_required":
+			hasFailure = true
 			res.Workflow, res.URL = r.WorkflowName, r.URL
+		case conc == "success":
+			hasSuccess = true
+		case conc == "skipped" || conc == "neutral":
+			// tek başına yeşil sayılmaz
+		default:
+			hasUnknown = true
 		}
 		if r.WorkflowName != "" {
 			res.Checks = append(res.Checks, model.CICheckStep{
@@ -994,12 +1023,16 @@ func fetchMainCI(ctx context.Context, repoPath, defaultBranch string) (*model.Ma
 				DetailsURL: r.URL,
 			})
 		}
-		if conc != "skipped" && conc != "neutral" {
-			counted++
-		}
 	}
-	if counted == 0 {
-		return nil, nil // yalnızca atlanmış çalıştırmalar: sonuç yok
+	switch {
+	case hasFailure:
+		res.State = "FAILURE"
+	case hasRunning:
+		res.State = "RUNNING"
+	case hasUnknown || !hasSuccess:
+		return nil, nil // yalnızca atlanmış veya bilinmeyen sonuçlar: asla yeşil varsayma
+	default:
+		res.State = "SUCCESS"
 	}
 	if res.State == "FAILURE" {
 		if runID := extractRunIDFromURL(res.URL); runID != "" {
