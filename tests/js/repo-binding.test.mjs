@@ -16,7 +16,7 @@ globalThis.fetch = async (path, opts) => {
   return { ok: nextResponse.status < 400, status: nextResponse.status, json: async () => nextResponse.body };
 };
 
-const { apiCall, isRepoBindingExempt } = await import('../../web/modules/api.js');
+const { apiCall, isRepoBindingExempt, isStaticDemoHost } = await import('../../web/modules/api.js');
 const { state, resetProjectScopedState } = await import('../../web/modules/state.js');
 
 beforeEach(() => {
@@ -83,4 +83,21 @@ test('switching project clears selection, drafts and the queued auto-merges of t
   assert.deepEqual(state.proposalDraftEdits, {});
   assert.equal(state.studio, null);
   assert.equal(state.baseOpen || state.longLivedOpen || state.historyOpen, false);
+});
+
+test('isStaticDemoHost allows offline demo only on file:// or non-loopback static hosts (never 127.0.0.1 / localhost)', () => {
+  assert.equal(isStaticDemoHost({ protocol: 'http:', hostname: '127.0.0.1' }), false);
+  assert.equal(isStaticDemoHost({ protocol: 'http:', hostname: 'localhost' }), false);
+  assert.equal(isStaticDemoHost({ protocol: 'http:', hostname: '::1' }), false);
+  assert.equal(isStaticDemoHost({ protocol: 'http:', hostname: '[::1]' }), false);
+  assert.equal(isStaticDemoHost({ protocol: 'file:', hostname: '' }), true);
+  assert.equal(isStaticDemoHost({ protocol: 'https:', hostname: 'syhgorath.github.io' }), true);
+});
+
+test('apiCall attaches HTTP status to thrown error so boot can detect 401 session retries', async () => {
+  nextResponse = { status: 401, body: { error: 'oturum yok ya da süresi doldu' } };
+  await assert.rejects(
+    () => apiCall('/api/snapshot'),
+    (err) => err && err.status === 401 && /oturum/.test(err.message),
+  );
 });

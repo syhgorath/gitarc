@@ -2,6 +2,20 @@
 import { state } from './state.js';
 import { REPO_STORAGE_KEY } from './constants.js';
 
+// Statik demo konağı mı? GitHub Pages (syhgorath.github.io) veya yerel dosya (file://) gibi
+// Go arka ucu olmayan ortamlarda LocalFallbackEngine (tarayıcı demosu) açılabilir.
+// Gerçek yerel sunucu / masaüstü uygulamasında (127.0.0.1 / localhost / ::1) geçici bir API hatası
+// uygulamayı ASLA sessizce GitHub Pages demosuna düşürmemelidir.
+export function isStaticDemoHost(loc = window.location) {
+  if (!loc) return false;
+  if (loc.protocol === 'file:') return true;
+  const host = String(loc.hostname || '').toLowerCase();
+  if (!host || host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]') {
+    return false;
+  }
+  return true;
+}
+
 // Projeden bağımsız uçlar: istek, proje kimliğine bağlanmaz (sunucudaki repoBindingExempt ile AYNI liste). Anlık görüntü ve
 // proje seçme/ekleme/kaldırma, sekmenin etkin projeyi öğrenmesi/değiştirmesi içindir.
 export function isRepoBindingExempt(path) {
@@ -44,7 +58,9 @@ export async function apiCall(path, method = 'GET', body = null) {
         window.dispatchEvent(new CustomEvent('gitarc:repo-mismatch', { detail: { activeRepoId: data.activeRepoId || '' } }));
       } catch { /* olay desteklenmiyorsa yoksay */ }
     }
-    throw new Error(data.error || `HTTP ${resp.status}`);
+    const err = new Error(data.error || `HTTP ${resp.status}`);
+    err.status = resp.status;
+    throw err;
   }
   return data;
 }
