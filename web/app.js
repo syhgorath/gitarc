@@ -2,7 +2,7 @@
 import { REPO_STORAGE_KEY } from './modules/constants.js';
 import { state, el, initElements, resetProjectScopedState } from './modules/state.js';
 import { esc, truncate, showToast, appConfirm, runWithBtnBusy, snapshotSignature, suggestUniqueBranchName } from './modules/utils.js';
-import { apiCall } from './modules/api.js';
+import { apiCall, isStaticDemoHost } from './modules/api.js';
 import { initTheme } from './modules/theme.js';
 import { initLang, t } from './modules/i18n.js';
 import { protectionView, projectSwitchNotice } from './modules/syncsteps.js';
@@ -650,27 +650,58 @@ async function bootstrap() {
   });
 
   // Initial Fetch & Boot
-  try {
-    let snap = await apiCall('/api/snapshot');
+  // Gerçek yerel sunucu / masaüstü uygulamasında (127.0.0.1 / localhost) geçici bir oturum/depo hatası
+  // uygulamayı ASLA sessizce GitHub Pages demosuna (LocalFallbackEngine) düşürmemelidir.
+  const staticDemo = isStaticDemoHost();
+  let bootSnap = null;
+  let bootErr = null;
+  if (!staticDemo) {
+    try {
+      bootSnap = await apiCall('/api/snapshot');
+    } catch (err) {
+      if (err?.status === 401) {
+        try {
+          await fetch('/', { credentials: 'same-origin' });
+          bootSnap = await apiCall('/api/snapshot');
+        } catch (retryErr) {
+          bootErr = retryErr;
+        }
+      } else {
+        bootErr = err;
+      }
+    }
+  }
+
+  if (bootSnap) {
     const savedId = localStorage.getItem(REPO_STORAGE_KEY);
     const isSavedSimulation = savedId && savedId.startsWith('sim-');
 
-    if (savedId && savedId !== snap.repo.id && (snap.repos || []).some((r) => r.id === savedId)) {
-      if (!(snap.repo.mode === 'live' && isSavedSimulation)) {
+    if (savedId && savedId !== bootSnap.repo.id && (bootSnap.repos || []).some((r) => r.id === savedId)) {
+      if (!(bootSnap.repo.mode === 'live' && isSavedSimulation)) {
         try {
-          snap = await apiCall('/api/repo/switch', 'POST', { repoId: savedId });
+          bootSnap = await apiCall('/api/repo/switch', 'POST', { repoId: savedId });
         } catch {}
       }
     }
-    localStorage.setItem(REPO_STORAGE_KEY, snap.repo.id);
-    applySnapshot(snap);
-  } catch {
+    localStorage.setItem(REPO_STORAGE_KEY, bootSnap.repo.id);
+    applySnapshot(bootSnap);
+  } else if (staticDemo) {
     state.offlineMode = true;
     if (window.LocalFallbackEngine) {
       const snap = window.LocalFallbackEngine.snapshot();
       applySnapshot(snap);
       showToast('Sunucusuz tarayıcı simülasyonu aktif (Offline Mode)', 'info');
     }
+  } else {
+    applySnapshot({
+      repo: { id: 'none', mode: 'none', name: 'Proje yok' },
+      repos: [],
+      nodes: [],
+      branches: [],
+      diagnostics: [],
+      logs: [],
+    });
+    showToast(`Sunucu/depo okunamadı: ${bootErr?.message || 'bağlantı hatası'}`, 'danger');
   }
 
   // Smart Git FS Event Listener / Lightweight Ping

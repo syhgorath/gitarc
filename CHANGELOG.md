@@ -4,6 +4,9 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+### Düzeltilenler
+- **Masaüstü / yerel sunucuda sessizce GitHub Pages demosuna (`Offline Mode`) düşme hatası giderildi (`api.js`, `app.js`):** `LocalFallbackEngine` yalnızca gerçek statik ortamlarda (`file://` veya GitHub Pages) etkinleşir; `127.0.0.1` / `localhost` üzerinde çalışan masaüstü/yerel sunucu açılışında oturum (`401`) bir kez yenilenir, depo/sunucu hatasında ise sahte demo yerine net hata uyarısı ve `mode: "none"` (proje yok) ekranı gösterilir.
+
 ## [0.10.11] - 2026-12-18
 
 ### Eklenenler
