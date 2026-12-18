@@ -312,7 +312,7 @@ func (m *Manager) updateBranchLive(live *repoEntry, branchID, confirm string) (m
 	if b.HasLocal {
 		note = m.advanceLocalBranch(ctx, live.path, b, plan.HeadSHA, newSHA, snap.Repo.DirtyCount)
 	}
-	_, _, _ = runCmd(ctx, live.path, "git", "fetch", remoteName, b.Name)
+	_, _ = gitFetchRetry(ctx, live.path, remoteName)
 	InvalidateGHCache(live.path)
 	m.recordLog("ok", "Dal Güncelleme", b.Name, fmt.Sprintf("%s, %s'e göre güncellendi (%d commit, yeni uç %s)%s", b.Name, plan.BaseRef, plan.Behind, newSHA[:7], note), "")
 	return m.Snapshot()

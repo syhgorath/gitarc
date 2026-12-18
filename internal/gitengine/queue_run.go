@@ -420,7 +420,7 @@ func (m *Manager) driveQueueRun(ctx context.Context, key string, live *repoEntry
 			if isLive {
 				fctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 				defer cancel()
-				_, _, _ = runCmd(fctx, live.path, "git", "fetch", remote) // taze uçlar; başarısızlık planda görünür
+				_, _ = gitFetchRetry(fctx, live.path, remote) // eşzamanlı arka plan fetch kilit yarışında yeniden dener
 			}
 			return step.QueueStepPlan(id)
 		},
