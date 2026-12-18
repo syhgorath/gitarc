@@ -203,6 +203,7 @@ func extractRunIDFromURL(detailsURL string) string {
 type ghPRPayload struct {
 	Number         int    `json:"number"`
 	HeadRefName    string `json:"headRefName"`
+	BaseRefName    string `json:"baseRefName"`
 	Title          string `json:"title"`
 	Body           string `json:"body"`
 	ReviewDecision string `json:"reviewDecision"`
@@ -698,7 +699,7 @@ func fetchGHPRs(ctx context.Context, repoPath string) (map[string]model.PRStatus
 	ghCtx, cancel := context.WithTimeout(ctx, ghPRTimeout)
 	defer cancel()
 	out, _, err := runGH(ghCtx, repoPath, "", "pr", "list", "--state", "open", "--limit", strconv.Itoa(openPRListLimit),
-		"--json", "number,headRefName,title,body,author,reviewDecision,statusCheckRollup,url")
+		"--json", "number,headRefName,baseRefName,title,body,author,reviewDecision,statusCheckRollup,url")
 	if err != nil {
 		return res, fmt.Errorf("gh pr list: %s", shortErr(out, err))
 	}
@@ -801,6 +802,7 @@ func fetchGHPRs(ctx context.Context, repoPath string) (map[string]model.PRStatus
 			Title:       it.Title,
 			Body:        it.Body,
 			Author:      it.Author.Login,
+			BaseRef:     strings.TrimSpace(it.BaseRefName),
 			URL:         it.URL,
 			ReviewState: rev,
 			CI:          ciStatus,

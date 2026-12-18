@@ -276,6 +276,12 @@ func CollectLiveRepo(repoID, repoName, repoPath string, repos []model.RepoOption
 		enrichMergedArches(mergedArches, mergedPRs)
 		reqChecks, rulesetStrict = requiredChecksFor(repoPath)
 	}
+	baseCands := baseCandidates(ctx, repoPath, defaultBranch)
+	envRails := discoverEnvironmentRails(defaultBranch, baseCands)
+	allOpenPRs := ghPRs
+	ghPRs = filterOpenPRsForActiveRail(ghPRs, defaultBranch, envRails)
+	tracks, crossRailLinks := collectMultiRails(ctx, repoPath, remoteName, defaultBranch, baseCands, nodes, allOpenPRs)
+
 	branches, localHits := collectLocalBranches(ctx, repoPath, defaultBranch, baseRef, baseTipSHA, curBranchName, currentUser, nodes, shaToIdx, dirtyCount, dirtyFiles, ghPRs, mergedPRs, mergedArches)
 	if ahead > 0 && len(nodes) > 0 && remoteName != "" {
 		if spineArc, ok := buildSpineUnpushedArc(ctx, repoPath, remoteName, defaultBranch, currentUser, ahead, nodes, shaToIdx); ok {
@@ -334,7 +340,9 @@ func CollectLiveRepo(repoID, repoName, repoPath string, repos []model.RepoOption
 			CurrentBranch:     curBranchName,
 			DefaultBranch:     defaultBranch,
 			BaseBranchPinned:  pinnedBaseBranch(ctx, repoPath) != "",
-			BaseCandidates:    baseCandidates(ctx, repoPath, defaultBranch),
+			BaseCandidates:    baseCands,
+			Tracks:            tracks,
+			CrossRailLinks:    crossRailLinks,
 			RemoteName:        remoteName,
 			Ahead:             ahead,
 			Behind:            behind,

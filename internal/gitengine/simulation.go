@@ -1232,6 +1232,7 @@ func (m *Manager) buildSimSnapshotLocked(opts []model.RepoOption) model.CockpitS
 	diags := BuildDiagnostics(branches)
 
 	repoMeta := m.simRepo.repo
+	repoMeta.Tracks, repoMeta.CrossRailLinks = simEnterpriseTracks(repoMeta, nodes)
 	repoMeta.QueueRun = m.queueRunBrief("simulation", "", false)
 	repoMeta.StrictUpToDate = m.simRepo.protection != nil && m.simRepo.protection.StrictUpToDate
 	repoMeta.MainCI = simMainCI(repoMeta, nodes)

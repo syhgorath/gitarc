@@ -89,6 +89,10 @@ type RepoMeta struct {
 	OpenPRsTruncated bool `json:"openPRsTruncated,omitempty"`
 	// BaseCandidates: omurga olarak seçilebilecek yerel dallar (yalnızca canlı depoda dolu).
 	BaseCandidates []string `json:"baseCandidates,omitempty"`
+	// Tracks: 2+ uzun ömürlü dal (main, beta, develop...) varsa 2.5D çoklu ray görünümü (aktif önde, pasifler arkada soluk).
+	Tracks []RailTrack `json:"tracks,omitempty"`
+	// CrossRailLinks: aktif ray ile pasif raylar arasındaki birleşme/terfi (develop -> beta, beta -> main) köprüleri.
+	CrossRailLinks []CrossRailLink `json:"crossRailLinks,omitempty"`
 	RemoteName        string `json:"remoteName"`
 	Ahead             int    `json:"ahead"`
 	Behind            int    `json:"behind"`
@@ -223,9 +227,35 @@ type PRStatus struct {
 	Title       string    `json:"title"`
 	Body        string    `json:"body,omitempty"`
 	Author      string    `json:"author"`
+	BaseRef     string    `json:"baseRef,omitempty"` // GitHub hedef dalı (örn. main, beta, develop) — çoklu rayda PR izolasyonu için
 	URL         string    `json:"url,omitempty"`
 	ReviewState string    `json:"reviewState"` // "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | "MERGED" | "" (belirtilmemiş: inceleme zorunlu değil / henüz karar yok)
 	CI          *CIStatus `json:"ci,omitempty"` // nil = CI durumu bilinmiyor (kontrol yok/henüz raporlanmadı); yeşil/sürüyor uydurulmaz
+}
+
+// RailTrack summarizes a long-lived environment rail (e.g. main, beta, develop) for the 2.5D multi-rail cockpit.
+type RailTrack struct {
+	Name       string       `json:"name"`
+	Active     bool         `json:"active,omitempty"`
+	Position   string       `json:"position"` // "above" | "active" | "below"
+	Tone       string       `json:"tone"`     // "emerald" | "amber" | "purple" | "sky"
+	AheadBase  int          `json:"aheadBase,omitempty"`
+	BehindBase int          `json:"behindBase,omitempty"`
+	OpenPRs    int          `json:"openPrs,omitempty"`
+	Nodes      []CommitNode `json:"nodes,omitempty"`
+}
+
+// CrossRailLink represents a merge or open promotion PR connecting two environment rails (e.g. develop -> beta, beta -> main).
+type CrossRailLink struct {
+	ID        string `json:"id"`
+	FromRail  string `json:"fromRail"`
+	ToRail    string `json:"toRail"`
+	FromSHA   string `json:"fromSha,omitempty"`
+	ToSHA     string `json:"toSha,omitempty"`
+	Direction string `json:"direction"` // "incoming" (passive -> active) | "outgoing" (active -> passive)
+	State     string `json:"state"`     // "merged" | "open_pr"
+	PRNumber  int    `json:"prNumber,omitempty"`
+	Label     string `json:"label"`
 }
 
 // CIStatus holds GitHub Actions run status and extracted failure summaries.

@@ -4248,6 +4248,40 @@ body.no-project .loading-hint {
 .rel-assets-details summary { cursor: pointer; opacity: 0.85; user-select: none; }
 .rel-assets-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; max-height: 110px; overflow-y: auto; }
 .rel-asset-chip { font-size: 10.5px; padding: 2px 6px; border-radius: 5px; background: var(--surface-2, rgba(128, 128, 128, 0.14)); border: 1px solid var(--line, rgba(128, 128, 128, 0.25)); }
+
+/* 2.5D Çoklu Ortam Ray Seçicisi (main / beta / develop) ve Pasif Ray SVG Stilleri */
+.rail-tracks-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border-radius: 999px;
+  background: var(--surface-2, rgba(15, 23, 42, 0.72));
+  border: 1px solid var(--line, rgba(148, 163, 184, 0.22));
+}
+.rail-tracks-bar[hidden] { display: none; }
+.rail-track-pill {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted, #94a3b8);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.rail-track-pill:hover { color: var(--text); background: var(--surface, rgba(255, 255, 255, 0.06)); }
+.rail-track-pill.active { background: var(--surface); color: var(--text); border-color: var(--emerald, #34d399); }
+.rail-track-pill.active.tone-amber { border-color: var(--warn, #f59e0b); color: var(--warn, #f59e0b); }
+.rail-track-pill.active.tone-purple { border-color: var(--purple, #a78bfa); color: var(--purple, #a78bfa); }
+.rail-track-pill.active.tone-emerald { border-color: var(--emerald, #34d399); color: var(--emerald, #34d399); }
+.svg-passive-rail-btn { cursor: pointer; }
+.svg-passive-label { font-family: var(--mono); font-size: 10.5px; font-weight: 600; fill: var(--muted, #94a3b8); opacity: 0.75; }
+.svg-passive-rail-btn:hover .svg-passive-label { fill: var(--text); opacity: 1; }
+.svg-cross-rail-pill-bg { fill: var(--surface, #0f172a); stroke: var(--line, rgba(148, 163, 184, 0.35)); stroke-width: 1; opacity: 0.9; }
+.svg-cross-rail-pill-txt { font-family: var(--mono); font-size: 9.5px; font-weight: 600; fill: var(--text-muted, #cbd5e1); }
 .unpushed-commits-list {
   display: grid;
   gap: 5px;

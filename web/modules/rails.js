@@ -109,6 +109,37 @@ export function setupBasePicker() {
   });
 }
 
+export function renderRailTracksBar(callbacks = {}) {
+  const bar = document.getElementById('rail-tracks-bar');
+  if (!bar) return;
+  const tracks = state.snapshot?.repo?.tracks || [];
+  if (tracks.length < 2) {
+    bar.hidden = true;
+    bar.innerHTML = '';
+    return;
+  }
+  bar.hidden = false;
+  bar.innerHTML = '';
+  tracks.forEach((tr) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `rail-track-pill tone-${tr.tone || 'sky'}${tr.active ? ' active' : ''}`;
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', String(Boolean(tr.active)));
+    const delta = tr.aheadBase > 0 ? ` ↑${tr.aheadBase}` : '';
+    const prs = tr.openPrs > 0 ? ` · ${tr.openPrs} PR` : '';
+    btn.textContent = `${tr.active ? '● ' : ''}${tr.name}${delta}${prs}`;
+    btn.title = tr.active
+      ? `Aktif omurga: ${tr.name}`
+      : `${tr.name} rayını öne al (aktif omurga yap)`;
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (!tr.active && callbacks.onSetBaseBranch) callbacks.onSetBaseBranch(tr.name);
+    });
+    bar.appendChild(btn);
+  });
+}
+
 export function renderRayPopovers(callbacks = {}) {
   const snap = state.snapshot;
   if (!snap) return;
@@ -117,6 +148,7 @@ export function renderRayPopovers(callbacks = {}) {
   if (el.upperRayCount) el.upperRayCount.textContent = counts.upper > 0 ? String(counts.upper) : '';
   if (el.lowerRayCount) el.lowerRayCount.textContent = counts.lower > 0 ? String(counts.lower) : '';
 
+  renderRailTracksBar(callbacks);
   renderBasePicker(callbacks);
   renderHistoryCard(callbacks);
   renderLongLivedCard(callbacks);
