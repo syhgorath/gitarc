@@ -5,6 +5,7 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 ## [Yayımlanmamış]
 
 ### Düzeltilenler
+- **Windows otomatik güncelleyici artık `.msi` paketini önceliklendiriyor (`desktop/scripts/gen-latest-json.mjs`):** NSIS `-setup.exe` mevcut MSI kurulumlarının üzerine güncellenirken hata verebildiği için `latest.json` üretiminde `.msi` / `.msi.zip` paketi `-setup.exe` önüne alındı.
 - **Çoklu ortam raylı (2+ uzun ömürlü dal: `main`/`beta`/`develop`) depolarda açılış çökmesi (`SPINE_START_X is not defined`) giderildi (`scene.js`):** `drawPassiveRail` ve `renderPassiveRailsAndLinks` içinde kullanılan `SPINE_START_X` sabiti `constants.js`'ten içe aktarılmadığı için 2+ raylı depolarda `renderSVG` `ReferenceError` fırlatıp uygulamayı bozuyordu; eksik içe aktarma eklendi ve çoklu ray çizim birim testi (`scene.test.mjs`) yazıldı.
 - **Masaüstü / yerel sunucuda sessizce GitHub Pages demosuna (`Offline Mode`) düşme hatası giderildi (`api.js`, `app.js`):** `LocalFallbackEngine` yalnızca gerçek statik ortamlarda (`file://` veya GitHub Pages) etkinleşir; `127.0.0.1` / `localhost` üzerinde çalışan masaüstü/yerel sunucu açılışında oturum (`401`) bir kez yenilenir, depo/sunucu hatasında ise sahte demo yerine net hata uyarısı ve `mode: "none"` (proje yok) ekranı gösterilir.
 
