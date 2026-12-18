@@ -4,6 +4,8 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+## [0.10.9] - 2026-12-18
+
 ### Eklenenler
 - **Pasif uzak tazeleme (`REMOTE_REFRESH_MS = 45s`, `polling.js`):** Canlı ve uzak depolu projelerde ekran boşta beklerken (başka bir bilgisayardan veya ekipten yeni PR/merge/push geldiğinde) `Sync` düğmesine basmadan her 45 saniyede bir otomatik tazelenir.
 - **Release Stüdyosu canlı durum güncellemesi & yüklenen paketler (`assets`) listesi:** Pencere açıkken arka plan yoklamasıyla üstteki `Son Release` şeridi (Taslak → Yayında, CI iş akışları ve yüklenen `.dmg`/`.msi`/`.deb`/`latest.json` paketleri) kendiliğinden tazelenir.
