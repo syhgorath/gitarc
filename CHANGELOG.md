@@ -4,6 +4,8 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+## [0.10.11] - 2026-12-18
+
 ### Eklenenler
 - **Release Stüdyosu canlı adım dökümü ve Dry-Run sonrası gerçek release onayı (`release_progress.go`, `release.js`):** Release işlemi yürütülürken `GET /api/release/progress` üzerinden kurulum benzeri canlı adım listesi ve akan konsol çıktısı gösterilir; `DRY_RUN=true` koşusu hatasız bittiğinde kullanıcıya tek tıkla gerçek release başlatmak isteyip istemediği sorulur.
 
