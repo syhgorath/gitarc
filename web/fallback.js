@@ -8,7 +8,7 @@
     let sim = null;
 
     // Uzun ömürlü dal kuralı: internal/gitengine/longlived.go ile BİREBİR aynı (Go tarafı tek gerçek kaynak).
-    const LONG_LIVED_EXACT = ['develop', 'development', 'dev', 'staging', 'stage', 'production', 'prod', 'stable', 'trunk', 'next', 'release', 'releases', 'main', 'master'];
+    const LONG_LIVED_EXACT = ['develop', 'development', 'dev', 'staging', 'stage', 'beta', 'alpha', 'canary', 'production', 'prod', 'stable', 'trunk', 'next', 'release', 'releases', 'main', 'master'];
     const LONG_LIVED_PREFIXES = ['release/', 'release-', 'releases/', 'support/', 'maint/', 'maintenance/', 'stable/', 'stable-'];
     function isLongLivedBranch(name, defaultBranch) {
       const n = String(name || '').trim().toLowerCase();
@@ -19,7 +19,7 @@
 
     // "🧹 Temizle" bu dal için bir şey yapar mı: internal/gitengine/prunable.go ile birebir aynı kural.
     function isPrunable(b) {
-      if (b.longLived || b.id === 'local-wip-working-tree' || String(b.id).startsWith('local-wip-')) return false;
+      if (b.longLived || b.id === 'local-wip-working-tree' || b.id === 'local-spine-unpushed' || String(b.id).startsWith('local-wip-')) return false;
       if (b.isHead && (b.uncommittedCount || 0) > 0) return false;
       const mergedPR = Boolean(b.pr && b.pr.reviewState === 'MERGED' && !(b.remoteAhead > 0));
       const gone = Boolean(b.originGone || b.state === 'gone');

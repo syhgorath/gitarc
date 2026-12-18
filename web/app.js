@@ -25,7 +25,7 @@ import { openMCPConnectModal, closeMCPConnectModal, buildMCPConfigText } from '.
 import { openDiffViewer, closeDiffViewer, initDiffViewerListeners } from './modules/diff-viewer.js';
 import { refreshProtectionPlan, applyShownProtection } from './modules/protection.js';
 import { openQueueModal, closeQueueModal, switchQueueTab } from './modules/queue.js';
-import { openReleaseModal, closeReleaseModal } from './modules/release.js';
+import { openReleaseModal, closeReleaseModal, refreshReleaseLiveBanner } from './modules/release.js';
 import { mergeBranch } from './modules/merge.js';
 import { promoteCopy } from './modules/inspector-model.js';
 
@@ -330,6 +330,9 @@ export function applySnapshot(snap) {
   populateBaseCommitOptions();
   if (el.securityUpdateModal && !el.securityUpdateModal.hidden) {
     renderSecurityUpdateModal();
+  }
+  if (el['release-modal'] && !el['release-modal'].hidden) {
+    refreshReleaseLiveBanner();
   }
 
   playPushTraces(detectPushes(prevSnap, snap), prevApex, state.apexLayout);
@@ -683,25 +686,30 @@ async function bootstrap() {
       let bgChanged = false;
       const ping = await apiCall('/api/system/git-status-ping', 'GET');
       if (ping && ping.sig) {
-        if (lastGitSig && ping.sig !== lastGitSig) pingChanged = true;
-        lastGitSig = ping.sig;
+        if (!lastGitSig) lastGitSig = ping.sig;
+        else if (ping.sig !== lastGitSig) pingChanged = true;
       }
       if (ping && typeof ping.bg === 'number') {
-        if (lastBg !== null && ping.bg !== lastBg) bgChanged = true;
-        lastBg = ping.bg;
+        if (lastBg === null) lastBg = ping.bg;
+        else if (ping.bg !== lastBg) bgChanged = true;
       }
 
       // Karar tek yerde (polling.js): git değişikliği VEYA CI koşuyorsa aralıklı yenileme (seçili olsa bile).
+      // Yalnızca yüzen Inspector penceresi gerçekten açıkken seçim aktif sayılır; kapalıyken yereldeki değişiklikler hemen yansır.
+      const inspectorOpen = Boolean(el.canvasInspector && !el.canvasInspector.hidden);
       const decision = pollDecision({
         pingChanged,
         bgChanged,
         snap: state.snapshot,
         now: Date.now(),
         lastFullAt,
-        selectionActive: Boolean(state.selectedBranchId || state.selectedNodeSha), // seçili öğeyi zıplatma
+        selectionActive: Boolean((state.selectedBranchId || state.selectedNodeSha) && inspectorOpen),
       });
       if (decision !== 'fetch') return;
 
+      // Yalnızca gerçekten snapshot çekildiğinde imzaları ilerlet (atlanan bir değişiklik asla yutulmasın).
+      if (ping?.sig) lastGitSig = ping.sig;
+      if (typeof ping?.bg === 'number') lastBg = ping.bg;
       lastFullAt = Date.now();
       const nextSnap = await apiCall('/api/snapshot');
       const sig = snapshotSignature(nextSnap);

@@ -263,6 +263,7 @@ type ReleaseStatus struct {
 	Workflow  string        `json:"workflow,omitempty"`  // primary / failing workflow name
 	FailedRun string        `json:"failedRun,omitempty"` // GitHub Actions URL of failed/cancelled run (for --failed rerun)
 	Checks    []CICheckStep `json:"checks,omitempty"`    // workflows triggered on this tag
+	Assets    []string      `json:"assets,omitempty"`    // uploaded GitHub Release asset filenames
 	UpdatedAt string        `json:"updatedAt,omitempty"`
 }
 

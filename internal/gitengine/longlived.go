@@ -12,6 +12,7 @@ import (
 // birleşmiş göründüğünde uzak `develop` bile silinebilirdi. Kural web/fallback.js ile birebir aynıdır.
 var longLivedExact = map[string]bool{
 	"develop": true, "development": true, "dev": true, "staging": true, "stage": true,
+	"beta": true, "alpha": true, "canary": true,
 	"production": true, "prod": true, "stable": true, "trunk": true, "next": true,
 	"release": true, "releases": true, "main": true, "master": true,
 }

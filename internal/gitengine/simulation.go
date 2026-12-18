@@ -1,6 +1,7 @@
 package gitengine
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -309,6 +310,20 @@ func (m *Manager) QuickRepoSignature() string {
 		indexMod = indexInfo.ModTime().UnixNano()
 	}
 
+	// Unstaged / untracked dosya değişiklikleri .git/HEAD veya .git/index mtime'ını değiştirmez;
+	// bu yüzden hafif bir `git status --porcelain` özeti eklenir (eşitle'ye basmadan yereldeki değişiklikler anında görünür).
+	var wtHash uint32
+	stCtx, stCancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	if stOut, _, stErr := runCmd(stCtx, live.path, "git", "status", "--porcelain", "-uall"); stErr == nil {
+		var h uint32 = 2166136261
+		for i := 0; i < len(stOut); i++ {
+			h ^= uint32(stOut[i])
+			h *= 16777619
+		}
+		wtHash = h
+	}
+	stCancel()
+
 	// bgVersion: arka plan fetch/gh sonuçları geldiğinde imza değişsin, arayüz taze veriyi çeksin.
 	// Öneri kartı dosyaları (TÜM canlı projelerin): MCP bir kart yazınca/silince arayüz yeni anlık görüntüyü çekip kartı ve
 	// proje seçicideki 📥 rozetini göstersin; etkin olmayan bir projedeki kart da imzayı değiştirir.
@@ -319,7 +334,7 @@ func (m *Manager) QuickRepoSignature() string {
 			props = append(props, m.queueRunSignature(lr.path, lr.path, true))
 		}
 	}
-	return fmt.Sprintf("%s:%d:%d:%d:%s%s", live.id, headMod, indexMod, bgVersion(live.path), strings.Join(props, ","), m.queueRunSignature(live.path, live.path, true))
+	return fmt.Sprintf("%s:%d:%d:%x:%d:%s%s", live.id, headMod, indexMod, wtHash, bgVersion(live.path), strings.Join(props, ","), m.queueRunSignature(live.path, live.path, true))
 }
 
 // BackgroundVersion: etkin canlı deponun arka plan sonuçlarının (gh, fetch) sürümü; simülasyonda 0. Yoklama bunu ayrı

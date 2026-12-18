@@ -241,7 +241,15 @@ func collectLocalBranches(ctx context.Context, repoPath, defaultBranch, baseRef,
 		}
 	}
 
-	if headOnDefault && dirtyCount > 0 && lastSpine >= 0 {
+	headOnMergedRemnant := false
+	for _, b := range branches {
+		if b.IsHEAD && (b.State == "merged" || b.OriginGone || (b.PR != nil && b.PR.ReviewState == "MERGED")) {
+			headOnMergedRemnant = true
+			break
+		}
+	}
+
+	if (headOnDefault || headOnMergedRemnant) && dirtyCount > 0 && lastSpine >= 0 {
 		commitMsg, prTitle, prBody := buildSuggestedCommitAndPR(ctx, repoPath, "main", dirtyFiles, "", "", "", false)
 		branches = append(branches, model.BranchArc{
 			ID:               "local-wip-working-tree",
