@@ -71,13 +71,16 @@ jobs:
             desktop/src-tauri/target/release/bundle/macos/*.app.tar.gz
             desktop/src-tauri/target/release/bundle/macos/*.app.tar.gz.sig
             desktop/src-tauri/target/release/bundle/msi/*.msi
+            desktop/src-tauri/target/release/bundle/msi/*.msi.sig
             desktop/src-tauri/target/release/bundle/msi/*.msi.zip
             desktop/src-tauri/target/release/bundle/msi/*.msi.zip.sig
             desktop/src-tauri/target/release/bundle/nsis/*.exe
+            desktop/src-tauri/target/release/bundle/nsis/*.exe.sig
             desktop/src-tauri/target/release/bundle/nsis/*.nsis.zip
             desktop/src-tauri/target/release/bundle/nsis/*.nsis.zip.sig
             desktop/src-tauri/target/release/bundle/deb/*.deb
             desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+            desktop/src-tauri/target/release/bundle/appimage/*.AppImage.sig
             desktop/src-tauri/target/release/bundle/appimage/*.AppImage.tar.gz
             desktop/src-tauri/target/release/bundle/appimage/*.AppImage.tar.gz.sig
           if-no-files-found: error

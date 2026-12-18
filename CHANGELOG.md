@@ -7,6 +7,9 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 ### Eklenenler
 - **2.5D Katmanlı Çoklu Ortam Ray Topolojisi (`main` / `beta` / `develop`) ve `baseRefName` PR izolasyonu:** 2+ uzun ömürlü dalı olan projelerde tuvalin üstünde ortam odak çubuğu (`#rail-tracks-bar`), aktif rayın üstünde/altında soluk pasif raylar ve aktiften pasife soluklaşan / pasiften aktife canlanan SVG `<linearGradient>` S-eğrisi geçiş köprüleri (`develop → beta`, `beta → main`) çizilir. Her PR GitHub `baseRefName` hedefine göre yalnızca kendi rayında görünür ve birleşir (`rails.go`, `scene.js`, `rails.js`).
 
+### Düzeltilenler
+- **Windows ve Linux Tauri v2 otomatik güncelleme imzaları (`*.exe.sig`, `*.msi.sig`, `*.AppImage.sig`) artık `latest.json` içine ekleniyor (`desktop.yml`):** Tauri v2'de Windows/Linux imzaları `.zip.sig`/`.tar.gz.sig` yerine doğrudan `.exe.sig`/`.msi.sig`/`.AppImage.sig` olarak üretildiği için `latest.json` yalnızca macOS (`darwin-aarch64`) içeriyordu; artık 3 platform da imzalı otomatik güncelleme alır.
+
 ## [0.10.9] - 2026-12-18
 
 ### Eklenenler
