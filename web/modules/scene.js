@@ -4,7 +4,7 @@
 // (saf `computeSceneBounds`), çizim sırası ve her katmanın (tanımlar, kılavuz çizgileri, yaylar, omurga,
 // düğümler) DOM'a yazılması var.
 import { state, el } from './state.js';
-import { XHTML_NS, MAIN_Y, LANE_BASE_OFFSET, SPINE_STEP_X, CARD_APEX_OVERHANG } from './constants.js';
+import { XHTML_NS, MAIN_Y, LANE_BASE_OFFSET, SPINE_START_X, SPINE_STEP_X, CARD_APEX_OVERHANG } from './constants.js';
 import { esc, truncate, svgEl } from './utils.js';
 import { mainCIBadge, mergeIntentBadge } from './syncsteps.js';
 import { filterContext, matchesBranchFilter } from './filters.js';

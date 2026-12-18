@@ -2,10 +2,10 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { state } from '../../web/modules/state.js';
+import { state, el } from '../../web/modules/state.js';
 import { MAIN_Y } from '../../web/modules/constants.js';
 import { layoutSpinePositions, layoutBranchCrowd, layoutOpenApexPositions } from '../../web/modules/layout.js';
-import { selectVisibleBranches, drawOrder, computeSceneBounds, remnantGeometry, companionRouteGeometry, workingTreeTetherGeometry, nodeVisual, spineNodeLabel } from '../../web/modules/scene.js';
+import { selectVisibleBranches, drawOrder, computeSceneBounds, remnantGeometry, companionRouteGeometry, workingTreeTetherGeometry, nodeVisual, spineNodeLabel, renderSVG } from '../../web/modules/scene.js';
 
 const merged = (id, s, e, lane = 1, hemisphere = 'upper') => ({ id, name: id, state: 'merged', hemisphere, lane, startSpineIndex: s, endSpineIndex: e });
 const open = (id, s, e, hemisphere = 'upper', lane = 1) => ({ id, name: id, state: 'open', hemisphere, lane, startSpineIndex: s, endSpineIndex: e });
@@ -104,4 +104,58 @@ test('workingTreeTetherGeometry: anchors directly below main HEAD down to workin
   assert.equal(t.ex, 640);
   assert.equal(t.ey, MAIN_Y + 84);
   assert.match(t.d, /^M 600 /);
+});
+
+test('renderSVG draws 2.5D passive rails and cross-rail bridges without ReferenceError', () => {
+  const makeNode = (tag) => ({
+    tag,
+    attrs: {},
+    children: [],
+    textContent: '',
+    style: {},
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return this.attrs[k]; },
+    appendChild(c) { this.children.push(c); return c; },
+    addEventListener() {},
+    querySelector(sel) {
+      if (sel === 'defs') return this.children.find((c) => c.tag === 'defs') || null;
+      return null;
+    },
+    set innerHTML(_) { this.children = []; },
+  });
+  const prevDoc = globalThis.document;
+  const prevSvg = el.svg;
+  const prevSnap = state.snapshot;
+  globalThis.document = {
+    createElementNS: (_ns, tag) => makeNode(tag),
+    createElement: (tag) => makeNode(tag),
+    getElementById: () => null,
+  };
+  el.svg = makeNode('svg');
+  state.snapshot = {
+    repo: {
+      id: 'live-multi',
+      mode: 'live',
+      defaultBranch: 'main',
+      tracks: [
+        { name: 'main', active: true, tone: 'emerald', nodes: [{ shortSha: 'aaa1111', subject: 'init' }] },
+        { name: 'develop', active: false, position: 'below', tone: 'purple', aheadBase: 2, nodes: [{ shortSha: 'bbb2222', subject: 'dev' }] },
+      ],
+      crossRailLinks: [
+        { fromRail: 'develop', toRail: 'main', fromSha: 'bbb2222', toSha: 'aaa1111', direction: 'incoming', state: 'merged', label: 'develop → main' },
+      ],
+    },
+    nodes: [{ sha: 'aaa1111', shortSha: 'aaa1111', subject: 'init', spineIndex: 0 }],
+    branches: [],
+  };
+  try {
+    assert.doesNotThrow(() => renderSVG({}));
+    const passiveLayer = el.svg.children.find((c) => c.attrs.id === 'passive-rails-layer');
+    assert.ok(passiveLayer, 'passive rails layer should be rendered');
+    assert.ok(passiveLayer.children.length >= 2, 'should contain passive rail and cross-rail bridge');
+  } finally {
+    globalThis.document = prevDoc;
+    el.svg = prevSvg;
+    state.snapshot = prevSnap;
+  }
 });
