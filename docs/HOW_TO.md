@@ -58,18 +58,28 @@ When a PR's CI check turns red (even after a 20+ minute test run):
 
 ---
 
-## 5. Safely Merge Multiple PRs with the Merge Queue
+## 5. Publish Local Branches & Merge Multiple PRs (`🚦 Queue`)
 
-![Merge Queue modal](screenshots/kuyruk.svg)
+![Publish and Merge Queue modal](screenshots/kuyruk.svg)
 
-1. Click **`🚦 Queue`** in the top bar.
-2. Select and reorder the open PRs you want to merge.
-3. GitArc simulates merging them **in order in memory** (`git merge-tree --write-tree`) without modifying any branch, showing exactly which PRs merge cleanly and where a cross-PR conflict would stop the queue.
+1. Click **`🚦 Queue`** in the top bar (the badge shows total unpushed local branches + open PRs).
+2. **Tab ① (`Publish · Local → PR`)**: Select local branches to push & open PRs in one confirmation (and optionally kick off the merge queue right after).
+3. **Tab ② (`Merge Queue · PR → main`)**: Select and reorder open PRs. GitArc simulates merging them **in order in memory** (`git merge-tree --write-tree`) without modifying any branch, showing exactly which PRs merge cleanly and where a cross-PR conflict would stop the queue.
 4. Confirm step-by-step or start a supervised queue run (stops automatically at the first conflict, CI failure, or external branch change).
 
 ---
 
-## 6. Branch Protection, Forgotten Stashes & MCP
+## 6. Release Studio, Re-run Failed CI & Direct `main` Push
+
+![Release Studio modal](screenshots/release.svg)
+
+- **Release Studio (`🏷️ Release`)**: Create a Tag & GitHub Release, open a Release PR, or run your repo's `.gitarc.json` signing script. Enforces a `main` CI gate, auto-opens a `chore/changelog-<ver>` archive PR after publishing, and displays live Draft/Published + workflow status at the top of the modal and in Error Radar.
+- **Re-run Failed Jobs (`↻ Re-run Failed`)**: Available directly on Radar, `main CI`, PR CI, and Release CI failure cards (`gh run rerun <id> --failed`), right next to **`🤖 Copy AI Prompt`**.
+- **Direct `main` Push (`⬆ Push main`)**: When local `main` is ahead of `origin/main`, both the top-right shortcut and the lower **`main (local)`** parabolic card let you inspect every unpushed commit's diff and push safely.
+
+---
+
+## 7. Branch Protection, Forgotten Stashes & MCP
 
 ![Branch Protection modal](screenshots/koruma.svg)
 

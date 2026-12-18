@@ -58,18 +58,28 @@ Bir PR'ın CI testi kırmızıya düştüğünde (örneğin 20+ dakikalık test 
 
 ---
 
-## 5. Birden Fazla PR'ı Merge Kuyruğuyla Güvenle Birleştirme
+## 5. Yerel Dalları Yayınla & PR'ları Kuyrukla Birleştir (`🚦 Kuyruk`)
 
-![Merge Kuyruğu penceresi](screenshots/kuyruk.svg)
+![Yayınla ve Merge Kuyruğu penceresi](screenshots/kuyruk.svg)
 
-1. Üst çubuktan **`🚦 Kuyruk`** düğmesine tıkla.
-2. Birleştirmek istediğin açık PR'ları seç ve sırasını belirle.
-3. GitArc hiçbir dala dokunmadan seçili sırayı **bellekte simüle eder** (`git merge-tree --write-tree`) ve hangi PR'ların temiz birleşeceğini, hangisinde Cross-PR çakışması çıkacağını önceden gösterir.
+1. Üst çubuktan **`🚦 Kuyruk`** düğmesine tıkla (üzerindeki rozet yayınlanacak yerel dal + açık PR toplamını gösterir).
+2. **Sekme ① (`Yayınla · Yerel → PR`)**: Pushlanmamış yerel dalları seçip tek onayla pushla + PR aç (istersen hemen ardından merge kuyruğunu da başlat).
+3. **Sekme ② (`Merge Kuyruğu · PR → main`)**: Birleştirmek istediğin açık PR'ları seç ve sırasını belirle. GitArc hiçbir dala dokunmadan seçili sırayı **bellekte simüle eder** (`git merge-tree --write-tree`) ve hangi PR'ların temiz birleşeceğini, hangisinde Cross-PR çakışması çıkacağını önceden gösterir.
 4. İster adım adım onayla, ister denetimli otomatik koşuyu başlat (ilk çakışmada, CI hatasında veya dal dışarıdan değişirse kendiliğinden durur).
 
 ---
 
-## 6. Dal Koruması, Unutulmuş Stash'ler ve MCP
+## 6. Release Stüdyosu, Başarısız CI'ı Yeniden Çalıştırma ve `⬆ Push main`
+
+![Release Stüdyosu penceresi](screenshots/release.svg)
+
+- **Release Stüdyosu (`🏷️ Release`)**: Tag & GitHub Release, Release PR veya `.gitarc.json` özel imzalama betiği çalıştır. `main` CI kapısı testler bitmeden yayınlamayı engeller; yayın sonrası otomatik `chore/changelog-<sürüm>` arşiv PR'ı açılır ve son release'in canlı durumu (Taslak/Yayında + iş akışları) pencere üstünde ve Hata Radarı'nda görünür.
+- **Başarısız İşleri Yeniden Çalıştır (`↻ Yeniden Çalıştır`)**: Radar, `main CI`, PR CI ve Release CI hata kartlarında **`🤖 AI İstemi Kopyala`** ile yan yana yer alır (`gh run rerun <id> --failed`).
+- **Doğrudan `main` Push (`⬆ Push main`)**: Yerel `main` uzak dalın önündeyken hem sağ üstteki kısayol hem alt yarı-küredeki **`main (yerel)`** parabol kartı pushlanmamış tüm commit'leri tek tek diff ile inceleyip güvenle pushlamanı sağlar.
+
+---
+
+## 7. Dal Koruması, Unutulmuş Stash'ler ve MCP
 
 ![Dal Koruması penceresi](screenshots/koruma.svg)
 

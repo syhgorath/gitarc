@@ -35,16 +35,19 @@ Dallar kalabalıklaştıkça şerit sayısı sınırsız artar, omurga düğüml
 
 ## Öne çıkanlar
 
-### Merge kuyruğu: korumalı repoda birden çok PR'ı tek onayla birleştirme
-Korumalı `main`'de ("dal güncel olmalı" + zorunlu CI) AI ajanlarının veya ekibin açtığı birçok PR'ı tek tek güncelleyip beklemek yorucudur. `🚦 Kuyruk` penceresi bunu üç kademede çözer:
+### Yayınla & Merge Kuyruğu (birleşik 2 sekmeli pencere)
+Üst çubuktaki tek **`🚦 Kuyruk`** düğmesi (canlı bekleyen öğe rozetiyle) hem yerel dalları toplu yayınlamayı hem açık PR'ları birleştirmeyi 2 sekmeli tek pencerede toplar:
+
+- **Sekme ① — Yayınla (`Yerel → PR`):** Pushlanmamış yerel dalları tek onayla pushlar, eksik PR'ları açar ve istersen hemen ardından merge kuyruğunu başlatır. Açık PR yoksa otomatik bu sekme açılır.
+- **Sekme ② — Merge Kuyruğu (`PR → main`):** Korumalı `main`'de ("dal güncel olmalı" + zorunlu CI) birden çok PR'ı üç kademede birleştirir:
 
 1. **Plan (salt okunur):** Seçtiğiniz PR'ları sırayla `main`'e birleştirilmiş gibi bellekte simüle eder (`git merge-tree`); çalışma ağacınıza, indekse ve ref'lere dokunmaz. Hangi PR'ın çakıştığını, kuyruğun nerede durduğunu ve tahmini CI tur sayısını söyler.
 2. **Adım adım:** Sıradaki PR için `update` (dalı `main`'e göre güncelle, uzak PR dalına push) / `merge` / `wait` / `blocked` kararını gösterir; siz onaylayınca TEK adımı uygular.
 3. **Otomatik koşu:** Planı onaylarsanız sunucu arka planda her PR için güncelle → CI yeşil olana kadar bekle → `--match-head-commit` ile birleştir → sıradakine geç. **İlk sorunda durur** (çakışma, kırmızı CI, inceleme engeli, dışarıdan değişen dal ucu, zaman aşımı). Koşu kendi projesine sabittir: sürerken arayüzde **başka projeye geçebilirsiniz**, koşu arka planda sürer (proje seçicide ⏳ ile işaretlenir). GitArc kapanırsa koşu kendiliğinden devam etmez.
 
-Kartlarda koşudaki PR'lar `🚦 Kuyrukta 2/5` / `⏳ İşleniyor · CI bekleniyor` etiketi taşır; işlenen PR'a sarı kesik bir "birleşecek" oku çizilir. CI bilinmiyorsa yeşil **varsayılmaz**; koruma atlatılmaz (`--admin` yok).
+Kartlarda koşudaki PR'lar `🚦 Kuyrukta 2/5` / `⏳ İşleniyor · CI bekleniyor` etiketi taşır (CI yeşile dönüp birleşme tamamlanana kadar `⏳ Birleştiriliyor… (İptal)` sabit kalır) ve işlenen PR'a sarı kesik bir "birleşecek" oku çizilir. CI bilinmiyorsa yeşil **varsayılmaz**; koruma atlatılmaz (`--admin` yok).
 
-![Merge Kuyruğu penceresi: plan, çakışma ve CI durumu PR başına](docs/screenshots/kuyruk.svg)
+![Yayınla ve Merge Kuyruğu 2 sekmeli penceresi](docs/screenshots/kuyruk.svg)
 
 **Tekil PR için de aynı yol:** `⏳ CI Bitince Merge Et` artık sunucuda 1 PR'lık bir koşu başlatır (sayfayı yenileseniz de sürer; ikinci tıklama durdurur). Dal `main`'in gerisinde kaldıysa düğme `↻ Güncelle & Birleştir` olur ve aynı 1 PR'lık koşuyu planlar. Koşu yalnızca **merge commit** yapar.
 
@@ -61,7 +64,7 @@ Pushlanmamış yeni dal alt yarı-kürede mor kesikli yay olarak durur (`Yarım 
 Alt çekmecedeki **Son İşlemler** sekmesi başarıyla tamamlanan işlemleri, **Hata Radarı** ise reddedilen yazan işlemleri (ör. `Merge başarısız`) kapatılabilir kartlar olarak, tekrar sayacıyla gösterir. Kuyruk koşusunun durması kritik karttır.
 
 ### Hata Radarı ve 2 kolonlu alt çekmece
-Sadeleştirilmiş 2 kolonlu alt çekmecede solda **Dal & CI/CD** hızlı aksiyonları, sağda geniş **Radar & Log** alanı yer alır. PR ve `main`/etiket CI hataları, çakışmalar, Cross-PR dosya çarpışmaları, `origin: gone` kalıntıları, unutulmuş `git stash` kayıtları (içerik önizleme & silme), reddedilen işlem hataları ve ortam eksikleri (`gh` CLI, `gh auth login`, `git >= 2.38`) tam genişlikte kartlarla, kopyalanabilir komutlarla ve tek tık **🤖 AI İstemi Kopyala** düğmesiyle listelenir.
+Sadeleştirilmiş 2 kolonlu alt çekmecede solda **Dal & CI/CD** hızlı aksiyonları, sağda geniş **Radar & Log** alanı yer alır. PR, `main` ve `v*` sürüm CI hataları, çakışmalar, Cross-PR dosya çarpışmaları, `origin: gone` kalıntıları, unutulmuş `git stash` kayıtları (içerik önizleme & silme), reddedilen işlem hataları ve ortam eksikleri (`gh` CLI, `gh auth login`, `git >= 2.38`) tam genişlikte kartlarla, kopyalanabilir komutlarla, tek tık **`↻ Yeniden Çalıştır`** (`gh run rerun --failed`) ve tek tık **`🤖 AI İstemi Kopyala`** düğmeleriyle listelenir (aynı düğmeler `main CI` ve PR CI detay kartlarında da bulunur).
 
 ![Hata radarı: CI hatası kartı, adımlar ve canlı diff](docs/screenshots/hata-radari.png)
 
@@ -73,8 +76,10 @@ Birleşmiş bir dalı seçince GitHub'daki gerçek PR başlığı, açıklaması
 ### Merge sonrası `main` ve sürüm (tag) testleri
 Üst çubuktaki `main CI` rozeti, omurga ucunda (`origin/<varsayılan>` ve aynı commit'e atılan `v*` etiket iş akışları: `Desktop Packages`, `Release Artifacts`) çalışan testleri adım adım gösterir (`⏳ koşuyor` / `✓` / `❌ kırık`). Kırılırsa Hata Radarı'nda kritik kart belirir ve MCP `gitarc_ci_failure_digest` çıktısına da dahil olur. Veri okunamıyorsa rozet gizlenir; GitArc hiçbir yerde sahte yeşil göstermez.
 
-### Release Stüdyosu ve imzalı otomatik güncelleme
-`🏷️ Release` penceresi üç modu destekler: **Tag & GitHub Release**, **Release PR (CHANGELOG)** ve yerel `ssh-ed25519` imzalamalı **Özel Script (`.gitarc.json`)**. Hem CLI ikilisi (`internal/selfupdate` + gömülü `release_signers`) hem de Tauri v2 masaüstü uygulaması (`tauri-plugin-updater` + imzalı `latest.json`) kurulumdan önce kriptografik imzayı doğrular.
+### Release Stüdyosu, canlı sürüm takibi ve tek tıkla imzalı güncelleme
+`🏷️ Release` penceresi üç modu destekler: **Tag & GitHub Release**, **Release PR (CHANGELOG)** ve yerel `ssh-ed25519` imzalamalı **Özel Script (`.gitarc.json`)**. **`main` CI kapısı** testler koşarken veya kırıkken yayınlamayı engeller; başarılı sürüm sonrası izole worktree'de otomatik **`chore/changelog-<sürüm>`** arşiv PR'ı açarak bir sonraki sürümde yalnızca yeni değişikliklerin gelmesini sağlar. Son `v*` etiketinin `Draft`/`Published` ve paket iş akışı durumu (`Desktop Packages`, `Release Artifacts`) `main` ilerlese bile Release Stüdyosu üst şeridinde, üst çubukta ve Hata Radarı'nda canlı görünür (tek tık **`↻ Yeniden Çalıştır`** ile). Hem CLI (`internal/selfupdate`) hem Tauri v2 masaüstü uygulaması (`tauri-plugin-updater`, tek tıkla indirip otomatik yeniden başlatma) kurulum öncesi kriptografik imzayı doğrular.
+
+![Release Stüdyosu penceresi](docs/screenshots/release.svg)
 
 ### Çakışma Çözüm Stüdyosu
 Çakışan dosyalar sol tarafta (**şu an olan**) gerçek 3 yollu `git merge-file` blokları, sağ tarafta (**olacak olan**) canlı önizleme olarak yan yana gösterilir. Dosya türüne göre `★ ÖNERİLEN` strateji sunulur: `union`, `ours`, `theirs` veya elle/AI düzenleme. Çözüm, çalışma ağacınıza dokunmadan geçici bir `git worktree` içinde uygulanır; `go.mod` varsa `go vet ./...` geçmeden pushlanmaz.
@@ -101,7 +106,8 @@ Birleşmiş bir dalı seçince GitHub'daki gerçek PR başlığı, açıklaması
 - **CI çalışırken otomatik merge:** `CI: RUNNING` iken `⏳ CI Bitince Merge Et` sunucuda 1 PR'lık koşu başlatır (yukarıdaki Merge kuyruğu); CI başarısız olursa koşu durur.
 - **Merge stratejileri:** `Merge`, `Squash`, `Rebase` ve `--auto` (Merge Queue).
 - **PR başlık/açıklama ve son commit mesajı düzenleme** (`gh pr edit`, `git commit --amend --only`).
-- **Mega-repo ölçekleme:** SHA-bazlı değerlendirme önbelleği, 40 dallık sıralı pencere, ters indeksli Cross-PR motoru, `👤 Benim Dallarım`, klasör/dosya merceği.
+- **Doğrudan `main` push & pushlanmamış yerel omurga parabolü:** Yerel `main` üzerinde `origin/main`'in önünde commit biriktiğinde (`↑N > 0`) hem sağ üstte **`⬆ Push main (↑N)`** kısayolu hem alt yarı-kürede tıklanabilir commit listeli **`main (yerel)`** parabol kartı çıkar (korumalı dalda, `-team` modunda ve `↓N > 0` iken engellenir; `--force` yoktur).
+- **Mega-repo ölçekleme:** SHA-bazlı değerlendirme önbelleği, 40 dallık sıralı pencere, ters indeksli Cross-PR motoru, `👤 Benim Dallarım`, klasör/dosya merceği (`📂`).
 - **Takım sunucusu modu (`-team`):** Paylaşılan `HEAD`'i değiştiren işlemleri kilitler; izole worktree çözümü ve PR merge çalışmaya devam eder.
 - **Çoklu proje:** Yerel Git depolarını ekleyip üst çubuktan seçebilirsiniz (`~/.gitarc/projects.json`).
 - **Sunucusuz çalışma:** `web/index.html` doğrudan tarayıcıda açılırsa yerleşik `LocalFallbackEngine` ile simülasyon modunda çalışır.

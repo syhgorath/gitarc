@@ -4,6 +4,9 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+### Belgeler
+- **`README.md`, `README.tr.md`, `docs/HOW_TO*.md`, `HANDOVER.md`, `AGENTS.md` ve tüm ekran görüntüleri `v0.10.7` arayüzüyle yenilendi:** 11 ekran görüntüsü (`docs/screenshots/*.svg` + `.png`, yeni `release.svg` dahil) güncel 2 kolonlu alt panel, birleşik 2 sekmeli Publish+Queue, `local-spine-unpushed` ve Release Stüdyosu ile yeniden üretildi (`tests/e2e/ekran-goruntuleri.mjs` EN/TR uyumlu güncellendi).
+
 ## [0.10.6] - 2026-12-18
 
 ### Eklenenler

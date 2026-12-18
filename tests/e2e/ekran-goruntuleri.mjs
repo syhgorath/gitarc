@@ -25,9 +25,12 @@ await b.shot(`${OUT}/koruma.png`); await click('#sec-close'); await b.sleep(300)
 await click('#btn-mcp-connect'); await b.sleep(500);
 await b.shot(`${OUT}/mcp.png`); await click('#mcp-close'); await b.sleep(300);
 // 7 çakışma stüdyosu
-await b.eval(`[...document.querySelectorAll('.radar-card button')].find((x) => x.textContent.includes('Çakışma Stüdyosu'))?.click()`);
+await b.eval(`document.querySelector('.radar-card button[data-act="studio"]')?.click()`);
 await wait(`!document.getElementById('conflict-studio-modal').hidden`); await b.sleep(900);
 await b.shot(`${OUT}/cakisma-studyosu.png`); await click('#studio-close'); await b.sleep(300);
+// 7b release stüdyosu
+await click('#btn-release'); await wait(`!document.getElementById('release-modal').hidden && !!document.querySelector('#release-body .rel-top-strip')`); await b.sleep(700);
+await b.shot(`${OUT}/release.png`); await click('#release-close'); await b.sleep(300);
 // 8 birleşmiş PR detayı
 await b.eval(`(async()=>{const m=await import('/modules/state.js'); const app=await import('/app.js'); const t=m.state.snapshot.branches.find((x)=>x.state==='merged'); app.selectBranch(t.id);})()`);
 await wait(`document.querySelectorAll('.merged-file-row').length > 0`); await b.sleep(600);

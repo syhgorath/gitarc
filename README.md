@@ -35,16 +35,19 @@ As branches crowd together, lane count scales without an artificial cap, spine n
 
 ## Highlights
 
-### Merge Queue: merge multiple PRs on a protected repo with one approval
-On a protected `main` ("branch must be up to date" + required CI), updating and waiting for many PRs opened by AI agents or teammates one by one is tedious. The `🚦 Queue` modal solves this in three tiers:
+### Publish & Merge Queue (unified 2-tab modal)
+The single **`🚦 Queue`** button in the top bar (with a live pending-item badge) unifies both publishing local branches and merging open PRs under one 2-tab modal:
+
+- **Tab ① — Publish (`Local → PR`):** Push multiple local branches (+ open missing PRs) with one confirmation and optionally kick off the merge queue immediately. Automatically opens when there are no open PRs yet.
+- **Tab ② — Merge Queue (`PR → main`):** On a protected `main` ("branch must be up to date" + required CI), solves multi-PR merging in three tiers:
 
 1. **Plan (read-only):** Simulates merging the selected PRs onto `main` in order in memory (`git merge-tree`); never touches your working tree, index, or refs. Shows which PR conflicts, where the queue stops, and estimated CI rounds.
 2. **Step by step:** Computes the next action for the head PR (`update` / `merge` / `wait` / `blocked`) and applies a single step only after you confirm the plan fingerprint.
 3. **Automatic run:** Once you approve the plan, the server runs in the background: update branch → wait for green CI → merge with `--match-head-commit` → advance to next. **Stops on the first problem** (conflict, red CI, review block, external push, timeout). Live runs are pinned to their own project so you can switch projects in the UI while the run continues in the background (marked with `⏳`). Never resumes automatically after restart.
 
-Cards in an active run show `🚦 Queued 2/5` / `⏳ Processing · Waiting CI` and a dashed amber target curve to the spine. Unknown CI is **never assumed green**; branch protection is never bypassed (no `--admin`).
+Cards in an active run show `🚦 Queued 2/5` / `⏳ Processing · Waiting CI` (and keep `⏳ Merging… (Cancel)` while the queue finishes after CI turns green) plus a dashed amber target curve to the spine. Unknown CI is **never assumed green**; branch protection is never bypassed (no `--admin`).
 
-![Merge Queue modal: plan, conflicts, and CI state per PR](docs/screenshots/kuyruk.svg)
+![Publish and Merge Queue 2-tab modal](docs/screenshots/kuyruk.svg)
 
 **Single PRs use the same engine:** `⏳ Merge when CI passes` starts a 1-PR server run (survives page reloads; second click stops it). Behind branches show `↻ Update & Merge`.
 
@@ -57,7 +60,7 @@ The `🛡️ main Protected` button distinguishes `Active`, `Unprotected`, and `
 Unpushed local branches sit on the lower rail (`Uncommitted · No PR`, `Committed · No PR`, `Unpushed · PR exists`). Merged branches that still have a local copy show `💻 Local` + `🧹`; clean merged green pills hide `🧹`.
 
 ### Error Radar & 2-column bottom dock
-The streamlined 2-column bottom dock pairs **Branch & CI/CD** actions on the left with a wide **Radar & Logs** panel on the right. CI failures (both PR and `main`/tag workflows), merge conflicts, Cross-PR file collisions, `origin: gone` remnants, forgotten `git stash` entries (with diff view & drop), rejected action errors, and missing environment prerequisites (`gh` CLI, `gh auth login`, `git >= 2.38`) appear as full-width cards with condensed logs, copyable commands, and 1-click **🤖 Copy AI Prompt**.
+The streamlined 2-column bottom dock pairs **Branch & CI/CD** actions on the left with a wide **Radar & Logs** panel on the right. CI failures (PR, `main`, and `v*` release workflows), merge conflicts, Cross-PR file collisions, `origin: gone` remnants, forgotten `git stash` entries (with diff view & drop), rejected action errors, and missing environment prerequisites (`gh` CLI, `gh auth login`, `git >= 2.38`) appear as full-width cards with condensed logs, copyable commands, 1-click **`↻ Re-run Failed`** (`gh run rerun --failed`), and 1-click **`🤖 Copy AI Prompt`** (also available directly on `main CI` and PR CI detail cards).
 
 ![Error radar: CI failure card, steps, and live diff](docs/screenshots/hata-radari.png)
 
@@ -69,8 +72,10 @@ Selecting a merged branch shows the real GitHub PR title, body, author, and per-
 ### Post-merge `main` & release CI
 The `main CI` badge in the top bar tracks workflows running on the spine tip (`origin/<defaultBranch>` and matching `v*` tag workflows like `Desktop Packages` / `Release Artifacts`) with per-check status, condensed failure logs, Error Radar alerts, and MCP `gitarc_ci_failure_digest` integration. Stale green from a previous commit is never shown for a fresh tip.
 
-### Release Studio & signed self-updates
-The `🏷️ Release` modal supports three modes: **Tag & GitHub Release**, **Release PR (CHANGELOG)**, and **Custom Script (`.gitarc.json`)** with local `ssh-ed25519` signing. Both the standalone CLI (`internal/selfupdate` via embedded `release_signers`) and the native Tauri v2 desktop app (`tauri-plugin-updater` via signed `latest.json`) verify cryptographic signatures before installing updates.
+### Release Studio, live release tracking & 1-click signed updates
+The `🏷️ Release` modal supports three modes: **Tag & GitHub Release**, **Release PR (CHANGELOG)**, and **Custom Script (`.gitarc.json`)** with local `ssh-ed25519` signing. It enforces a **`main` CI gate** (blocking publish while `main` tests are running or failing), automatically opens a **`chore/changelog-<ver>`** archive PR in an isolated worktree after publishing so the next release only contains fresh entries, and tracks the latest `v*` tag's Draft/Published + workflow status live in the Release Studio header, top bar, and Error Radar (with 1-click **`↻ Re-run Failed`**). Both the standalone CLI (`internal/selfupdate`) and the native Tauri v2 desktop app (`tauri-plugin-updater` with 1-click automatic restart) verify cryptographic signatures before installing updates.
+
+![Release Studio modal](docs/screenshots/release.svg)
 
 ### Conflict Resolution Studio
 Conflicting files render side-by-side: real 3-way `git merge-file` hunks on the left (**current**) and live preview on the right (**result**), with file-type-aware `★ RECOMMENDED` strategies (`union`, `ours`, `theirs`, or manual edit). Resolution runs in an isolated temporary `git worktree` and passes `go vet ./...` (when `go.mod` exists) before pushing—never touching your dirty working directory.
@@ -85,8 +90,8 @@ Conflicting files render side-by-side: real 3-way `git merge-file` hunks on the 
 ### More capabilities
 - **Base branch picker:** Auto-detects `origin/HEAD` (and remote symref); override per project with `⚙`.
 - **Long-lived branch protection:** `develop`, `release/*`, `1.x` are protected from prune/delete.
-- **Bulk Publish (`🚀 Publish`):** Push multiple local branches (+ open PRs) with one confirmation and optionally kick off the merge queue.
-- **Zero-touch mega-repo scaling:** SHA-keyed `evalCache`, 40-branch window, inverted-index Cross-PR engine, `👤 My Branches`, folder/file path lens.
+- **Direct `main` push & unpushed spine parabola:** When local `main` is ahead of `origin/main` (`↑N > 0`), both a top-right **`⬆ Push main (↑N)`** shortcut and a lower-rail **`main (local)`** parabolic card appear with a clickable per-commit diff list (respects branch protection, `-team` mode, and `↓N > 0` guards; never force-pushes).
+- **Zero-touch mega-repo scaling:** SHA-keyed `evalCache`, 40-branch window, inverted-index Cross-PR engine, `👤 My Branches`, folder/file path lens (`📂`).
 - **Team server mode (`-team`):** Locks shared-`HEAD` mutations while keeping isolated worktree conflict resolution and remote PR operations available.
 - **Multi-project & Serverless mode:** Manage multiple local repos (`~/.gitarc/projects.json`), or open `web/index.html` directly to run offline via `LocalFallbackEngine`.
 
