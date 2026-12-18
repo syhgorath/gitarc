@@ -60,7 +60,7 @@ export function drawOrder(visibleBranches) {
 }
 
 // Sahne boyutu ve dikey sınırlar. state.spinePositions önceden ayarlanmış olmalıdır (xOfSpine kullanır).
-export function computeSceneBounds({ nodes, visibleBranches, apexLayout, branchCrowdLayout }) {
+export function computeSceneBounds({ nodes, visibleBranches, apexLayout, branchCrowdLayout, tracks = [] }) {
   const maxSpineIdx = Math.max(nodes.length - 1, ...visibleBranches.map((b) => Math.max(b.startSpineIndex || 0, b.endSpineIndex || 0)), 6);
   const maxApexX = Math.max(0, ...Array.from(apexLayout.values()).map((v) => v.apexX));
 
@@ -79,6 +79,11 @@ export function computeSceneBounds({ nodes, visibleBranches, apexLayout, branchC
     const lowestLowerY = Math.max(...lowerBranches.map((b) => computeBranchGeometry(b, null, null, apexLayout, branchCrowdLayout).apexY));
     calcMaxY = Math.max(calcMaxY, lowestLowerY + 131);
   }
+
+  const aboveCount = (tracks || []).filter((t) => !t.active && t.position === 'above').length;
+  const belowCount = (tracks || []).filter((t) => !t.active && t.position === 'below').length;
+  if (aboveCount > 0) calcMinY -= aboveCount * 54 + 14;
+  if (belowCount > 0) calcMaxY += belowCount * 54 + 14;
 
   const minY = calcMinY - 25;
   const maxY = calcMaxY + 30;
@@ -470,6 +475,143 @@ function renderNodes(nodes, onSelectNode, ciBadge = null) {
   return nodeLayer;
 }
 
+function railToneColor(tone) {
+  switch (tone) {
+    case 'emerald': return '#34d399';
+    case 'amber': return '#f59e0b';
+    case 'purple': return '#a78bfa';
+    default: return '#38bdf8';
+  }
+}
+
+/** 2.5D katmanlı pasif ortam rayları (üstte/altta soluk) ve aktif rayla aralarındaki gradyanlı S-eğrisi geçiş köprüleri. */
+function renderPassiveRailsAndLinks(snap, bounds, nodes, callbacks) {
+  const tracks = snap.repo?.tracks || [];
+  if (tracks.length < 2) return;
+  const passiveAbove = tracks.filter((t) => !t.active && t.position === 'above');
+  const passiveBelow = tracks.filter((t) => !t.active && t.position === 'below');
+  const activeTrack = tracks.find((t) => t.active) || { name: snap.repo?.defaultBranch || 'main', tone: 'emerald' };
+  const activeColor = railToneColor(activeTrack.tone);
+
+  const defs = el.svg.querySelector('defs') || el.svg.appendChild(svgEl('defs', {}));
+  const bgGroup = svgEl('g', { id: 'passive-rails-layer', class: 'svg-passive-layer' });
+
+  const railY = new Map([[activeTrack.name, MAIN_Y]]);
+  const railNodePos = new Map();
+  const activeNodeMap = new Map();
+  (nodes || []).forEach((n, idx) => {
+    activeNodeMap.set(n.shortSha, { x: xOfSpine(n.spineIndex ?? idx), y: MAIN_Y });
+  });
+  railNodePos.set(activeTrack.name, activeNodeMap);
+
+  const drawPassiveRail = (tr, y) => {
+    railY.set(tr.name, y);
+    const col = railToneColor(tr.tone);
+    const g = svgEl('g', { class: `svg-passive-rail tone-${tr.tone || 'sky'}`, 'data-rail': tr.name });
+    g.appendChild(svgEl('line', {
+      x1: SPINE_START_X - 60, y1: y, x2: bounds.sceneW - 70, y2: y,
+      stroke: col, 'stroke-width': '2', 'stroke-opacity': '0.32',
+    }));
+
+    const labelG = svgEl('g', { class: 'svg-passive-rail-btn', role: 'button', tabindex: '0' });
+    const pillText = `${tr.name}${tr.aheadBase > 0 ? ` ↑${tr.aheadBase}` : ''}`;
+    const pillW = Math.max(66, pillText.length * 7.2 + 18);
+    labelG.appendChild(svgEl('rect', {
+      x: 24, y: y - 11, width: pillW, height: 22, rx: 11,
+      fill: 'var(--surface-2)', stroke: col, 'stroke-width': '1', 'stroke-opacity': '0.45',
+    }));
+    const txt = svgEl('text', { x: 24 + pillW / 2, y: y + 4, class: 'svg-passive-label', 'text-anchor': 'middle' });
+    txt.textContent = pillText;
+    labelG.appendChild(txt);
+    labelG.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    labelG.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (callbacks.onSetBaseBranch) callbacks.onSetBaseBranch(tr.name);
+    });
+    g.appendChild(labelG);
+
+    const pNodes = tr.nodes || [];
+    const nMap = new Map();
+    const spanStart = SPINE_START_X + 60;
+    const spanEnd = Math.max(spanStart + 260, bounds.sceneW - 140);
+    const step = pNodes.length > 1 ? (spanEnd - spanStart) / (pNodes.length - 1) : 0;
+    pNodes.forEach((pn, idx) => {
+      const nx = pNodes.length === 1 ? spanEnd - 80 : spanStart + idx * step;
+      nMap.set(pn.shortSha, { x: nx, y });
+      const c = svgEl('circle', {
+        cx: nx, cy: y, r: 5.5,
+        fill: 'var(--bg)', stroke: col, 'stroke-width': '1.8', 'stroke-opacity': '0.45',
+      });
+      const tip = svgEl('title', {});
+      tip.textContent = `${tr.name} · ${pn.shortSha} ${pn.subject || ''}`;
+      c.appendChild(tip);
+      g.appendChild(c);
+    });
+    railNodePos.set(tr.name, nMap);
+    bgGroup.appendChild(g);
+  };
+
+  passiveAbove.forEach((tr, idx) => {
+    drawPassiveRail(tr, bounds.minY + 34 + idx * 52);
+  });
+  passiveBelow.forEach((tr, idx) => {
+    drawPassiveRail(tr, bounds.minY + bounds.sceneH - 34 - (passiveBelow.length - 1 - idx) * 52);
+  });
+
+  const links = snap.repo?.crossRailLinks || [];
+  links.forEach((lk, idx) => {
+    const y1 = railY.get(lk.fromRail);
+    const y2 = railY.get(lk.toRail);
+    if (y1 === undefined || y2 === undefined || y1 === y2) return;
+
+    const fromMap = railNodePos.get(lk.fromRail);
+    const toMap = railNodePos.get(lk.toRail);
+    const fallbackX = Math.max(SPINE_START_X + 180, xOfSpine(Math.max(1, (nodes?.length || 2) - 2)) - idx * 90);
+    const p1 = (lk.fromSha && fromMap?.get(lk.fromSha)) || (fromMap?.size ? [...fromMap.values()][fromMap.size - 1] : { x: fallbackX - 70, y: y1 });
+    const p2 = (lk.toSha && toMap?.get(lk.toSha)) || (toMap?.size ? [...toMap.values()][toMap.size - 1] : { x: fallbackX + 70, y: y2 });
+
+    const fromTrack = tracks.find((t) => t.name === lk.fromRail);
+    const toTrack = tracks.find((t) => t.name === lk.toRail);
+    const c1 = lk.direction === 'outgoing' ? activeColor : railToneColor(fromTrack?.tone);
+    const c2 = lk.direction === 'incoming' ? activeColor : railToneColor(toTrack?.tone);
+    const op1 = lk.direction === 'outgoing' ? '0.95' : '0.20';
+    const op2 = lk.direction === 'incoming' ? '0.95' : '0.20';
+
+    const gradId = `cross-rail-grad-${idx}`;
+    const grad = svgEl('linearGradient', {
+      id: gradId, gradientUnits: 'userSpaceOnUse',
+      x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y,
+    });
+    grad.appendChild(svgEl('stop', { offset: '0%', 'stop-color': c1, 'stop-opacity': op1 }));
+    grad.appendChild(svgEl('stop', { offset: '100%', 'stop-color': c2, 'stop-opacity': op2 }));
+    defs.appendChild(grad);
+
+    const midY = (p1.y + p2.y) / 2;
+    const d = `M ${p1.x} ${p1.y} C ${p1.x} ${midY}, ${p2.x} ${midY}, ${p2.x} ${p2.y}`;
+    bgGroup.appendChild(svgEl('path', {
+      d, fill: 'none', stroke: `url(#${gradId})`,
+      'stroke-width': lk.state === 'open_pr' ? '2.4' : '2.8',
+      'stroke-dasharray': lk.state === 'open_pr' ? '6 4' : '',
+      'stroke-linecap': 'round',
+      class: 'svg-cross-rail-bridge',
+    }));
+
+    const mx = (p1.x + p2.x) / 2;
+    const my = midY;
+    const lbl = lk.label || `${lk.fromRail} → ${lk.toRail}`;
+    const lw = Math.max(82, lbl.length * 6.4 + 14);
+    bgGroup.appendChild(svgEl('rect', {
+      x: mx - lw / 2, y: my - 9, width: lw, height: 18, rx: 9,
+      class: 'svg-cross-rail-pill-bg',
+    }));
+    const lt = svgEl('text', { x: mx, y: my + 3.5, class: 'svg-cross-rail-pill-txt', 'text-anchor': 'middle' });
+    lt.textContent = lbl;
+    bgGroup.appendChild(lt);
+  });
+
+  el.svg.appendChild(bgGroup);
+}
+
 export function renderSVG(callbacks = {}) {
   const snap = state.snapshot;
   if (!snap || !el.svg) return;
@@ -490,7 +632,7 @@ export function renderSVG(callbacks = {}) {
   const apexLayout = layoutOpenApexPositions(visibleBranches, branchCrowdLayout);
   state.apexLayout = apexLayout;
 
-  const { minY, sceneW, sceneH } = computeSceneBounds({ nodes, visibleBranches, apexLayout, branchCrowdLayout });
+  const { minY, sceneW, sceneH } = computeSceneBounds({ nodes, visibleBranches, apexLayout, branchCrowdLayout, tracks: snap.repo?.tracks || [] });
 
   // Depo değişince (veya yakınlaştırma sıfırlanınca) en güncel bölgeye (sağ uç) yaslan.
   const repoId = snap.repo?.id || '';
@@ -511,6 +653,7 @@ export function renderSVG(callbacks = {}) {
 
   renderDefs();
   renderGuideLines(sceneW);
+  renderPassiveRailsAndLinks(snap, { minY, sceneW, sceneH }, nodes, callbacks);
 
   // Parabolic Curves Layer
   const arcLayer = svgEl('g', { id: 'arc-layer' });

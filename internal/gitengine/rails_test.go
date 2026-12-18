@@ -1,0 +1,88 @@
+package gitengine
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"gitarc/internal/model"
+)
+
+func TestDiscoverEnvironmentRailsAndPRIsolation(t *testing.T) {
+	// Single-main repo must return nil (no clutter)
+	if got := discoverEnvironmentRails("main", []string{"main", "feat/x"}); len(got) != 0 {
+		t.Fatalf("single-rail repo should return nil, got %v", got)
+	}
+
+	// 3-rail repo orders main -> beta -> develop
+	rails := discoverEnvironmentRails("beta", []string{"develop", "main", "beta", "feat/login"})
+	if len(rails) != 3 || rails[0] != "main" || rails[1] != "beta" || rails[2] != "develop" {
+		t.Fatalf("expected [main beta develop], got %v", rails)
+	}
+
+	allPRs := map[string]model.PRStatus{
+		"feat/beta-ui":   {Number: 10, BaseRef: "beta"},
+		"feat/dev-api":   {Number: 11, BaseRef: "develop"},
+		"develop":        {Number: 12, BaseRef: "beta"}, // promotion PR -> bridge, not normal parabola
+		"hotfix/prod-db": {Number: 13, BaseRef: "main"},
+	}
+
+	betaPRs := filterOpenPRsForActiveRail(allPRs, "beta", rails)
+	if len(betaPRs) != 1 || betaPRs["feat/beta-ui"].Number != 10 {
+		t.Fatalf("beta rail must only include PRs targeting beta (excluding cross-rail promotion PR), got: %+v", betaPRs)
+	}
+
+	devPRs := filterOpenPRsForActiveRail(allPRs, "develop", rails)
+	if len(devPRs) != 1 || devPRs["feat/dev-api"].Number != 11 {
+		t.Fatalf("develop rail must only include PRs targeting develop, got: %+v", devPRs)
+	}
+}
+
+func TestCollectMultiRailsBuildsPassiveTracksAndCrossRailLinks(t *testing.T) {
+	dir, run := newTempRepo(t)
+
+	// Create beta and develop branches from main
+	run("branch", "beta")
+	run("checkout", "-b", "develop")
+	if err := os.WriteFile(filepath.Join(dir, "dev.txt"), []byte("dev work\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "dev.txt")
+	run("commit", "-qm", "feat: dev feature")
+
+	// Merge develop into beta with a real merge commit (--no-ff)
+	run("checkout", "beta")
+	run("merge", "--no-ff", "develop", "-m", "Merge develop into beta")
+
+	allPRs := map[string]model.PRStatus{
+		"beta":         {Number: 42, BaseRef: "main", Title: "Promote beta to main"},
+		"feat/dev-one": {Number: 43, BaseRef: "develop", Title: "Dev PR"},
+	}
+	tracks, links := collectMultiRails(context.Background(), dir, "", "beta", []string{"main", "beta", "develop"}, nil, allPRs)
+	if len(tracks) != 3 {
+		t.Fatalf("expected 3 tracks (main, beta, develop), got %d: %+v", len(tracks), tracks)
+	}
+	if tracks[0].Name != "main" || tracks[0].Position != "above" {
+		t.Fatalf("expected main above beta, got %+v", tracks[0])
+	}
+	if tracks[1].Name != "beta" || !tracks[1].Active || tracks[1].Position != "active" {
+		t.Fatalf("expected beta active, got %+v", tracks[1])
+	}
+	if tracks[2].Name != "develop" || tracks[2].Position != "below" || tracks[2].OpenPRs != 1 {
+		t.Fatalf("expected develop below with 1 open PR, got %+v", tracks[2])
+	}
+
+	var hasIncomingMerge, hasOutgoingPR bool
+	for _, lk := range links {
+		if lk.FromRail == "develop" && lk.ToRail == "beta" && lk.Direction == "incoming" && lk.State == "merged" {
+			hasIncomingMerge = true
+		}
+		if lk.FromRail == "beta" && lk.ToRail == "main" && lk.Direction == "outgoing" && lk.State == "open_pr" && lk.PRNumber == 42 {
+			hasOutgoingPR = true
+		}
+	}
+	if !hasIncomingMerge || !hasOutgoingPR {
+		t.Fatalf("expected incoming develop->beta merge and outgoing beta->main PR #42, got links: %+v", links)
+	}
+}

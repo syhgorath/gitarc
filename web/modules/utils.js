@@ -215,7 +215,8 @@ export function snapshotSignature(snap) {
   // Veri toplama adımları ve koruma durumu değişince arayüz yenilensin (zaman damgası dışarıda: her anketi tetiklemesin).
   const syncSig = (r.syncSteps || []).map((s) => `${s.id}=${s.state}/${s.count || 0}`).join(',');
   const relSig = r.latestRelease ? `${r.latestRelease.tag}/${r.latestRelease.state}/${r.latestRelease.ciState}/${(r.latestRelease.checks || []).map((c) => `${c.name}=${c.status}:${c.conclusion}`).join(',')}/${(r.latestRelease.assets || []).length}` : '';
-  return `${r.id}:${r.ahead}:${r.behind}:${r.dirtyCount}:${snap.nodes?.length || 0}:${lastNode}:${bSig}:${logSig}:${r.protectionState || ''}:${syncSig}:${r.mainCI?.state || ''}:${r.mainCI?.sha || ''}:${relSig}:${r.queueRun ? `${r.queueRun.merged}/${r.queueRun.current}/${r.queueRun.phase}` : ''}:${snap.pendingProposal?.id || ''}:${(snap.repos || []).map((x) => (x.pendingProposal ? 1 : 0)).join('')}`;
+  const tracksSig = (r.tracks || []).map((t) => `${t.name}:${t.active ? 1 : 0}:${t.aheadBase || 0}:${t.openPrs || 0}`).join(',') + '|' + (r.crossRailLinks || []).length;
+  return `${r.id}:${r.defaultBranch || ''}:${r.ahead}:${r.behind}:${r.dirtyCount}:${snap.nodes?.length || 0}:${lastNode}:${bSig}:${logSig}:${r.protectionState || ''}:${syncSig}:${r.mainCI?.state || ''}:${r.mainCI?.sha || ''}:${relSig}:${tracksSig}:${r.queueRun ? `${r.queueRun.merged}/${r.queueRun.current}/${r.queueRun.phase}` : ''}:${snap.pendingProposal?.id || ''}:${(snap.repos || []).map((x) => (x.pendingProposal ? 1 : 0)).join('')}`;
 }
 
 // Birleşmiş dalın birleşme (merge) commit'i: omurgada EndSpineIndex konumundaki düğüm.
