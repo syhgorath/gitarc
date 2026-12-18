@@ -1225,6 +1225,9 @@
         }
         return recompute();
       },
+      createChannel(name) {
+        throw new Error(`simülasyonda '${name}' kanalı oluşturulamaz; gerçek bir proje açın`);
+      },
       discardWorkingTree() {
         sim.repo.dirtyCount = 0;
         (sim.branches || []).forEach((b) => {

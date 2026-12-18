@@ -4277,6 +4277,11 @@ body.no-project .loading-hint {
 .rail-track-pill.active.tone-amber { border-color: var(--warn, #f59e0b); color: var(--warn, #f59e0b); }
 .rail-track-pill.active.tone-purple { border-color: var(--purple, #a78bfa); color: var(--purple, #a78bfa); }
 .rail-track-pill.active.tone-emerald { border-color: var(--emerald, #34d399); color: var(--emerald, #34d399); }
+.rail-add-channel-btn { border-style: dashed; border-color: var(--line, rgba(148, 163, 184, 0.32)); color: var(--muted, #94a3b8); }
+.rail-add-channel-btn:hover { border-color: var(--accent, #58a6ff); color: var(--text); }
+.rail-channel-picker { display: inline-flex; align-items: center; gap: 3px; }
+.rail-channel-picker[hidden] { display: none; }
+.rail-channel-opt { border-color: var(--line, rgba(148, 163, 184, 0.3)); color: var(--accent, #58a6ff); }
 .svg-passive-rail-btn { cursor: pointer; }
 .svg-passive-label { font-family: var(--mono); font-size: 10.5px; font-weight: 600; fill: var(--muted, #94a3b8); opacity: 0.75; }
 .svg-passive-rail-btn:hover .svg-passive-label { fill: var(--text); opacity: 1; }

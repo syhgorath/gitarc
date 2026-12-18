@@ -73,8 +73,15 @@ test('base picker button shows the current spine branch and says whether it was 
   assert.equal(basePickerModel({ mode: 'live', defaultBranch: 'x'.repeat(40), baseCandidates: ['a', 'b'] }).label.length <= 26, true);
 });
 
-import { closeChipPopovers } from '../../web/modules/rails.js';
+import { closeChipPopovers, missingChannelsFor } from '../../web/modules/rails.js';
 import { state } from '../../web/modules/state.js';
+
+test('missingChannelsFor lists standard channels not yet created in live repos only', () => {
+  assert.deepEqual(missingChannelsFor({ mode: 'live', defaultBranch: 'main', baseCandidates: ['main'] }), ['beta', 'develop', 'staging']);
+  assert.deepEqual(missingChannelsFor({ mode: 'live', defaultBranch: 'main', tracks: [{ name: 'main' }, { name: 'beta' }] }), ['develop', 'staging']);
+  assert.deepEqual(missingChannelsFor({ mode: 'simulation', defaultBranch: 'main' }), []);
+  assert.deepEqual(missingChannelsFor(null), []);
+});
 
 test('opening one chip popover closes the others (they now sit side by side)', () => {
   const nodes = {};

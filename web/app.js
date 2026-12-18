@@ -64,6 +64,7 @@ export function getActionCallbacks() {
     onDiscardWorkingTree: handleDiscardWorkingTree,
     onApplySnapshot: applySnapshot,
     onSetBaseBranch: handleSetBaseBranch,
+    onCreateChannel: handleCreateChannel,
     onDropStash: handleDropStash,
     onPushSpine: handlePushSpine,
   };
@@ -101,6 +102,23 @@ async function handleSetBaseBranch(branch) {
   } catch (err) {
     showToast(err.message, 'danger');
   }
+}
+
+async function handleCreateChannel(name, btnEl = null) {
+  const def = state.snapshot?.repo?.defaultBranch || 'main';
+  const ok = await appConfirm(`'${name}' uzun ömürlü ortam kanalı '${def}' üzerinden oluşturulacak (çalışma alanınız değişmez) ve uzak depoya pushlanacak.\n\nDevam edilsin mi?`);
+  if (!ok) return;
+  await runWithBtnBusy(btnEl, `⏳ ${name}...`, async () => {
+    try {
+      const snap = state.offlineMode
+        ? (window.LocalFallbackEngine ? window.LocalFallbackEngine.createChannel(name) : state.snapshot)
+        : await apiCall('/api/repo/channel', 'POST', { name });
+      applySnapshot(snap);
+      showToast(`✓ '${name}' ortam kanalı oluşturuldu`, 'ok');
+    } catch (err) {
+      showToast(err.message, 'danger');
+    }
+  });
 }
 
 async function handleCheckoutBranch(branchId, btnEl = null) {

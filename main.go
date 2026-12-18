@@ -246,6 +246,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/repo/add", a.guard(a.handleAddProject))
 	mux.HandleFunc("/api/repo/remove", a.guard(a.handleRemoveProject))
 	mux.HandleFunc("/api/repo/base-branch", a.guard(a.handleSetBaseBranch))
+	mux.HandleFunc("/api/repo/channel", a.guard(a.handleCreateChannel))
 	mux.HandleFunc("/api/branch/create", a.guard(a.handleCreateBranch))
 	mux.HandleFunc("/api/branch/checkout", a.guard(a.handleCheckoutBranch))
 	mux.HandleFunc("/api/branch/merge", a.guard(a.handleMergeBranch))
