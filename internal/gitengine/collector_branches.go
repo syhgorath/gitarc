@@ -248,6 +248,14 @@ func collectLocalBranches(ctx context.Context, repoPath, defaultBranch, baseRef,
 			break
 		}
 	}
+	if !headOnMergedRemnant {
+		for _, b := range mergedArches {
+			if b.IsHEAD {
+				headOnMergedRemnant = true
+				break
+			}
+		}
+	}
 
 	if (headOnDefault || headOnMergedRemnant) && dirtyCount > 0 && lastSpine >= 0 {
 		commitMsg, prTitle, prBody := buildSuggestedCommitAndPR(ctx, repoPath, "main", dirtyFiles, "", "", "", false)
