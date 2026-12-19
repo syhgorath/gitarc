@@ -8,7 +8,7 @@ import { state } from './state.js';
 import { XHTML_NS, FO_W, FO_H, MERGED_FO_W, MERGED_FO_H, CARD_APEX_OVERHANG } from './constants.js';
 import { esc, truncate, svgEl, isWorkingTreeBranch, diffArgsFor, prHeadline } from './utils.js';
 import { mergeIntentBadge, needsUpdateBeforeMerge, queueRunBadge, ciPendingForMerge } from './syncsteps.js';
-import { t } from './i18n.js';
+import { t, getLang } from './i18n.js';
 
 export function capsulePositionForApex(b, apexX, apexY) {
   if (b.state === 'merged') {
@@ -73,7 +73,7 @@ export function branchFlags(b) {
 }
 
 // Rozet: renk tonu, nabız animasyonu ve metin.
-export function badgeModel(b) {
+export function badgeModel(b, repo = null) {
   const f = branchFlags(b);
   let tone = 'sky';
   let pulse = false;
@@ -94,7 +94,16 @@ export function badgeModel(b) {
   } else if (f.isLower) {
     tone = 'purple';
     if (f.isWorkingTreeWip) {
-      text = t('cap.badge.wip');
+      const cur = (repo?.currentBranch || '').trim();
+      const def = (repo?.defaultBranch || 'main').trim();
+      const en = getLang() === 'en';
+      if (cur && def && cur !== def) {
+        text = en ? `📍 ${cur} (rail: ${def}) · Uncommitted` : `📍 ${cur} (ray: ${def}) · Kaydedilmemiş`;
+      } else if (cur) {
+        text = en ? `📍 on ${cur} · Uncommitted` : `📍 ${cur} üzerinde · Kaydedilmemiş`;
+      } else {
+        text = t('cap.badge.wip');
+      }
     } else if (f.isSyncedLocal) {
       text = t('cap.badge.synced');
     } else if (f.isFreshLocal) {
@@ -154,9 +163,17 @@ export function subTextOf(b) {
         : (b.lastCommitMsg ? b.lastCommitMsg : (f.isLower ? `↑${b.aheadMain || 0} yerel · ${b.uncommittedCount || 0} dirty` : `↑${b.aheadMain || 0} ↓${b.behindMain || 0}`))));
 }
 
-export function alertsHtmlOf(b) {
+export function alertsHtmlOf(b, repo = null) {
   const f = branchFlags(b);
   let html = '';
+  const cur = (repo?.currentBranch || '').trim();
+  const def = (repo?.defaultBranch || 'main').trim();
+  if (f.isWorkingTreeWip && cur && def && cur !== def) {
+    html += `<span class="cap-alert-pill cross" title="Yerel çalışma dalınız '${esc(cur)}', şu an izlenen omurga '${esc(def)}'">🔀 ${esc(cur)} → ${esc(def)}</span>`;
+  }
+  if (b.longLived && b.state === 'open' && b.pr && b.pr.number > 0 && b.name && def && b.name !== def) {
+    html += `<span class="cap-alert-pill cross" title="Ortam terfi PR'ı: ${esc(b.name)} → ${esc(def)}">🔀 ${esc(b.name)} → ${esc(def)}</span>`;
+  }
   if (f.isRemoteOnly) {
     html += '<span class="cap-alert-pill cross">☁ Sadece Origin</span>';
   }
@@ -287,9 +304,9 @@ export function actionRowHtmlOf(b, ctx = {}) {
 // Açık dal kartının sınıfı ve HTML'i. ctx = { tone, isSelected, isQueued, pendingProposal, currentUser }
 export function openCardModel(b, ctx) {
   const f = branchFlags(b);
-  const badge = badgeModel(b);
+  const badge = badgeModel(b, ctx.repo);
   const subText = subTextOf(b);
-  const alertsHtml = alertsHtmlOf(b);
+  const alertsHtml = alertsHtmlOf(b, ctx.repo);
   const actionRowHtml = actionRowHtmlOf(b, ctx);
   const authorBadgeHtml = authorBadgeHtmlOf(b, ctx.currentUser);
   const className = `cap-card ${ctx.tone}${f.isWorkingTreeWip ? ' is-wip' : ''} ${ctx.isSelected ? 'selected' : ''}`;

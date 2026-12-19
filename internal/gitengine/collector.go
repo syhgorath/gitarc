@@ -38,11 +38,13 @@ var (
 )
 
 var (
-	reMergeTreeConflict = regexp.MustCompile(`CONFLICT\s*\([^)]+\):\s*Merge conflict in\s+(.+)$`)
-	reMergePRSubject    = regexp.MustCompile(`Merge pull request #(\d+) from [^/\s]+/([^\s]+)`)
-	reMergeBranchSubj   = regexp.MustCompile(`Merge branch '([^']+)'`)
-	reTrackAhead        = regexp.MustCompile(`ahead (\d+)`)
-	reTrackBehind       = regexp.MustCompile(`behind (\d+)`)
+	reMergeTreeConflict     = regexp.MustCompile(`CONFLICT\s*\([^)]+\):\s*Merge conflict in\s+(.+)$`)
+	reMergeTreeModifyDelete = regexp.MustCompile(`CONFLICT\s*\([^)]+\):\s+(.+?)\s+(?:deleted in|renamed to|added in)\b`)
+	reMergeTreeStageLine    = regexp.MustCompile(`^[0-7]{6}\s+[0-9a-f]{40,64}\s+[123]\t(.+)$`)
+	reMergePRSubject        = regexp.MustCompile(`Merge pull request #(\d+) from [^/\s]+/([^\s]+)`)
+	reMergeBranchSubj       = regexp.MustCompile(`Merge branch '([^']+)'`)
+	reTrackAhead            = regexp.MustCompile(`ahead (\d+)`)
+	reTrackBehind           = regexp.MustCompile(`behind (\d+)`)
 )
 
 // parseUpstreamTrack parses git %(upstream:track) values such as
@@ -75,9 +77,18 @@ func ParseMergeTreeOutput(exitCode int, output string) *model.ConflictDetail {
 	hasLock := false
 
 	for _, raw := range strings.Split(output, "\n") {
-		line := strings.TrimSpace(raw)
-		if m := reMergeTreeConflict.FindStringSubmatch(line); len(m) == 2 {
-			f := strings.TrimSpace(m[1])
+		var f string
+		if m := reMergeTreeStageLine.FindStringSubmatch(strings.TrimSuffix(raw, "\r")); len(m) == 2 {
+			f = strings.TrimSpace(m[1])
+		} else {
+			line := strings.TrimSpace(raw)
+			if m := reMergeTreeConflict.FindStringSubmatch(line); len(m) == 2 {
+				f = strings.TrimSpace(m[1])
+			} else if m := reMergeTreeModifyDelete.FindStringSubmatch(line); len(m) == 2 {
+				f = strings.TrimSpace(m[1])
+			}
+		}
+		if f != "" {
 			if !seen[f] {
 				seen[f] = true
 				files = append(files, f)
@@ -364,7 +375,8 @@ func CollectLiveRepo(repoID, repoName, repoPath string, repos []model.RepoOption
 			BranchProtected:   protectionState == "active",
 			StrictUpToDate:    protectionIsStrict(protectionSummary) || rulesetStrict,
 			RequiredChecks:    reqChecks,
-			OpenPRsTruncated:  openPRsTruncatedFor(repoPath),
+			OpenPRsTruncated:    openPRsTruncatedFor(repoPath),
+			TotalRemoteBranches: countOpenRemoteBranches(ctx, repoPath, remoteName, defaultBranch),
 			ProtectionState:   protectionState,
 			ProtectionSummary: protectionSummary,
 			MainCI:            mainCIFor(repoPath),

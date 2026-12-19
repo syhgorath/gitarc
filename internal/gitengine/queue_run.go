@@ -88,6 +88,12 @@ outer:
 			}
 			switch plan.Action {
 			case "blocked":
+				// Kuyruktaki önceki bir dalın birleşmesiyle bu dalın commit'leri zaten ana dala girdiyse durmadan atla.
+				if strings.Contains(plan.Reason, "birleşmiş") {
+					merged++
+					d.emit(model.QueueRunEvent{Kind: "merge", Branch: it.Branch, PR: it.PR, Message: fmt.Sprintf("%s zaten birleşmiş (atlandı)", label(it))})
+					continue outer
+				}
 				return queueRunOutcome{"blocked", fmt.Sprintf("%s: %s", label(it), plan.Reason)}
 			case "wait":
 				if d.now().Sub(waitStart) > d.wait {
@@ -161,6 +167,7 @@ func (m *Manager) QueueRunPlan(branchIDs []string) (model.QueueRunPlan, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	nonGitHub := isLive && isNonGitHubLiveRepo(ctx, live.path, remote)
 	cut := ""
 	for i, it := range qp.Items {
 		ri := model.QueueRunItem{Position: i + 1, BranchID: it.BranchID, Branch: it.Branch, PR: it.PR, Title: it.Title}
@@ -171,7 +178,7 @@ func (m *Manager) QueueRunPlan(branchIDs []string) (model.QueueRunPlan, error) {
 			plan.Excluded = append(plan.Excluded, ri)
 			continue
 		}
-		if it.PR <= 0 {
+		if it.PR <= 0 && !nonGitHub {
 			plan.Excluded = append(plan.Excluded, ri)
 			if cut == "" {
 				cut = fmt.Sprintf("%s açık bir PR'a bağlı değil; koşu PR'sız dalı birleştirmez", it.Branch)

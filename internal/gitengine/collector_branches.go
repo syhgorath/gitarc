@@ -284,6 +284,31 @@ func collectLocalBranches(ctx context.Context, repoPath, defaultBranch, baseRef,
 	return branches, cacheHits
 }
 
+// countOpenRemoteBranches: uzak depodaki toplam açık (HEAD, varsayılan ve uzun ömürlü hariç) dal sayısını döner.
+// 32'lik anlık görüntü penceresinden bağımsız olarak gerçek toplam sayıyı (20/32/232 gibi) göstermek için kullanılır.
+func countOpenRemoteBranches(ctx context.Context, repoPath, remoteName, defaultBranch string) int {
+	if remoteName == "" {
+		return 0
+	}
+	out, _, err := runCmd(ctx, repoPath, "git", "for-each-ref", "--format=%(refname:short)", "refs/remotes/"+remoteName)
+	if err != nil {
+		return 0
+	}
+	prefix := remoteName + "/"
+	n := 0
+	for _, line := range strings.Split(strings.TrimRight(out, "\r\n"), "\n") {
+		if !strings.HasPrefix(line, prefix) {
+			continue
+		}
+		name := strings.TrimPrefix(line, prefix)
+		if name == "" || name == "HEAD" || name == defaultBranch || IsLongLivedBranch(name, defaultBranch) {
+			continue
+		}
+		n++
+	}
+	return n
+}
+
 func collectRemoteOnlyBranches(ctx context.Context, repoPath, remoteName, defaultBranch, baseRef, baseTipSHA string, nodes []model.CommitNode, shaToIdx map[string]int, localBranches []model.BranchArc, ghPRs, mergedPRs map[string]model.PRStatus, mergedArches []model.BranchArc) ([]model.BranchArc, int) {
 	if remoteName == "" {
 		return nil, 0
