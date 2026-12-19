@@ -103,14 +103,22 @@ jobs:
         with:
           path: release-artifacts
 
-      - name: Generate latest.json updater manifest
+      - name: Generate updater manifest (latest.json or latest-beta.json)
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
-          node desktop/scripts/gen-latest-json.mjs "$TAG" "$GITHUB_REPOSITORY" release-artifacts release-artifacts/latest.json
+          if [[ "$TAG" == *-* ]]; then
+            node desktop/scripts/gen-latest-json.mjs "$TAG" "$GITHUB_REPOSITORY" release-artifacts release-artifacts/latest-beta.json
+          else
+            node desktop/scripts/gen-latest-json.mjs "$TAG" "$GITHUB_REPOSITORY" release-artifacts release-artifacts/latest.json
+          fi
 
-      - name: Generate Winget manifests (Windows)
+      - name: Generate Winget manifests (Windows, stable only)
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
+          if [[ "$TAG" == *-* ]]; then
+            echo "Pre-release tag ($TAG); skipping Winget manifest."
+            exit 0
+          fi
           SETUP_EXE="$(find release-artifacts -name '*_x64-setup.exe' | head -n 1)"
           if [ -n "$SETUP_EXE" ]; then
             mkdir -p winget-manifests
@@ -123,21 +131,47 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
+          IS_PRERELEASE=false
+          if [[ "$TAG" == *-* ]]; then
+            IS_PRERELEASE=true
+          fi
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "GitArc $TAG" --generate-notes --draft
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              gh release create "$TAG" --title "GitArc $TAG" --generate-notes --draft --prerelease
+            else
+              gh release create "$TAG" --title "GitArc $TAG" --generate-notes --draft
+            fi
           fi
           find release-artifacts -type f -print0 | xargs -0 gh release upload "$TAG" --clobber
-          gh release edit "$TAG" --draft=false --latest
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            gh release edit "$TAG" --draft=false --prerelease --latest=false
+            # Update floating beta-latest manifest so Beta-channel desktop apps receive this pre-release
+            if ! gh release view beta-latest >/dev/null 2>&1; then
+              gh release create beta-latest release-artifacts/latest-beta.json \
+                --title "GitArc Beta Channel Manifest" \
+                --notes "Rolling updater manifest (latest-beta.json) for Beta channel desktop users. Latest beta: $TAG" \
+                --prerelease --latest=false
+            else
+              gh release upload beta-latest release-artifacts/latest-beta.json --clobber
+              gh release edit beta-latest --notes "Rolling updater manifest (latest-beta.json) for Beta channel desktop users. Latest beta: $TAG" --prerelease --latest=false
+            fi
+          else
+            gh release edit "$TAG" --draft=false --latest
+          fi
 
-      - name: Update Homebrew Cask (syhgorath/homebrew-tap)
+      - name: Update Homebrew Cask (syhgorath/homebrew-tap, stable only)
         env:
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          if [[ "$TAG" == *-* ]]; then
+            echo "Pre-release tag ($TAG); skipping Homebrew Cask bump."
+            exit 0
+          fi
           if [ -z "$HOMEBREW_TAP_TOKEN" ]; then
             echo "HOMEBREW_TAP_TOKEN not set; skipping automatic Homebrew tap bump."
             exit 0
           fi
-          TAG="${GITHUB_REF#refs/tags/}"
           VER="${TAG#v}"
           DMG="$(find release-artifacts -name '*_aarch64.dmg' | head -n 1)"
           if [ -z "$DMG" ]; then

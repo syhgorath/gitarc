@@ -107,6 +107,25 @@ func (a *App) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
+func (a *App) handleUpdateChannel(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		writeJSON(w, http.StatusOK, map[string]string{"channel": a.mgr.UpdateChannel()})
+		return
+	}
+	var req struct {
+		Channel string `json:"channel"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	ch, err := a.mgr.SetUpdateChannel(req.Channel)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"channel": ch})
+}
+
 // handleUpdateApply: GitArc'ı İMZALI yeni sürüme günceller (indir → SSHSIG doğrula → ikiliyi değiştir). Yeniden başlatma kullanıcıdadır.
 // POST {version: "X.Y.Z"}. Takım modunda kapalı. Koruma: guard (Host, oturum çerezi, X-Requested-With, Origin) + sürüm biçimi + imza.
 func (a *App) handleUpdateApply(w http.ResponseWriter, r *http.Request) {

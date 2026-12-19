@@ -121,14 +121,45 @@ fn stop_sidecar(slot: &Arc<Mutex<Option<Child>>>) {
     }
 }
 
+fn read_update_channel() -> String {
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from);
+    if let Some(dir) = home {
+        if let Ok(raw) = std::fs::read_to_string(dir.join(".gitarc").join("update-channel")) {
+            if raw.trim().eq_ignore_ascii_case("beta") {
+                return "beta".to_string();
+            }
+        }
+    }
+    "stable".to_string()
+}
+
 async fn run_tauri_updater(
     handle: tauri::AppHandle,
     slot_for_restart: Arc<Mutex<Option<Child>>>,
     ask_confirm: bool,
 ) {
-    let updater = match handle.updater() {
-        Ok(u) => u,
-        Err(_) => return,
+    let channel = read_update_channel();
+    let updater = if channel == "beta" {
+        let beta_url = match url::Url::parse(
+            "https://github.com/syhgorath/gitarc/releases/download/beta-latest/latest-beta.json",
+        ) {
+            Ok(u) => u,
+            Err(_) => return,
+        };
+        match handle.updater_builder().endpoints(vec![beta_url]) {
+            Ok(b) => match b.build() {
+                Ok(u) => u,
+                Err(_) => return,
+            },
+            Err(_) => return,
+        }
+    } else {
+        match handle.updater() {
+            Ok(u) => u,
+            Err(_) => return,
+        }
     };
     let update = match updater.check().await {
         Ok(Some(u)) => u,

@@ -4315,6 +4315,43 @@ body.no-project .loading-hint {
 .rail-track-select:hover { border-color: var(--accent, #58a6ff); }
 .rc-detail-text { max-height: 76px; overflow-y: auto; }
 .rc-files-row { max-height: 82px; overflow-y: auto; }
+.update-channel-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+.update-channel-label { font-size: 11.5px; font-weight: 600; color: var(--text-2); }
+.update-channel-pills {
+  display: inline-flex;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.update-channel-pill {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.update-channel-pill.active {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--emerald);
+}
+.update-channel-pill[data-channel="beta"].active {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.update-channel-hint { font-size: 11px; color: var(--muted); }
 .svg-passive-rail-btn { cursor: pointer; }
 .svg-passive-label { font-family: var(--mono); font-size: 10.5px; font-weight: 600; fill: var(--muted, #94a3b8); opacity: 0.75; }
 .svg-passive-rail-btn:hover .svg-passive-label { fill: var(--text); opacity: 1; }

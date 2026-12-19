@@ -5,6 +5,7 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 ## [Yayımlanmamış]
 
 ### Eklenenler
+- **Uygulama içi `Stable` / `Beta` güncelleme kanalı (`manager_updates.go`, `desktop/src-tauri/src/main.rs`, `desktop.yml`):** Sürüm & Güncelleme penceresinden `Stable` (`latest.json`) veya `Beta` (`latest-beta.json`) kanalı seçilebilir; `v*-beta.*` ön-sürüm etiketleri `--prerelease` ve ayrı `beta-latest` manifesti olarak yayınlanır, kararlı `Stable` kullanıcılarını etkilemez.
 - **Ortam kanalları (`beta` / `develop` / `staging`) için tek tıkla `+ Kanal` oluşturma ve tam CI desteği (`rails.go`, `rails.js`, `ci.yml`):** Tuval üstü ray çubuğuna çalışma ağacına dokunmadan yeni uzun ömürlü ortam kanalı açıp `origin`'e pushlayan `+ Kanal` (`POST /api/repo/channel`) eklendi; `.github/workflows/ci.yml` artık `main` yanında `beta` ve `develop` dallarında da aynı `go vet` / `-race` test / derleme kontrollerini çalıştırır.
 
 ### Düzeltilenler

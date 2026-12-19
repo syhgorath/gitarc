@@ -116,6 +116,7 @@ var noProjectAllowed = map[string]bool{
 	"/api/system/choose-folder":   true,
 	"/api/system/update-check":    true,
 	"/api/system/update-apply":    true,
+	"/api/system/update-channel":  true,
 	"/api/system/skills":          true,
 	"/api/system/skills/install":  true,
 	"/api/system/git-status-ping": true,
@@ -273,6 +274,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/logs/clear", a.guard(a.handleClearLogs))
 	mux.HandleFunc("/api/system/update-check", a.guard(a.handleUpdateCheck))
 	mux.HandleFunc("/api/system/update-apply", a.guard(a.handleUpdateApply))
+	mux.HandleFunc("/api/system/update-channel", a.guard(a.handleUpdateChannel))
 	mux.HandleFunc("/api/system/skills", a.guard(a.handleSkills))
 	mux.HandleFunc("/api/system/skills/install", a.guard(a.handleSkillInstall))
 	mux.HandleFunc("/api/repo/protect", a.guard(a.handleProtectBranch))

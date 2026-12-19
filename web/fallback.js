@@ -1228,6 +1228,15 @@
       createChannel(name) {
         throw new Error(`simülasyonda '${name}' kanalı oluşturulamaz; gerçek bir proje açın`);
       },
+      getUpdateChannel() {
+        return sim._updateChannel || 'stable';
+      },
+      setUpdateChannel(ch) {
+        const norm = String(ch || '').trim().toLowerCase();
+        if (norm !== 'stable' && norm !== 'beta') throw new Error('geçersiz kanal');
+        sim._updateChannel = norm;
+        return norm;
+      },
       discardWorkingTree() {
         sim.repo.dirtyCount = 0;
         (sim.branches || []).forEach((b) => {
