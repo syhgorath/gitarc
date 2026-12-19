@@ -4,6 +4,11 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+### Düzeltilenler
+- **Başka ortam rayını (`next` vb.) hedefleyen uzak PR dalları artık aktif (`current`/`main`) rayına sızmıyor ve ortam rayı keşfi arşiv dallarını eliyor (`rails.go`, `collector.go`, `rails.js`):** `otherRailPRHeads` başka bir rayı hedefleyen uzak dalları aktif raydan dışlar; `discoverEnvironmentRails` yalnızca gerçek ortam kanallarını (`current` en üstte, `next`/`beta`/`develop` altında) gösterir, 2+ ray varken tekrar eden `⚙ <dal>` düğmesi gizlenir ve `+ Kanal` seçicisi tuval kaydırmasına takılmadan açılır.
+
+## [0.10.15] - 2026-12-19
+
 ### Eklenenler
 - **Uygulama içi `Stable` / `Beta` güncelleme kanalı (`manager_updates.go`, `desktop/src-tauri/src/main.rs`, `desktop.yml`):** Sürüm & Güncelleme penceresinden `Stable` (`latest.json`) veya `Beta` (`latest-beta.json`) kanalı seçilebilir; `v*-beta.*` ön-sürüm etiketleri `--prerelease` ve ayrı `beta-latest` manifesti olarak yayınlanır, kararlı `Stable` kullanıcılarını etkilemez.
 - **Ortam kanalları (`beta` / `develop` / `staging`) için tek tıkla `+ Kanal` oluşturma ve tam CI desteği (`rails.go`, `rails.js`, `ci.yml`):** Tuval üstü ray çubuğuna çalışma ağacına dokunmadan yeni uzun ömürlü ortam kanalı açıp `origin`'e pushlayan `+ Kanal` (`POST /api/repo/channel`) eklendi; `.github/workflows/ci.yml` artık `main` yanında `beta` ve `develop` dallarında da aynı `go vet` / `-race` test / derleme kontrollerini çalıştırır.

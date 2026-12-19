@@ -42,7 +42,7 @@ export function basePickerModel(repo) {
   const current = repo?.defaultBranch || 'main';
   const pinned = Boolean(repo?.baseBranchPinned);
   return {
-    visible: repo?.mode === 'live' && cands.length > 1,
+    visible: repo?.mode === 'live' && cands.length > 1 && (repo?.tracks || []).length < 2,
     pinned,
     current,
     label: `⚙ ${truncate(current, 24)}`,
@@ -159,6 +159,7 @@ export function renderRailTracksBar(callbacks = {}) {
       btn.title = tr.active
         ? `Aktif omurga: ${tr.name}`
         : `${tr.name} rayını öne al (aktif omurga yap)`;
+      btn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
       btn.addEventListener('click', (ev) => {
         ev.stopPropagation();
         if (!tr.active && callbacks.onSetBaseBranch) callbacks.onSetBaseBranch(tr.name);
@@ -196,25 +197,32 @@ export function renderRailTracksBar(callbacks = {}) {
     addBtn.className = 'rail-track-pill rail-add-channel-btn';
     addBtn.textContent = '+ Kanal';
     addBtn.title = 'Yeni uzun ömürlü ortam kanalı ekle (beta / develop / staging)';
+    addBtn.setAttribute('aria-expanded', String(Boolean(state.channelPickerOpen)));
     const picker = document.createElement('span');
     picker.className = 'rail-channel-picker';
-    picker.hidden = true;
+    picker.hidden = !state.channelPickerOpen;
     missing.forEach((ch) => {
       const chBtn = document.createElement('button');
       chBtn.type = 'button';
       chBtn.className = 'rail-track-pill rail-channel-opt';
       chBtn.textContent = `+ ${ch}`;
       chBtn.title = `'${ch}' uzun ömürlü ortam kanalını oluştur ve origin'e pushla`;
+      chBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
       chBtn.addEventListener('click', (ev) => {
         ev.stopPropagation();
+        state.channelPickerOpen = false;
         picker.hidden = true;
+        addBtn.setAttribute('aria-expanded', 'false');
         callbacks.onCreateChannel(ch, chBtn);
       });
       picker.appendChild(chBtn);
     });
+    addBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     addBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      picker.hidden = !picker.hidden;
+      state.channelPickerOpen = !state.channelPickerOpen;
+      picker.hidden = !state.channelPickerOpen;
+      addBtn.setAttribute('aria-expanded', String(Boolean(state.channelPickerOpen)));
     });
     bar.appendChild(addBtn);
     bar.appendChild(picker);
