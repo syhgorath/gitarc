@@ -556,10 +556,49 @@ async function bootstrap() {
     }
     if (el.securityUpdateModal) el.securityUpdateModal.hidden = false;
     renderSecurityUpdateModal();
-    if (!isUpdate && state.snapshot?.repo?.mode && state.snapshot.repo.mode !== 'none') {
+    if (isUpdate) {
+      refreshUpdateChannelUI();
+    } else if (state.snapshot?.repo?.mode && state.snapshot.repo.mode !== 'none') {
       refreshProtectionPlan();
     }
   };
+  const applyUpdateChannelUI = (ch) => {
+    const isBeta = ch === 'beta';
+    const stBtn = document.getElementById('sec-channel-stable');
+    const btBtn = document.getElementById('sec-channel-beta');
+    const hint = document.getElementById('sec-channel-hint');
+    if (stBtn) { stBtn.classList.toggle('active', !isBeta); stBtn.setAttribute('aria-checked', String(!isBeta)); }
+    if (btBtn) { btBtn.classList.toggle('active', isBeta); btBtn.setAttribute('aria-checked', String(isBeta)); }
+    if (hint) {
+      hint.textContent = isBeta
+        ? 'Beta ön-sürümleri (v*-beta.* · latest-beta.json)'
+        : 'Yalnızca main kararlı sürümleri (latest.json)';
+    }
+  };
+  const refreshUpdateChannelUI = async () => {
+    try {
+      const res = state.offlineMode
+        ? { channel: window.LocalFallbackEngine?.getUpdateChannel?.() || 'stable' }
+        : await apiCall('/api/system/update-channel', 'GET');
+      applyUpdateChannelUI(res?.channel || 'stable');
+    } catch {
+      applyUpdateChannelUI('stable');
+    }
+  };
+  ['sec-channel-stable', 'sec-channel-beta'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('click', async (ev) => {
+      const ch = ev.currentTarget.dataset.channel || 'stable';
+      try {
+        const res = state.offlineMode
+          ? { channel: window.LocalFallbackEngine?.setUpdateChannel?.(ch) || ch }
+          : await apiCall('/api/system/update-channel', 'POST', { channel: ch });
+        applyUpdateChannelUI(res?.channel || ch);
+        showToast(ch === 'beta' ? '✓ Güncelleme kanalı: Beta (ön-sürümler)' : '✓ Güncelleme kanalı: Stable (kararlı)', 'ok');
+      } catch (err) {
+        showToast(`Kanal değiştirilemedi: ${err.message}`, 'danger');
+      }
+    });
+  });
   el.btnProtectBranch?.addEventListener('click', () => openSecurityModal('protection'));
   el.btnUpdateCheck?.addEventListener('click', () => openSecurityModal('update')); // sürüm rozeti: yalnızca Sürüm & Güncelleme kartını açar
   // "Yeni sürüm var mı?": GitArc'ın KENDİ etiketlerine bakar (kullanıcı isteyince; ağ gerekir). Okunamazsa "güncel" denmez.

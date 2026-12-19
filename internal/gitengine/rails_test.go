@@ -180,3 +180,28 @@ func TestRemoteOnlyLongLivedRailDiscoveredAndSelectable(t *testing.T) {
 		t.Fatalf("expected SetBaseBranch to auto-create local tracking branch beta")
 	}
 }
+
+func TestUpdateChannelPersistenceAndValidation(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	mgr := NewManager("")
+	if got := mgr.UpdateChannel(); got != "stable" {
+		t.Fatalf("default update channel must be stable, got %q", got)
+	}
+	if _, err := mgr.SetUpdateChannel("nightly"); err == nil {
+		t.Fatalf("expected invalid channel to be rejected")
+	}
+	ch, err := mgr.SetUpdateChannel("beta")
+	if err != nil || ch != "beta" {
+		t.Fatalf("SetUpdateChannel(beta) failed: ch=%q err=%v", ch, err)
+	}
+	if got := mgr.UpdateChannel(); got != "beta" {
+		t.Fatalf("expected persisted channel beta, got %q", got)
+	}
+	ch, err = mgr.SetUpdateChannel("stable")
+	if err != nil || ch != "stable" || mgr.UpdateChannel() != "stable" {
+		t.Fatalf("SetUpdateChannel(stable) failed: ch=%q err=%v", ch, err)
+	}
+}

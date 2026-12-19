@@ -3,11 +3,57 @@ package gitengine
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	"gitarc/internal/selfupdate"
 )
+
+func updateChannelFilePath() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(home, ".gitarc")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "update-channel"), nil
+}
+
+// UpdateChannel returns the persisted update channel ("stable" or "beta"). Defaults to "stable".
+func (m *Manager) UpdateChannel() string {
+	p, err := updateChannelFilePath()
+	if err != nil {
+		return "stable"
+	}
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		return "stable"
+	}
+	if strings.EqualFold(strings.TrimSpace(string(raw)), "beta") {
+		return "beta"
+	}
+	return "stable"
+}
+
+// SetUpdateChannel persists the update channel ("stable" or "beta") to ~/.gitarc/update-channel.
+func (m *Manager) SetUpdateChannel(ch string) (string, error) {
+	norm := strings.ToLower(strings.TrimSpace(ch))
+	if norm != "stable" && norm != "beta" {
+		return "", fmt.Errorf("geçersiz güncelleme kanalı: %q ('stable' veya 'beta' olmalı)", ch)
+	}
+	p, err := updateChannelFilePath()
+	if err != nil {
+		return "", fmt.Errorf("güncelleme kanalı kaydedilemedi: %v", err)
+	}
+	if err := os.WriteFile(p, []byte(norm+"\n"), 0o644); err != nil {
+		return "", fmt.Errorf("güncelleme kanalı yazılamadı: %v", err)
+	}
+	m.recordLog("ok", "Güncelleme Kanalı", norm, fmt.Sprintf("Güncelleme kanalı '%s' olarak ayarlandı", norm), "")
+	return norm, nil
+}
 
 // CheckForUpdates inspects remote git tags to detect whether a newer GitArc release exists.
 // SetUpdater: kendini güncelleme motorunu değiştirir (testler ve gömülü kullanım; nil = gerçek GitHub'a bağlı varsayılan).
@@ -66,6 +112,7 @@ func (m *Manager) CheckForUpdates() (map[string]any, error) {
 		"updateCommand":   updateCmd,
 		"teamMode":        teamMode,
 		"installable":     avail && res.Installable && !teamMode,
+		"channel":         m.UpdateChannel(),
 	}
 	if res.Asset != "" {
 		out["asset"] = res.Asset

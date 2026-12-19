@@ -94,7 +94,11 @@ git tag -a "$VERSION" -m "Release $VERSION"
 git push origin "$VERSION"
 if command -v gh >/dev/null 2>&1; then
   # Taslak (--draft) aç: Desktop Packages (macOS/Windows/Linux) yüklemeyi bitirince otomatik yayına alır.
-  gh release create "$VERSION" "$DIST_DIR/"* --title "$VERSION" --notes "${GITARC_RELEASE_NOTES:-Release $VERSION}" --draft
+  # Pre-release etiketlerinde (örn. v0.10.16-beta.1) --prerelease ile açılır, Stable kanalını etkilemez.
+  case "$VERSION" in
+    *-*) gh release create "$VERSION" "$DIST_DIR/"* --title "$VERSION" --notes "${GITARC_RELEASE_NOTES:-Release $VERSION}" --draft --prerelease ;;
+    *)   gh release create "$VERSION" "$DIST_DIR/"* --title "$VERSION" --notes "${GITARC_RELEASE_NOTES:-Release $VERSION}" --draft ;;
+  esac
   echo "::step::GitHub Release $VERSION draft created with signed 5-platform binaries (publishes when Desktop CI finishes)"
 else
   echo "::step::Tag $VERSION pushed (gh CLI not found; upload $DIST_DIR manually)"

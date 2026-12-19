@@ -540,6 +540,14 @@
               <span class="chip accent mono" id="sec-team-chip">Bireysel Masaüstü</span>
             </h4>
             <div class="layer-line" id="sec-update-status">Mevcut sürüm: v0.10.0</div>
+            <div class="update-channel-row" id="sec-update-channel-row">
+              <span class="update-channel-label">Güncelleme Kanalı:</span>
+              <div class="update-channel-pills" role="radiogroup" aria-label="Güncelleme kanalı">
+                <button type="button" class="update-channel-pill active" id="sec-channel-stable" data-channel="stable" role="radio" aria-checked="true">Stable</button>
+                <button type="button" class="update-channel-pill" id="sec-channel-beta" data-channel="beta" role="radio" aria-checked="false">Beta</button>
+              </div>
+              <span class="update-channel-hint" id="sec-channel-hint">Yalnızca main kararlı sürümleri</span>
+            </div>
             <div class="prot-note" id="sec-update-note" hidden></div>
             <div class="cmd-box"><code class="cmd-code" id="sec-update-cmd">git pull --ff-only origin main &amp;&amp; go build -o gitarc .</code></div>
             <div class="det-actions">
