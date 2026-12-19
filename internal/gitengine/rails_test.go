@@ -37,6 +37,21 @@ func TestDiscoverEnvironmentRailsAndPRIsolation(t *testing.T) {
 	if len(devPRs) != 1 || devPRs["feat/dev-api"].Number != 11 {
 		t.Fatalf("develop rail must only include PRs targeting develop, got: %+v", devPRs)
 	}
+
+	// Home Assistant style repo: current ranks above next; numeric/docs archive branches are excluded from environment rails.
+	haRails := discoverEnvironmentRails("current", []string{"current", "next", "20239", "2025.2", "2026.10", "release-notes-spellcheck"})
+	if len(haRails) != 2 || haRails[0] != "current" || haRails[1] != "next" {
+		t.Fatalf("expected [current next], got %v", haRails)
+	}
+	haPRs := map[string]model.PRStatus{
+		"bambu-lab-rack": {Number: 52001, BaseRef: "next"},
+		"docs-fix":       {Number: 52002, BaseRef: "current"},
+		"next":           {Number: 52003, BaseRef: "current"},
+	}
+	otherHeads := otherRailPRHeads(haPRs, "current", haRails)
+	if !otherHeads["bambu-lab-rack"] || otherHeads["docs-fix"] || otherHeads["next"] {
+		t.Fatalf("otherRailPRHeads should only flag non-rail PR heads targeting another rail, got: %+v", otherHeads)
+	}
 }
 
 func TestCollectMultiRailsBuildsPassiveTracksAndCrossRailLinks(t *testing.T) {

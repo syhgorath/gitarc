@@ -4269,6 +4269,7 @@ body.no-project .loading-hint {
 
 /* 2.5D Çoklu Ortam Ray Seçicisi (main / beta / develop) ve Pasif Ray SVG Stilleri */
 .rail-tracks-bar {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 4px;

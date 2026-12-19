@@ -15,7 +15,7 @@ import (
 func railRank(name string) int {
 	n := strings.ToLower(strings.TrimSpace(name))
 	switch n {
-	case "main", "master", "production", "prod", "stable", "trunk":
+	case "main", "master", "current", "production", "prod", "stable", "trunk":
 		return 0
 	case "beta", "staging", "stage", "rc", "next":
 		return 1
@@ -24,6 +24,12 @@ func railRank(name string) int {
 	default:
 		return 3
 	}
+}
+
+// isEnvironmentRail returns true only for active environment channels (main/current/beta/next/develop/staging...),
+// excluding historical version archive branches (e.g. 2025.2, 2026.10) or docs branches (release-notes-*).
+func isEnvironmentRail(name string) bool {
+	return railRank(name) < 3
 }
 
 func railTone(name string) string {
@@ -54,7 +60,7 @@ func discoverEnvironmentRails(activeRail string, candidates []string) []string {
 	}
 	add(activeRail)
 	for _, c := range candidates {
-		if c == activeRail || IsLongLivedBranch(c, activeRail) {
+		if c == activeRail || isEnvironmentRail(c) {
 			add(c)
 		}
 	}
@@ -89,6 +95,26 @@ func filterOpenPRsForActiveRail(allPRs map[string]model.PRStatus, activeRail str
 		filtered[head] = pr
 	}
 	return filtered
+}
+
+// otherRailPRHeads returns branch names whose open PR explicitly targets another known environment rail
+// (e.g. baseRef="next" while activeRail="current"), so remote/local branch collectors don't leak them
+// onto the active rail as fake "No PR" branches with stale conflicts.
+func otherRailPRHeads(allPRs map[string]model.PRStatus, activeRail string, rails []string) map[string]bool {
+	if len(allPRs) == 0 || len(rails) < 2 {
+		return nil
+	}
+	railSet := map[string]bool{}
+	for _, r := range rails {
+		railSet[r] = true
+	}
+	out := map[string]bool{}
+	for head, pr := range allPRs {
+		if pr.BaseRef != "" && pr.BaseRef != activeRail && railSet[pr.BaseRef] && !railSet[head] {
+			out[head] = true
+		}
+	}
+	return out
 }
 
 func resolveRailRef(ctx context.Context, repoPath, remoteName, rail string) string {
