@@ -27,7 +27,9 @@ export function capsulePositionForApex(b, apexX, apexY) {
 // ---------------------------------------------------------------------------
 
 export function mergedPillModel(b, isSelected) {
-  const hasLocalLeftover = Boolean(b.originGone || b.hasLocal);
+  // Uzun ömürlü dallar (beta, develop, main) merge sonrası bilerek yaşamaya devam eder:
+  // asla "kalıntı (Local/gone)" ya da silinecek dal olarak işaretlenmez.
+  const hasLocalLeftover = !b.longLived && Boolean(b.originGone || b.hasLocal);
   const className = `cap-merged-pill ${isSelected ? 'selected' : ''} ${hasLocalLeftover ? 'gone' : ''}`;
   const prTxt = b.pr ? `#${b.pr.number} ` : '';
   const authorTxt = b.author ? `<span class="cap-merged-author" title="Geliştirici: @${esc(b.author)}">@${esc(truncate(b.author, 8))}</span>` : '';

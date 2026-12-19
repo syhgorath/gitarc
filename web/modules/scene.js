@@ -328,7 +328,7 @@ function renderBranchShapes(b, { apexLayout, branchCrowdLayout }, arcLayer, caps
     selectOnClick(closePath, b.id, onSelectBranch);
     arcLayer.appendChild(closePath);
 
-    if (b.hasLocal || b.originGone) {
+    if (!b.longLived && (b.hasLocal || b.originGone)) {
       renderRemnant(b, geom, { isSelected, visible }, arcLayer, capsuleLayer, callbacks);
     }
   } else {
