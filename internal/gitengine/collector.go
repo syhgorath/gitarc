@@ -279,6 +279,7 @@ func CollectLiveRepo(repoID, repoName, repoPath string, repos []model.RepoOption
 	baseCands := baseCandidates(ctx, repoPath, defaultBranch)
 	envRails := discoverEnvironmentRails(defaultBranch, baseCands)
 	allOpenPRs := ghPRs
+	otherRailHeads := otherRailPRHeads(allOpenPRs, defaultBranch, envRails)
 	ghPRs = filterOpenPRsForActiveRail(ghPRs, defaultBranch, envRails)
 	tracks, crossRailLinks := collectMultiRails(ctx, repoPath, remoteName, defaultBranch, baseCands, nodes, allOpenPRs)
 
@@ -289,6 +290,16 @@ func CollectLiveRepo(repoID, repoName, repoPath string, repos []model.RepoOption
 		}
 	}
 	remoteBranches, remoteHits := collectRemoteOnlyBranches(ctx, repoPath, remoteName, defaultBranch, baseRef, baseTipSHA, nodes, shaToIdx, branches, ghPRs, mergedPRs, mergedArches)
+	if len(otherRailHeads) > 0 {
+		filteredRemote := make([]model.BranchArc, 0, len(remoteBranches))
+		for _, rb := range remoteBranches {
+			if otherRailHeads[rb.Name] {
+				continue
+			}
+			filteredRemote = append(filteredRemote, rb)
+		}
+		remoteBranches = filteredRemote
+	}
 	cacheHits := localHits + remoteHits
 	branches = append(branches, remoteBranches...)
 	branches = append(mergedArches, branches...)

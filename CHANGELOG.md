@@ -4,6 +4,11 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+## [0.10.16] - 2026-12-19
+
+### Düzeltilenler
+- **Başka ortam rayını (`next` vb.) hedefleyen uzak PR dalları artık aktif (`current`/`main`) rayına sızmıyor ve ortam rayı keşfi arşiv dallarını eliyor (`rails.go`, `collector.go`, `rails.js`):** `otherRailPRHeads` başka bir rayı hedefleyen uzak dalları aktif raydan dışlar; `discoverEnvironmentRails` yalnızca gerçek ortam kanallarını (`current` en üstte, `next`/`beta`/`develop` altında) gösterir, 2+ ray varken tekrar eden `⚙ <dal>` düğmesi gizlenir ve `+ Kanal` seçicisi tuval kaydırmasına takılmadan açılır.
+
 ## [0.10.15] - 2026-12-19
 
 ### Eklenenler
