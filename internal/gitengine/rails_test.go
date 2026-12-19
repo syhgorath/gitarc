@@ -135,3 +135,48 @@ func TestCreateChannelLiveAndValidation(t *testing.T) {
 		t.Fatalf("expected duplicate CreateChannel(beta) to fail")
 	}
 }
+
+func TestRemoteOnlyLongLivedRailDiscoveredAndSelectable(t *testing.T) {
+	// Bare origin with main + beta, cloned into a second machine that only has local main + origin/beta.
+	bare := t.TempDir()
+	runIn := func(dir string, args ...string) {
+		t.Helper()
+		if out, _, err := runCmd(context.Background(), dir, "git", args...); err != nil {
+			t.Fatalf("git %v in %s failed: %v\n%s", args, dir, err, out)
+		}
+	}
+	runIn(bare, "init", "--bare", "-b", "main")
+
+	seed, runSeed := newTempRepo(t)
+	runSeed("remote", "add", "origin", bare)
+	runSeed("push", "-u", "origin", "main")
+	runSeed("branch", "beta")
+	runSeed("push", "-u", "origin", "beta")
+
+	cloneDir := filepath.Join(t.TempDir(), "win-clone")
+	runIn(filepath.Dir(cloneDir), "clone", bare, cloneDir)
+	_ = seed
+
+	// Clone only has local main, NOT local beta.
+	if localBranchExists(context.Background(), cloneDir, "beta") {
+		t.Fatalf("precondition failed: fresh clone should not have local beta")
+	}
+
+	cands := baseCandidates(context.Background(), cloneDir, "main")
+	rails := discoverEnvironmentRails("main", cands)
+	if len(rails) != 2 || rails[0] != "main" || rails[1] != "beta" {
+		t.Fatalf("expected remote-only origin/beta to be discovered in rails, got cands=%v rails=%v", cands, rails)
+	}
+
+	mgr := NewManager(cloneDir)
+	snap, err := mgr.SetBaseBranch("beta")
+	if err != nil {
+		t.Fatalf("SetBaseBranch(beta) on remote-only branch failed: %v", err)
+	}
+	if snap.Repo.DefaultBranch != "beta" {
+		t.Fatalf("expected active default branch beta, got %q", snap.Repo.DefaultBranch)
+	}
+	if !localBranchExists(context.Background(), cloneDir, "beta") {
+		t.Fatalf("expected SetBaseBranch to auto-create local tracking branch beta")
+	}
+}

@@ -78,15 +78,37 @@ func pinnedBaseBranch(ctx context.Context, repoPath string) string {
 	return ""
 }
 
-// baseCandidates: seçicide gösterilecek yerel dallar (varsayılan ve uzun ömürlü adaylar öne gelir).
+// baseCandidates: seçicide gösterilecek yerel dallar + uzak uzun ömürlü ortam kanalları (origin/beta, origin/develop vb.).
 func baseCandidates(ctx context.Context, repoPath, current string) []string {
 	out, _, err := runCmd(ctx, repoPath, "git", "for-each-ref", "--format=%(refname:short)", "refs/heads")
 	if err != nil {
 		return nil
 	}
+	seen := map[string]bool{}
 	var names []string
 	for _, n := range strings.Fields(out) {
-		names = append(names, n)
+		if !seen[n] {
+			seen[n] = true
+			names = append(names, n)
+		}
+	}
+	// Başka bir bilgisayarda (ör. yeni klon) yalnızca origin/beta veya origin/develop olarak duran
+	// uzun ömürlü ortam kanallarını da ray çubuğu ve seçici görsün.
+	if remOut, _, rErr := runCmd(ctx, repoPath, "git", "for-each-ref", "--format=%(refname:short)", "refs/remotes"); rErr == nil {
+		for _, full := range strings.Fields(remOut) {
+			slash := strings.IndexByte(full, '/')
+			if slash <= 0 || slash == len(full)-1 {
+				continue
+			}
+			short := full[slash+1:]
+			if short == "HEAD" || seen[short] {
+				continue
+			}
+			if IsLongLivedBranch(short, "") {
+				seen[short] = true
+				names = append(names, short)
+			}
+		}
 	}
 	sort.SliceStable(names, func(i, j int) bool {
 		rank := func(n string) int {
@@ -129,7 +151,21 @@ func (m *Manager) SetBaseBranch(branch string) (model.CockpitSnapshot, error) {
 			return model.CockpitSnapshot{}, err
 		}
 		if !localBranchExists(ctx, live.path, branch) {
-			err := fmt.Errorf("%q adında yerel bir dal yok; önce dalı yerelde oluşturun veya indirin", branch)
+			// Dal yalnızca uzakta (örn. origin/beta) varsa çalışma ağacına dokunmadan yerel takip dalını otomatik oluştur.
+			remote := pushRemoteFor(ctx, live.path, "")
+			remoteRef := remote + "/" + branch
+			if remote != "" {
+				if _, _, rErr := runCmd(ctx, live.path, "git", "show-ref", "--verify", "--quiet", "refs/remotes/"+remoteRef); rErr == nil {
+					if out, _, bErr := runCmd(ctx, live.path, "git", "branch", "--track", branch, remoteRef); bErr != nil {
+						err := fmt.Errorf("%q uzak dalından yerel takip dalı oluşturulamadı: %s", remoteRef, shortErr(out, bErr))
+						m.recordLog("error", "Omurga Dalı", branch, err.Error(), "")
+						return model.CockpitSnapshot{}, err
+					}
+				}
+			}
+		}
+		if !localBranchExists(ctx, live.path, branch) {
+			err := fmt.Errorf("%q adında yerel veya uzak bir dal yok; önce dalı oluşturun veya eşitleyin", branch)
 			m.recordLog("error", "Omurga Dalı", branch, err.Error(), "")
 			return model.CockpitSnapshot{}, err
 		}
