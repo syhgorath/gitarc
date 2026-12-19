@@ -24,7 +24,7 @@ import { startCockpitTour, closeTour, nextTourStep, prevTourStep, refreshTourLan
 import { openMCPConnectModal, closeMCPConnectModal, buildMCPConfigText } from './modules/mcp-modal.js';
 import { openDiffViewer, closeDiffViewer, initDiffViewerListeners } from './modules/diff-viewer.js';
 import { refreshProtectionPlan, applyShownProtection } from './modules/protection.js';
-import { openQueueModal, closeQueueModal, switchQueueTab } from './modules/queue.js';
+import { openQueueModal, closeQueueModal, switchQueueTab, refreshQueuePlan } from './modules/queue.js';
 import { openReleaseModal, closeReleaseModal, refreshReleaseLiveBanner } from './modules/release.js';
 import { mergeBranch } from './modules/merge.js';
 import { promoteCopy } from './modules/inspector-model.js';
@@ -526,7 +526,10 @@ async function bootstrap() {
   // Conflict Studio Modal Events
   document.getElementById('studio-close')?.addEventListener('click', closeConflictStudio);
   document.getElementById('studio-cancel')?.addEventListener('click', closeConflictStudio);
-  el.studioApplyBtn?.addEventListener('click', () => applyConflictStudio(applySnapshot));
+  el.studioApplyBtn?.addEventListener('click', () => applyConflictStudio((snap) => {
+    applySnapshot(snap);
+    if (el.queueModal && !el.queueModal.hidden) refreshQueuePlan();
+  }));
   bindConflictStudioEvents();
 
   // Security & Protection Modal Events
@@ -695,7 +698,7 @@ async function bootstrap() {
       }
       closeDiffViewer();
       if (el.modal && !el.modal.hidden) el.modal.hidden = true;
-      if (el.conflictStudioModal && !el.conflictStudioModal.hidden) closeConflictStudio();
+      if (el.conflictStudioModal && !el.conflictStudioModal.hidden) { closeConflictStudio(); return; }
       if (el.securityUpdateModal && !el.securityUpdateModal.hidden) el.securityUpdateModal.hidden = true;
       if (el.addProjectModal && !el.addProjectModal.hidden) closeAddProjectModal();
       if (el.mcpModal && !el.mcpModal.hidden) closeMCPConnectModal();

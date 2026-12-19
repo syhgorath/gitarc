@@ -90,8 +90,15 @@ try {
     await expect(`document.querySelectorAll('#queue-result .queue-step').length > 0 && !!document.querySelector('#queue-result .queue-summary')`, 'plan adımları/özet görünmüyor');
     // Eski ayrı "Dalı güncelle" düğmesi kalktı: güncelleme yalnızca kuyruğun adımı olarak yapılır
     await expect(`document.querySelectorAll('#queue-result .queue-update-btn').length === 0`, 'ayrı "Dalı güncelle" düğmesi kalkmış olmalı');
-    // 3a: kuyruğun sıradaki dalı (çakışan #421): engel gösterilir, uygulama düğmesi YOK
+    // 3a: kuyruğun sıradaki dalı (çakışan #421): engel gösterilir, uygulama düğmesi YOK; satır içi ⚡ Çöz + 🌿 Dala Geç görünür
     await expect(`document.querySelectorAll('#queue-result .queue-step-btn').length === 1`, 'yalnızca sıradaki (1.) adımda "Sıradaki adımı planla" düğmesi olmalı');
+    await expect(`!!document.querySelector('#queue-result .queue-step .queue-act-resolve') && !!document.querySelector('#queue-result .queue-step .queue-act-checkout')`, 'çakışan satırda ⚡ Çöz / 🌿 Dala Geç düğmeleri yok');
+    await expect(`!!document.querySelector('#queue-result .queue-act-rerun') && !!document.querySelector('#queue-result .queue-act-ai_prompt')`, 'CI kırık #422 satırında Tekrar Dene / AI İstemi düğmeleri yok');
+    await click('#queue-result .queue-step .queue-act-resolve');
+    await expect(visible('#conflict-studio-modal'), 'kuyruk satırındaki ⚡ Çöz Çakışma Stüdyosu\'nu açmadı');
+    await expect(`!document.querySelector('#studio-queue-badge').hidden && /(Queue|Kuyruk) 1\\//.test(document.querySelector('#studio-queue-badge').textContent) && /(Resolve, Push|Çöz, Pushla)/.test(document.querySelector('#studio-apply').textContent)`, 'kuyruk sıra rozeti veya özyinelemeli uygulama düğmesi görünmedi');
+    await click('#studio-close');
+    await expect(hidden('#conflict-studio-modal'), 'Çakışma Stüdyosu kapanmadı');
     await click('#queue-result .queue-step-btn');
     await expect(`!!document.querySelector('.queue-stepplan') && /(Queue stops here|Kuyruk burada durur)/.test(document.querySelector('.queue-stepplan').textContent) && !document.querySelector('.queue-step-confirm') && !!document.querySelector('.queue-step-recheck')`, 'engelli adım planı gösterilmedi ya da uygulama düğmesi göründü');
     // #421'i kuyruktan çıkar, #422'nin CI'ını yeşile çevir (demo): sıradaki adım "güncelle", onaylanınca "birleştir"
@@ -143,6 +150,9 @@ try {
     await click('.queue-run-stop');
     await expect(`!!document.querySelector('#queue-result .queue-summary') && !document.querySelector('.queue-run-note')`, 'durdurunca plan yeniden gösterilmedi');
     await expect(`[...document.querySelectorAll('#queue-candidates input[type=checkbox]')].every((c) => !c.disabled)`, 'durdurunca PR seçimi açılmalı');
+    await expect(`!!document.querySelector('#queue-run .queue-run-resume')`, 'durdurulan koşu kartında "▶ Kuyruğa Devam Et" düğmesi görünmedi');
+    await click('#queue-run .queue-run-resume');
+    await expect(`!!document.querySelector('#queue-run .queue-run-confirm')`, 'Devam Et tıklandığında kalan PR\'lar için onaylı koşu planı açılmadı');
     await click('#queue-close');
     await expect(hidden('#queue-modal'), 'Kuyruk penceresi kapanmadı');
   });

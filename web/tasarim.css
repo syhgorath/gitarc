@@ -4414,6 +4414,8 @@ body.no-project .loading-hint {
 .queue-detail { font-size: 12px; opacity: .85; margin-top: 2px; }
 .queue-update { margin-top: 6px; padding: 8px 10px; border: 1px dashed var(--line, rgba(128,128,128,.4)); border-radius: 8px; display: grid; gap: 4px; }
 .queue-update-title { font-weight: 700; }
+.queue-step-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.queue-step-actions .queue-step-btn { margin-top: 0; }
 .queue-step-btn, .queue-step-recheck { margin-top: 6px; }
 
 /* Merge düğümünün altındaki "main CI" rozeti (merge sonrası testler): yalnızca SHA'sı eşleşen düğümde çizilir. */
@@ -4434,6 +4436,8 @@ body.no-project .loading-hint {
 @keyframes mainci-dash { to { stroke-dashoffset: -14; } }
 
 /* Kuyruk penceresi: içerik uzayınca pencere ekrandan taşmaz; gövde kendi içinde kaydırılır, başlık (✕) ve "Kapat" hep erişilebilir */
+#conflict-studio-modal { z-index: 60; }
+#confirm-modal { z-index: 70; }
 #queue-modal .modal-card { box-sizing: border-box; max-height: calc(100vh - 32px); display: flex; flex-direction: column; overflow: hidden; }
 #queue-modal .modal-head { flex: 0 0 auto; }
 #queue-modal .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
@@ -4446,6 +4450,9 @@ body.no-project .loading-hint {
 .queue-run-compact { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--line, rgba(128,128,128,.3)); border-radius: 8px; font-size: 12px; opacity: .9; }
 .queue-run-compact-text { flex: 1; }
 .queue-run-card { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line, rgba(128,128,128,.35)); border-left: 4px solid var(--muted, #888); border-radius: 10px; }
+.queue-run-plan-card { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--warn-border, rgba(245,158,11,.55)); border-left: 4px solid var(--warn, #f59e0b); border-radius: 10px; background: var(--warn-subtle, rgba(245,158,11,.08)); }
+.queue-run-plan-card .queue-run-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.queue-disclaimer, .studio-disclaimer { margin-top: 6px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--warn-border, rgba(245,158,11,.4)); background: var(--warn-subtle, rgba(245,158,11,.06)); color: var(--warn, #f59e0b); font-size: 11.5px; line-height: 1.4; }
 .queue-run-card.ok { border-left-color: var(--emerald); }
 .queue-run-card.warn { border-left-color: var(--warn); }
 .queue-run-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

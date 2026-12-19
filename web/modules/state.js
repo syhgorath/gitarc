@@ -61,7 +61,7 @@ export function initElements() {
     'dock-pane-actions', 'dock-logs-stream', 'dock-actions-stream', 'inspector-detail',
     'prune-count', 'zoom-reset',
     'toggle-merged-arches', 'create-branch-modal', 'new-branch-form', 'new-branch-name',
-    'new-branch-base', 'toast-stack', 'conflict-studio-modal', 'studio-branch-badge',
+    'new-branch-base', 'toast-stack', 'conflict-studio-modal', 'studio-branch-badge', 'studio-queue-badge',
     'studio-file-tabs', 'studio-guide-box', 'studio-guide-text', 'studio-strategy-bar',
     'studio-line-badge', 'studio-mode-badge', 'studio-left-conflict', 'studio-right-preview',
     'studio-error-banner', 'studio-error-text', 'studio-run-vet', 'studio-apply',
@@ -135,6 +135,7 @@ export function initElements() {
   el.toastStack = el['toast-stack'];
   el.conflictStudioModal = el['conflict-studio-modal'];
   el.studioBranchBadge = el['studio-branch-badge'];
+  el.studioQueueBadge = el['studio-queue-badge'];
   el.studioFileTabs = el['studio-file-tabs'];
   el.studioGuideBox = el['studio-guide-box'];
   el.studioGuideText = el['studio-guide-text'];

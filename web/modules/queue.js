@@ -6,8 +6,10 @@ import { apiCall } from './api.js';
 import { showToast, runWithBtnBusy } from './utils.js';
 import { t, getLang } from './i18n.js';
 import { loadPublishTab } from './publish.js';
+import { openConflictStudio } from './conflict-studio.js';
+import { buildCIFailurePrompt } from './dock.js';
 
-const view = { order: [], included: new Set(), seq: 0, stepSeq: 0, onApply: null, activeTab: 'merge' };
+const view = { order: [], included: new Set(), seq: 0, stepSeq: 0, onApply: null, activeTab: 'merge', lastPlan: null };
 
 /** Toplu yayınlanabilir yerel dalların tahmini sayısı (sekme rozeti ve varsayılan sekme seçimi için saf yardımcı). */
 export function publishCandidatesCount(snap) {
@@ -28,11 +30,58 @@ export function defaultQueueTab(snap, opts = {}) {
   return 'merge';
 }
 
-/** Kuyruğa girebilecek dallar: açık PR'lar, PR numarasına göre (sunucudaki varsayılanla aynı). */
-export function queueCandidates(snap) {
-  return (snap?.branches || [])
+/** Canlı ama GitHub-dışı (yerel bare / self-hosted) depo mu? (`prs` adımı atlanmışsa). */
+export function isNonGitHubLive(snap) {
+  return snap?.repo?.mode === 'live' && (snap?.repo?.syncSteps || []).some((s) => s.id === 'prs' && s.state === 'skipped');
+}
+
+const QUEUE_BATCH_SIZE = 20;
+
+/** Kuyruğa girebilecek TÜM dallar (20 ile kesilmemiş): önce açık PR'lar; yoksa GitHub-dışı canlı depoda açık uzak/öndeki dallar. */
+export function queueCandidatesAll(snap) {
+  const branches = snap?.branches || [];
+  const prs = branches
     .filter((b) => b.state === 'open' && !b.historyOnly && b.pr && b.pr.number > 0)
     .sort((a, b) => a.pr.number - b.pr.number);
+  if (prs.length > 0 || !isNonGitHubLive(snap)) return prs;
+  return branches
+    .filter((b) => (
+      b.state === 'open'
+      && !b.historyOnly
+      && !b.longLived
+      && !b.isLongLived
+      && !b.prunable
+      && b.id !== 'local-wip-working-tree'
+      && b.id !== 'local-spine-unpushed'
+      && (b.hasRemote || (b.aheadMain || 0) > 0)
+    ))
+    .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+}
+
+/** Kuyruğun bu partisine (en fazla 20) girecek dallar. */
+export function queueCandidates(snap) {
+  return queueCandidatesAll(snap).slice(0, QUEUE_BATCH_SIZE);
+}
+
+/** Parti / pencere / toplam kuyruk özeti (saf model): sekme rozeti ("20/32/232", "20/32" veya "4") ve sonraki parti bilgisi. */
+export function queueBatchSummary(snap) {
+  const windowTotal = queueCandidatesAll(snap).length;
+  const batch = Math.min(windowTotal, QUEUE_BATCH_SIZE);
+  const remoteTotal = isNonGitHubLive(snap) ? (snap?.repo?.totalRemoteBranches || 0) : 0;
+  const total = Math.max(windowTotal, remoteTotal);
+  let tabBadge = String(batch);
+  if (total > windowTotal && windowTotal > batch) {
+    tabBadge = `${batch}/${windowTotal}/${total}`;
+  } else if (total > batch) {
+    tabBadge = `${batch}/${total}`;
+  }
+  return {
+    batch,
+    windowTotal,
+    total,
+    hasMore: total > batch,
+    tabBadge,
+  };
 }
 
 /** Birleşen/kapanan PR'ları sıradan ve seçimden çıkarır (aksi hâlde plan isteği artık açık olmayan dalı sorar ve 400 döner). */
@@ -59,13 +108,81 @@ export function queueStepModel(it) {
   return { status, details };
 }
 
+/** Kuyruk planı satırındaki bağlamsal aksiyonlar (saf model, testlenebilir):
+ *  - Çakışma (`conflict`): ⚡ Çöz + 🌿 Dala Geç (-team modunda gizli)
+ *  - CI kırık (`FAILURE`): ↻ Tekrar Dene + 🤖 AI İstemi + 🌿 Dala Geç (-team modunda gizli)
+ *  - Temiz / geride: ek satır içi buton yok (kuyruk sırayla işler). */
+export function queueItemActions(it, opts = {}) {
+  if (!it) return [];
+  const teamMode = Boolean(opts.teamMode);
+  const isConflict = it.status === 'conflict';
+  const isCIFailed = String(it.ci || '').toUpperCase() === 'FAILURE';
+  const actions = [];
+  if (isConflict) {
+    actions.push({ kind: 'resolve', label: t('queue.act.resolve'), tone: 'warn' });
+  }
+  if (isCIFailed) {
+    actions.push({ kind: 'rerun', label: t('queue.act.rerun'), tone: 'ghost' });
+    actions.push({ kind: 'ai_prompt', label: t('queue.act.aiPrompt'), tone: 'ghost' });
+  }
+  if ((isConflict || isCIFailed) && !teamMode) {
+    actions.push({ kind: 'checkout', label: t('queue.act.checkout'), tone: 'ghost' });
+  }
+  return actions;
+}
+
+/** Kuyruk planından hedef çakışan dal için özyinelemeli Çakışma Stüdyosu bağlamı (saf model):
+ *  - priorBranchIds: hedef daldan önce gelen ve temiz birleşen dallar (virtualBase = main + priors)
+ *  - conflictIndex / conflictTotal / hasNext: kuyruktaki çakışma ilerleme göstergesi. */
+export function buildQueueStudioContext(plan, targetBranchId) {
+  const items = plan?.items || [];
+  const targetIdx = items.findIndex((x) => x.branchId === targetBranchId || x.branch === targetBranchId);
+  const priorBranchIds = [];
+  if (targetIdx > 0) {
+    for (let i = 0; i < targetIdx; i += 1) {
+      if (items[i].status === 'clean' && items[i].branchId) {
+        priorBranchIds.push(items[i].branchId);
+      }
+    }
+  }
+  const conflicts = items.filter((x) => x.status === 'conflict');
+  const cIdx = conflicts.findIndex((x) => x.branchId === targetBranchId || x.branch === targetBranchId);
+  return {
+    targetBranchId,
+    priorBranchIds,
+    conflictIndex: cIdx >= 0 ? cIdx : 0,
+    conflictTotal: conflicts.length,
+    hasNext: conflicts.length > 1,
+  };
+}
+/** Durmuş / engellenmiş / kesilmiş bir koşudan geriye kalan (hâlâ açık) PR dallarının sıralı ID listesi (saf model). */
+export function resumableBranchIds(runObj, snap) {
+  if (!runObj || !['blocked', 'timeout', 'interrupted', 'stopped'].includes(runObj.status)) return [];
+  const items = runObj.items || [];
+  const merged = Math.max(0, Math.min(runObj.merged || 0, items.length));
+  const remaining = items.slice(merged);
+  if (!remaining.length) return [];
+  const cands = queueCandidates(snap);
+  const byId = new Set(cands.map((b) => b.id));
+  const byName = new Map(cands.map((b) => [b.name, b.id]));
+  const out = [];
+  remaining.forEach((it) => {
+    if (it.branchId && byId.has(it.branchId)) out.push(it.branchId);
+    else if (it.branch && byName.has(it.branch)) out.push(byName.get(it.branch));
+  });
+  return out;
+}
+
 /** Kuyruk adımı planının görünümü (saf model): başlık, satırlar, uygulanabilir mi ve onay düğmesi metni. */
 export function stepPlanModel(plan) {
   const lines = [];
   if (plan.reason) lines.push(plan.reason);
   lines.push(plan.ci && plan.ci !== 'UNKNOWN' ? `CI: ${plan.ci}` : 'CI: bilinmiyor (yeşil varsayılmaz)');
   if (plan.review) lines.push(`İnceleme: ${plan.review}`);
-  if (plan.action === 'merge') lines.push(`PR #${plan.pr} merge commit ile main'e birleştirilir; dal ucu (${(plan.headSha || '').slice(0, 7)}) değişmişse GitHub reddeder. Koruma atlatılmaz.`);
+  const refLabel = plan.pr > 0 ? `#${plan.pr}` : (plan.branch || '');
+  if (plan.action === 'merge') lines.push(plan.pr > 0
+    ? `PR #${plan.pr} merge commit ile main'e birleştirilir; dal ucu (${(plan.headSha || '').slice(0, 7)}) değişmişse GitHub reddeder. Koruma atlatılmaz.`
+    : `${refLabel} izole worktree içinde merge commit ile ana dala birleştirilir (${(plan.headSha || '').slice(0, 7)}).`);
   if (plan.action === 'update') lines.push("Ana dal dalın içine merge edilir ve UZAK PR dalına push edilir (CI yeniden başlar). Birleştirme bir sonraki adımdır.");
   (plan.notes || []).forEach((n) => lines.push(n));
   const en = getLang() === 'en';
@@ -73,15 +190,15 @@ export function stepPlanModel(plan) {
     ? ({ update: '↻ Next step: update branch', merge: '✓ Next step: merge', wait: '⏳ Wait for now', blocked: '⛔ Queue stops here' }[plan.action] || 'Next step')
     : ({ update: '↻ Sıradaki adım: dalı güncelle', merge: '✓ Sıradaki adım: birleştir', wait: '⏳ Şimdilik bekle', blocked: '⛔ Kuyruk burada durur' }[plan.action] || 'Sıradaki adım');
   const confirmText = en
-    ? (plan.action === 'merge' ? `Confirm: merge #${plan.pr}` : 'Confirm: update branch & push')
-    : (plan.action === 'merge' ? `Onayla: #${plan.pr} birleştir` : 'Onayla: dalı güncelle ve push et');
+    ? (plan.action === 'merge' ? `Confirm: merge ${refLabel}` : 'Confirm: update branch & push')
+    : (plan.action === 'merge' ? `Onayla: ${refLabel} birleştir` : 'Onayla: dalı güncelle ve push et');
   return { title, lines, canApply: (plan.action === 'update' || plan.action === 'merge') && Boolean(plan.fingerprint), confirmText };
 }
 
 /** Otomatik koşu planının görünümü (saf model): satırlar, başlatılabilir mi ve onay düğmesi metni. */
 export function runPlanModel(plan) {
   const lines = [];
-  (plan.items || []).forEach((it) => lines.push(`${it.position}. #${it.pr} ${it.branch}`));
+  (plan.items || []).forEach((it) => lines.push(`${it.position}. ${it.pr > 0 ? `#${it.pr} ` : ''}${it.branch}`));
   if (!plan.startable && plan.reason) lines.push(`Başlatılamaz: ${plan.reason}`);
   (plan.excluded || []).forEach((it) => lines.push(`✗ koşuya girmez: ${it.pr > 0 ? `#${it.pr} ` : ''}${it.branch}`));
   (plan.notes || []).forEach((n) => lines.push(n));
@@ -212,9 +329,9 @@ function renderCandidates() {
     cb.setAttribute('aria-label', `${b.name} kuyrukta`);
     cb.addEventListener('change', () => { if (cb.checked) view.included.add(id); else view.included.delete(id); refreshQueuePlan(); });
     row.appendChild(cb);
-    appendText(row, 'span', `#${b.pr.number}`, 'queue-pr');
+    appendText(row, 'span', b.pr?.number > 0 ? `#${b.pr.number}` : '🌿', 'queue-pr');
     appendText(row, 'span', b.name, 'queue-branch mono');
-    appendText(row, 'span', b.pr.title || '', 'queue-title');
+    appendText(row, 'span', b.pr?.title || b.summary || '', 'queue-title');
     const mk = (label, delta, disabled) => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -236,6 +353,7 @@ function renderCandidates() {
 }
 
 function renderPlan(plan, errorText) {
+  view.lastPlan = errorText ? null : (plan || null);
   const box = el.queueResult;
   if (!box) return;
   box.textContent = '';
@@ -264,17 +382,103 @@ function renderPlan(plan, errorText) {
     appendText(head, 'span', m.status.text, `chip ${m.status.tone}`.trim());
     step.appendChild(head);
     m.details.forEach((d) => appendText(step, 'div', d, 'queue-detail'));
-    if (it.position === 1 && it.pr > 0) {
-      const stepBtn = document.createElement('button');
-      stepBtn.type = 'button';
-      stepBtn.className = 'btn ghost sm queue-step-btn';
-      stepBtn.textContent = t('modal.queue.stepBtn');
-      stepBtn.addEventListener('click', () => showStepPlan(it, step));
-      step.appendChild(stepBtn);
+    const rowActs = queueItemActions(it, { teamMode: Boolean(state.snapshot?.repo?.teamMode) });
+    const hasStepBtn = it.position === 1 && (it.pr > 0 || isNonGitHubLive(state.snapshot));
+    if (hasStepBtn || rowActs.length) {
+      const actBar = document.createElement('div');
+      actBar.className = 'queue-step-actions';
+      if (hasStepBtn) {
+        const stepBtn = document.createElement('button');
+        stepBtn.type = 'button';
+        stepBtn.className = 'btn ghost sm queue-step-btn';
+        stepBtn.textContent = t('modal.queue.stepBtn');
+        stepBtn.addEventListener('click', () => showStepPlan(it, step));
+        actBar.appendChild(stepBtn);
+      }
+      rowActs.forEach((act) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `btn ${act.tone} sm queue-act-btn queue-act-${act.kind}`;
+        btn.textContent = act.label;
+        btn.dataset.queueAct = act.kind;
+        btn.dataset.branchId = it.branchId || '';
+        btn.addEventListener('click', () => handleQueueItemAction(act.kind, it, btn));
+        actBar.appendChild(btn);
+      });
+      step.appendChild(actBar);
     }
     box.appendChild(step);
   });
   (plan.notes || []).forEach((n) => appendText(box, 'div', n, 'prot-note'));
+}
+
+async function openQueueConflictStudio(branchId, visited = new Set()) {
+  visited.add(branchId);
+  const ctx = buildQueueStudioContext(view.lastPlan, branchId);
+  await openConflictStudio(branchId, {
+    ...ctx,
+    onResolved: async (snap) => {
+      if (view.onApply && snap) view.onApply(snap);
+      await refreshQueuePlan();
+      const nextConflict = (view.lastPlan?.items || []).find((x) => x.status === 'conflict' && !visited.has(x.branchId));
+      if (nextConflict) {
+        await openQueueConflictStudio(nextConflict.branchId, visited);
+      } else if (view.lastPlan && view.lastPlan.stopsAt === 0 && view.lastPlan.items?.length > 0) {
+        showToast('✓ Kuyruktaki tüm çakışmalar çözüldü; ▶ Kuyruğu çalıştır ile birleştirebilirsiniz', 'ok');
+      }
+    },
+  });
+}
+
+async function handleQueueItemAction(kind, it, btn) {
+  const branchObj = (state.snapshot?.branches || []).find((b) => b.id === it.branchId || b.name === it.branch) || null;
+  if (kind === 'resolve') {
+    await openQueueConflictStudio(it.branchId);
+    return;
+  }
+  if (kind === 'checkout') {
+    await runWithBtnBusy(btn, '⏳ ...', async () => {
+      try {
+        const snap = state.offlineMode && window.LocalFallbackEngine
+          ? window.LocalFallbackEngine.checkoutBranch(it.branchId)
+          : await apiCall('/api/branch/checkout', 'POST', { branchId: it.branchId });
+        if (view.onApply && snap) view.onApply(snap);
+        showToast(`✓ '${it.branch}' dalına geçildi`, 'ok');
+      } catch (err) {
+        showToast(err.message || String(err), 'danger');
+      }
+    });
+    return;
+  }
+  if (kind === 'rerun') {
+    await runWithBtnBusy(btn, '⏳ ...', async () => {
+      try {
+        const url = branchObj?.pr?.ci?.url || '';
+        const snap = state.offlineMode && window.LocalFallbackEngine
+          ? window.LocalFallbackEngine.rerunFailedCI(it.branchId)
+          : await apiCall('/api/ci/rerun', 'POST', { url, branchId: it.branchId });
+        if (view.onApply && snap) view.onApply(snap);
+        showToast(t('radar.toast.ciRerunning'), 'ok');
+        refreshQueuePlan();
+      } catch (err) {
+        showToast(`CI yeniden tetiklenemedi: ${err.message || err}`, 'danger');
+      }
+    });
+    return;
+  }
+  if (kind === 'ai_prompt') {
+    const prompt = buildCIFailurePrompt(
+      { kind: 'ci_failure', branchId: it.branchId, branchName: it.branch, url: branchObj?.pr?.ci?.url || '' },
+      branchObj,
+      state.snapshot?.repo,
+    );
+    try {
+      await navigator.clipboard.writeText(prompt);
+      showToast(t('radar.toast.aiPromptCopied'), 'ok');
+    } catch {
+      showToast('Pano izni verilemedi', 'warn');
+    }
+  }
 }
 
 async function stepPlanCall(branchId) {
@@ -311,7 +515,7 @@ async function showStepPlan(it, step) {
         try {
           const snap = await stepApplyCall(it.branchId, plan.fingerprint);
           if (view.onApply) view.onApply(snap);
-          showToast(plan.action === 'merge' ? `✓ #${plan.pr} ${it.branch} birleştirildi` : `↻ ${it.branch} güncellendi; CI yeniden başladı`, 'ok');
+          showToast(plan.action === 'merge' ? `✓ ${plan.pr > 0 ? `#${plan.pr} ` : ''}${it.branch} birleştirildi` : `↻ ${it.branch} güncellendi`, 'ok');
         } catch (err) {
           showToast(err.message, 'danger');
         }
@@ -457,6 +661,42 @@ function renderRun(runObj, opts = {}) {
     }));
     actions.appendChild(stop);
   } else {
+    const remainingIds = m.resumable ? resumableBranchIds(runObj, state.snapshot) : [];
+    if (remainingIds.length > 0) {
+      const resume = document.createElement('button');
+      resume.type = 'button';
+      resume.className = 'btn emerald sm queue-run-resume';
+      resume.textContent = `${t('queue.resumeBtn')} (${remainingIds.length})`;
+      resume.addEventListener('click', () => {
+        // Kalan sırayı koruyarak seçim listesini hizala ve taze parmak iziyle koşu planı aç.
+        const remSet = new Set(remainingIds);
+        const others = view.order.filter((id) => !remSet.has(id));
+        view.order = [...remainingIds, ...others];
+        view.included = new Set(remainingIds);
+        renderCandidates();
+        showRunPlan(remainingIds);
+      });
+      actions.appendChild(resume);
+    }
+    const rem = m.status === 'completed' ? queueBatchSummary(state.snapshot) : { batch: 0, total: 0, tabBadge: '' };
+    if (rem.total > 0) {
+      const nextBtn = document.createElement('button');
+      nextBtn.type = 'button';
+      nextBtn.className = 'btn emerald sm queue-run-next-batch';
+      nextBtn.textContent = `${t('queue.nextBatchBtn')} (${rem.tabBadge})`;
+      nextBtn.addEventListener('click', async () => {
+        run.dismissed.add(runObj.id);
+        const nextCands = queueCandidates(state.snapshot);
+        view.order = nextCands.map((b) => b.id);
+        view.included = new Set(view.order);
+        updateQueueTabCounts();
+        renderCandidates();
+        renderRun(null);
+        await refreshQueuePlan();
+        if (view.lastPlan && view.lastPlan.mergeable > 0) showRunPlan();
+      });
+      actions.appendChild(nextBtn);
+    }
     const hide = document.createElement('button');
     hide.type = 'button';
     hide.className = 'btn ghost sm queue-run-dismiss';
@@ -471,6 +711,7 @@ function renderRun(runObj, opts = {}) {
 /** Koşu bitti/durdu: anlık görüntüyü tazele ve kuyruk planını BİR kez yeniden hesapla (koşu sürerken plan yenilenmez). */
 async function finishRunUI() {
   try { const snap = await apiCall('/api/snapshot'); if (view.onApply) view.onApply(snap); } catch { /* çevrimdışı */ }
+  updateQueueTabCounts();
   refreshQueuePlan();
 }
 
@@ -493,10 +734,10 @@ function startRunPolling() {
 }
 
 /** Koşu planını gösterir; "Onayla" yalnızca gösterilen planın parmak iziyle başlatır. */
-async function showRunPlan() {
+async function showRunPlan(overrideIds = null) {
   const my = ++run.planSeq;
   const panel = ensureRunPanel();
-  const ids = selectedIds();
+  const ids = Array.isArray(overrideIds) ? overrideIds : selectedIds();
   panel.textContent = '';
   appendText(panel, 'div', '⏳ Koşu planı hesaplanıyor...', 'prot-note');
   try {
@@ -504,12 +745,17 @@ async function showRunPlan() {
     if (my !== run.planSeq) return;
     const m = runPlanModel(plan);
     panel.textContent = '';
-    appendText(panel, 'div', m.title, 'queue-update-title');
-    m.lines.forEach((l) => appendText(panel, 'div', l, 'queue-detail'));
+    const card = document.createElement('div');
+    card.className = `queue-run-plan-card ${m.canStart ? 'warn' : ''}`.trim();
+    appendText(card, 'div', m.title, 'queue-update-title');
+    m.lines.forEach((l) => appendText(card, 'div', l, 'queue-detail'));
+    appendText(card, 'div', t('queue.disclaimer'), 'queue-detail queue-disclaimer');
+    const actRow = document.createElement('div');
+    actRow.className = 'queue-run-actions';
     if (m.canStart) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'btn warn sm queue-run-confirm';
+      btn.className = 'btn warn queue-run-confirm';
       btn.textContent = m.confirmText;
       btn.addEventListener('click', () => runWithBtnBusy(btn, 'Koşu başlatılıyor...', async () => {
         try {
@@ -521,8 +767,18 @@ async function showRunPlan() {
           showToast(err.message, 'danger');
         }
       }));
-      panel.appendChild(btn);
+      actRow.appendChild(btn);
     }
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'btn ghost sm';
+    cancelBtn.textContent = t('common.cancel');
+    cancelBtn.addEventListener('click', () => { panel.textContent = ''; });
+    actRow.appendChild(cancelBtn);
+    card.appendChild(actRow);
+    panel.appendChild(card);
+    if (typeof card.scrollIntoView === 'function') card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    card.querySelector('.queue-run-confirm')?.focus?.();
   } catch (err) {
     if (my !== run.planSeq) return;
     panel.textContent = '';
@@ -590,7 +846,7 @@ export async function refreshQueuePlan() {
 
 function updateQueueTabCounts() {
   if (el.queueTabPublishCount) el.queueTabPublishCount.textContent = String(publishCandidatesCount(state.snapshot));
-  if (el.queueTabMergeCount) el.queueTabMergeCount.textContent = String(queueCandidates(state.snapshot).length);
+  if (el.queueTabMergeCount) el.queueTabMergeCount.textContent = queueBatchSummary(state.snapshot).tabBadge;
 }
 
 export function switchQueueTab(tab) {

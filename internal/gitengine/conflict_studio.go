@@ -360,8 +360,14 @@ func buildStrategyAdvice(b model.BranchArc, files []model.ConflictFileDiff) (rec
 // InspectConflictStudio extracts focused 3-way conflict hunks and Union/Ours/Theirs previews
 // without mutating the repository working directory.
 func (m *Manager) InspectConflictStudio(branchID string) (model.ConflictStudioPayload, error) {
+	return m.InspectConflictStudioWithPriors(branchID, nil)
+}
+
+// InspectConflictStudioWithPriors: priorBranchIDs verilirse önce bellekte sanal taban
+// (virtualBase = baseRef + prior_1 + prior_2 + ...) oluşturup çakışmayı o birleşik taban üzerinden inceler.
+func (m *Manager) InspectConflictStudioWithPriors(branchID string, priorBranchIDs []string) (model.ConflictStudioPayload, error) {
 	if live, ok := m.activeLiveRepo(); ok {
-		return m.inspectConflictStudioLive(live, branchID)
+		return m.inspectConflictStudioLive(live, branchID, priorBranchIDs)
 	}
 
 	m.mu.RLock()
@@ -369,23 +375,46 @@ func (m *Manager) InspectConflictStudio(branchID string) (model.ConflictStudioPa
 
 	for _, b := range m.simRepo.branches {
 		if b.ID == branchID || b.Name == branchID {
-			if b.Conflict == nil || !b.Conflict.HasConflict {
+			baseLabel := "origin/" + m.simRepo.repo.DefaultBranch
+			conflictFiles := []string{}
+			if b.Conflict != nil && b.Conflict.HasConflict {
+				conflictFiles = append(conflictFiles, b.Conflict.Files...)
+			}
+			if len(priorBranchIDs) > 0 {
+				priors, err := selectQueueBranches(m.simRepo.branches, priorBranchIDs)
+				if err != nil {
+					return model.ConflictStudioPayload{}, err
+				}
+				if len(priors) > 0 {
+					baseLabel = baseLabel + " + " + describeQueueRefs(priors)
+					for _, p := range priors {
+						if common := intersect(b.ChangedFiles, fileSet(p.ChangedFiles)); len(common) > 0 {
+							conflictFiles = append(conflictFiles, common...)
+						}
+					}
+					conflictFiles = uniqueSorted(conflictFiles)
+				}
+			}
+			if len(conflictFiles) == 0 {
 				return model.ConflictStudioPayload{}, fmt.Errorf("%s dalında açık çakışma yok", b.Name)
 			}
 			var files []model.ConflictFileDiff
-			for _, f := range b.Conflict.Files {
+			for _, f := range conflictFiles {
 				raw := simRawConflictSample(f, b.Name)
+				if baseLabel != "origin/main" {
+					raw = strings.ReplaceAll(raw, "<<<<<<< origin/main", "<<<<<<< "+baseLabel)
+				}
 				files = append(files, buildConflictFileDiff(f, raw))
 			}
 			rec, reason, advices := buildStrategyAdvice(b, files)
 			return model.ConflictStudioPayload{
 				BranchID:             b.ID,
 				BranchName:           b.Name,
-				BaseRef:              "origin/" + m.simRepo.repo.DefaultBranch,
+				BaseRef:              baseLabel,
 				Recommended:          rec,
 				RecommendationReason: reason,
 				Strategies:           advices,
-				AIPrompt:             buildConflictAIPrompt(b.Name, "origin/"+m.simRepo.repo.DefaultBranch, files),
+				AIPrompt:             buildConflictAIPrompt(b.Name, baseLabel, files),
 				Files:                files,
 			}, nil
 		}
@@ -414,32 +443,116 @@ func freshConflict(ctx context.Context, repoPath, baseRef, branchRef string) *mo
 	return ParseMergeTreeOutput(code, out)
 }
 
-func (m *Manager) inspectConflictStudioLive(live *repoEntry, branchID string) (model.ConflictStudioPayload, error) {
+// buildVirtualBaseCommit: priorBranchIDs boşsa baseRef'i olduğu gibi döner; doluysa bellekte
+// `git merge-tree --write-tree` + `git commit-tree` ile sanal birleşik taban (baseRef + prior_1 + ...) üretir.
+// Çalışma ağacına, indekse ve hiçbir ref'e dokunmaz.
+func buildVirtualBaseCommit(ctx context.Context, repoPath, baseRef, defBranch, remoteName string, branches []model.BranchArc, priorBranchIDs []string) (effectiveRef, baseLabel string, err error) {
+	if len(priorBranchIDs) == 0 {
+		return baseRef, baseRef, nil
+	}
+	priors, err := selectQueueBranches(branches, priorBranchIDs)
+	if err != nil {
+		return "", "", err
+	}
+	if len(priors) == 0 {
+		return baseRef, baseRef, nil
+	}
+	cur, err := revParse(ctx, repoPath, baseRef)
+	if err != nil {
+		return "", "", fmt.Errorf("%s çözümlenemedi: %w", baseRef, err)
+	}
+	identity := buildGitIdentityArgs(ctx, repoPath)
+	labels := []string{baseRef}
+	for _, p := range priors {
+		if err := validateBranchName(p.Name); err != nil {
+			return "", "", err
+		}
+		_, pRef, _, rerr := resolveConflictRefs(ctx, repoPath, defBranch, remoteName, p)
+		if rerr != nil {
+			return "", "", rerr
+		}
+		pRef = queueHeadRef(ctx, repoPath, remoteName, p, pRef)
+		pSHA, perr := revParse(ctx, repoPath, pRef)
+		if perr != nil {
+			return "", "", fmt.Errorf("önceki dal (%s) çözümlenemedi: %w", p.Name, perr)
+		}
+		out, code, _ := runCmd(ctx, repoPath, "git", "merge-tree", "--write-tree", cur, pSHA)
+		if ctx.Err() != nil {
+			return "", "", fmt.Errorf("sanal kuyruk tabanı zaman aşımına uğradı")
+		}
+		if code == 1 {
+			return "", "", fmt.Errorf("kuyrukta daha önceki %s dalı henüz çakışıyor; önce onu çözün", describeQueueRefs([]model.BranchArc{p}))
+		}
+		if code != 0 {
+			return "", "", fmt.Errorf("sanal kuyruk tabanı oluşturulamadı (%s: exit %d)", p.Name, code)
+		}
+		tree := strings.TrimSpace(strings.SplitN(out, "\n", 2)[0])
+		if !reTreeOID.MatchString(tree) {
+			return "", "", fmt.Errorf("sanal kuyruk tabanı ağacı okunamadı (%s)", p.Name)
+		}
+		tag := describeQueueRefs([]model.BranchArc{p})
+		labels = append(labels, tag)
+		msg := fmt.Sprintf("gitarc: merge kuyruğu tabanı (%s)", strings.Join(labels, " + "))
+		args := append(append([]string{}, identity...), "commit-tree", tree, "-p", cur, "-p", pSHA, "-m", msg)
+		newSHA, _, cerr := runCmd(ctx, repoPath, "git", args...)
+		newSHA = strings.TrimSpace(newSHA)
+		if cerr != nil || !reTreeOID.MatchString(newSHA) {
+			return "", "", fmt.Errorf("sanal kuyruk tabanı commit'i yazılamadı (%s)", p.Name)
+		}
+		cur = newSHA
+	}
+	return cur, strings.Join(labels, " + "), nil
+}
+
+func (m *Manager) inspectConflictStudioLive(live *repoEntry, branchID string, priorBranchIDs []string) (model.ConflictStudioPayload, error) {
 	b, snap, err := m.findLiveBranch(live, branchID)
 	if err != nil {
 		return model.ConflictStudioPayload{}, err
 	}
 	notFound := fmt.Errorf("%s dalında aktif merge çakışması bulunamadı", b.Name)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
 	baseRef, branchRef, mbSHA, refsErr := resolveConflictRefs(ctx, live.path, snap.Repo.DefaultBranch, snap.Repo.RemoteName, b)
+	baseLabel := baseRef
 
-	// Anlık görüntüdeki çakışma bayrağı önbellekten/bayat olabilir: kokpit çakışma gösterirken Stüdyo "yok" demesin diye
-	// bayrak yoksa dal güncel merge-tree ile bir kez daha denetlenir.
-	if b.Conflict == nil || !b.Conflict.HasConflict || len(b.Conflict.Files) == 0 {
+	if len(priorBranchIDs) > 0 {
 		if refsErr != nil {
-			return model.ConflictStudioPayload{}, notFound
+			return model.ConflictStudioPayload{}, refsErr
 		}
+		branchRef = queueHeadRef(ctx, live.path, snap.Repo.RemoteName, b, branchRef)
+		vRef, vLabel, verr := buildVirtualBaseCommit(ctx, live.path, baseRef, snap.Repo.DefaultBranch, snap.Repo.RemoteName, snap.Branches, priorBranchIDs)
+		if verr != nil {
+			return model.ConflictStudioPayload{}, verr
+		}
+		baseRef, baseLabel = vRef, vLabel
+		mbOut, mbErr, _, e := runCmdStdout(ctx, live.path, "git", "merge-base", baseRef, branchRef)
+		if e != nil {
+			return model.ConflictStudioPayload{}, fmt.Errorf("merge-base hesaplanamadı (%s vs %s): %s", baseLabel, branchRef, strings.TrimSpace(mbErr))
+		}
+		mbSHA = strings.TrimSpace(mbOut)
 		c := freshConflict(ctx, live.path, baseRef, branchRef)
 		if c == nil || !c.HasConflict || len(c.Files) == 0 {
-			return model.ConflictStudioPayload{}, notFound
+			return model.ConflictStudioPayload{}, fmt.Errorf("%s dalında %s üzerinde aktif çakışma bulunamadı", b.Name, baseLabel)
 		}
 		b.Conflict = c
-	}
-	if refsErr != nil {
-		return model.ConflictStudioPayload{}, refsErr
+	} else {
+		// Anlık görüntüdeki çakışma bayrağı önbellekten/bayat olabilir: kokpit çakışma gösterirken Stüdyo "yok" demesin diye
+		// bayrak yoksa dal güncel merge-tree ile bir kez daha denetlenir.
+		if b.Conflict == nil || !b.Conflict.HasConflict || len(b.Conflict.Files) == 0 {
+			if refsErr != nil {
+				return model.ConflictStudioPayload{}, notFound
+			}
+			c := freshConflict(ctx, live.path, baseRef, branchRef)
+			if c == nil || !c.HasConflict || len(c.Files) == 0 {
+				return model.ConflictStudioPayload{}, notFound
+			}
+			b.Conflict = c
+		}
+		if refsErr != nil {
+			return model.ConflictStudioPayload{}, refsErr
+		}
 	}
 
 	tmpDir, err := os.MkdirTemp("", "gitarc-studio-*")
@@ -450,7 +563,7 @@ func (m *Manager) inspectConflictStudioLive(live *repoEntry, branchID string) (m
 
 	var files []model.ConflictFileDiff
 	for _, relPath := range b.Conflict.Files {
-		rawConflict, err := generateThreeWayMergeText(ctx, live.path, tmpDir, mbSHA, baseRef, branchRef, relPath, b.Name)
+		rawConflict, err := generateThreeWayMergeTextLabeled(ctx, live.path, tmpDir, mbSHA, baseRef, baseLabel, branchRef, relPath, b.Name)
 		if err != nil {
 			return model.ConflictStudioPayload{}, err
 		}
@@ -461,11 +574,11 @@ func (m *Manager) inspectConflictStudioLive(live *repoEntry, branchID string) (m
 	return model.ConflictStudioPayload{
 		BranchID:             b.ID,
 		BranchName:           b.Name,
-		BaseRef:              baseRef,
+		BaseRef:              baseLabel,
 		Recommended:          rec,
 		RecommendationReason: reason,
 		Strategies:           advices,
-		AIPrompt:             buildConflictAIPrompt(b.Name, baseRef, files),
+		AIPrompt:             buildConflictAIPrompt(b.Name, baseLabel, files),
 		Files:                files,
 	}, nil
 }
@@ -510,7 +623,19 @@ func gitShowOrEmpty(ctx context.Context, repoPath, rev, relPath string) string {
 	return out
 }
 
+func gitObjectExistsAt(ctx context.Context, repoPath, rev, relPath string) bool {
+	if rev == "" || relPath == "" {
+		return false
+	}
+	_, _, code, err := runCmdStdout(ctx, repoPath, "git", "cat-file", "-e", rev+":"+relPath)
+	return err == nil && code == 0
+}
+
 func generateThreeWayMergeText(ctx context.Context, repoPath, tmpDir, mbSHA, baseRef, branchRef, relPath, branchLabel string) (string, error) {
+	return generateThreeWayMergeTextLabeled(ctx, repoPath, tmpDir, mbSHA, baseRef, baseRef, branchRef, relPath, branchLabel)
+}
+
+func generateThreeWayMergeTextLabeled(ctx context.Context, repoPath, tmpDir, mbSHA, baseRef, baseLabel, branchRef, relPath, branchLabel string) (string, error) {
 	baseTxt := gitShowOrEmpty(ctx, repoPath, mbSHA, relPath)
 	oursTxt := gitShowOrEmpty(ctx, repoPath, baseRef, relPath)
 	theirsTxt := gitShowOrEmpty(ctx, repoPath, branchRef, relPath)
@@ -529,8 +654,11 @@ func generateThreeWayMergeText(ctx context.Context, repoPath, tmpDir, mbSHA, bas
 		return "", err
 	}
 
+	if baseLabel == "" {
+		baseLabel = baseRef
+	}
 	stdout, stderr, code, err := runCmdStdout(ctx, repoPath, "git", "merge-file", "-p",
-		"-L", baseRef, "-L", "base", "-L", branchLabel,
+		"-L", baseLabel, "-L", "base", "-L", branchLabel,
 		oursFile, baseFile, theirsFile)
 	if err != nil && code < 0 {
 		return "", fmt.Errorf("git merge-file başarısız (%s): %s", relPath, strings.TrimSpace(stderr))
@@ -585,9 +713,15 @@ func strategyDetail(fileStrategies map[string]string) string {
 // ResolveBranchConflictFiles: ResolveBranchConflict'ın dosya başına strateji destekleyen hâli. fileStrategies (dosya yolu → union|ours|theirs|custom)
 // içinde olmayan dosyalar `strategy`'yi kullanır. Anahtarlar yalnızca çakışan dosya listesinde ARANIR (hiçbir zaman yol olarak kullanılmaz).
 func (m *Manager) ResolveBranchConflictFiles(branchID, strategy string, fileStrategies, customFiles map[string]string, runVet bool) (model.CockpitSnapshot, error) {
+	return m.ResolveBranchConflictFilesWithPriors(branchID, strategy, fileStrategies, customFiles, runVet, nil)
+}
+
+// ResolveBranchConflictFilesWithPriors: priorBranchIDs verilirse sanal birleşik taban (baseRef + prior_1 + ...)
+// üzerinden izole worktree'de çözer ve hemen PR dalına pushlar (force-push yok).
+func (m *Manager) ResolveBranchConflictFilesWithPriors(branchID, strategy string, fileStrategies, customFiles map[string]string, runVet bool, priorBranchIDs []string) (model.CockpitSnapshot, error) {
 	strategy = normalizeStudioStrategy(strategy)
 	if live, ok := m.activeLiveRepo(); ok {
-		return m.resolveConflictLive(live, branchID, strategy, fileStrategies, customFiles, runVet)
+		return m.resolveConflictLive(live, branchID, strategy, fileStrategies, customFiles, runVet, priorBranchIDs)
 	}
 
 	m.mu.Lock()
@@ -596,7 +730,8 @@ func (m *Manager) ResolveBranchConflictFiles(branchID, strategy string, fileStra
 	for i := range m.simRepo.branches {
 		b := &m.simRepo.branches[i]
 		if b.ID == branchID || b.Name == branchID {
-			if b.Conflict == nil || !b.Conflict.HasConflict {
+			hasBaseConflict := b.Conflict != nil && b.Conflict.HasConflict
+			if !hasBaseConflict && len(priorBranchIDs) == 0 {
 				return m.buildSimSnapshotLocked(m.repoOptionsLocked()), nil
 			}
 			note := "Union merge + kilit bütünlük doğrulaması uygulandı; çalışma dizini temiz."
@@ -612,12 +747,26 @@ func (m *Manager) ResolveBranchConflictFiles(branchID, strategy string, fileStra
 			if label == "karma" {
 				note = "Dosya başına seçilen stratejilerle çakışma çözüldü; çalışma dizini temiz."
 			}
+			if b.Conflict == nil {
+				b.Conflict = &model.ConflictDetail{}
+			}
 			b.Conflict.HasConflict = false
 			b.Conflict.Resolved = true
 			b.Conflict.Strategy = label
 			b.Conflict.ResolvedNote = note
 			b.Conflict.PreviewUnified = fmt.Sprintf("✓ Çakışma Çözüm Stüdyosu (%s) ile temizlendi.\n✓ git merge-tree --write-tree: exit 0 (temiz)", label)
 			b.BehindMain = 0
+			if len(priorBranchIDs) > 0 {
+				if m.simRepo.resolvedQueuePairs == nil {
+					m.simRepo.resolvedQueuePairs = map[string]map[string]bool{}
+				}
+				if m.simRepo.resolvedQueuePairs[b.ID] == nil {
+					m.simRepo.resolvedQueuePairs[b.ID] = map[string]bool{}
+				}
+				for _, pid := range priorBranchIDs {
+					m.simRepo.resolvedQueuePairs[b.ID][pid] = true
+				}
+			}
 			m.recordLogLocked("ok", "Çakışma Çözümü ("+label+")", b.Name, note, "")
 			return m.buildSimSnapshotLocked(m.repoOptionsLocked()), nil
 		}
@@ -627,7 +776,7 @@ func (m *Manager) ResolveBranchConflictFiles(branchID, strategy string, fileStra
 	return model.CockpitSnapshot{}, err
 }
 
-func (m *Manager) resolveConflictLive(live *repoEntry, branchID, strategy string, fileStrategies, customFiles map[string]string, runVet bool) (model.CockpitSnapshot, error) {
+func (m *Manager) resolveConflictLive(live *repoEntry, branchID, strategy string, fileStrategies, customFiles map[string]string, runVet bool, priorBranchIDs []string) (model.CockpitSnapshot, error) {
 	label := strategyLabel(strategy, fileStrategies)
 	failStep := func(branchName, cmdDesc string, err error) (model.CockpitSnapshot, error) {
 		m.recordLog("error", "Çakışma Çözümü ("+label+")", branchName, err.Error(), cmdDesc)
@@ -642,19 +791,42 @@ func (m *Manager) resolveConflictLive(live *repoEntry, branchID, strategy string
 	defer cancel()
 
 	baseRef, branchRef, mbSHA, refsErr := resolveConflictRefs(ctx, live.path, snap.Repo.DefaultBranch, snap.Repo.RemoteName, b)
-	// Anlık görüntüdeki çakışma bayrağı önbellekten/bayat olabilir; yokken dal güncel merge-tree ile bir kez denetlenir.
-	if b.Conflict == nil || !b.Conflict.HasConflict || len(b.Conflict.Files) == 0 {
+	baseLabel := baseRef
+	if len(priorBranchIDs) > 0 {
 		if refsErr != nil {
-			return m.Snapshot()
+			return failStep(b.Name, "git merge-base", refsErr)
 		}
+		branchRef = queueHeadRef(ctx, live.path, snap.Repo.RemoteName, b, branchRef)
+		vRef, vLabel, verr := buildVirtualBaseCommit(ctx, live.path, baseRef, snap.Repo.DefaultBranch, snap.Repo.RemoteName, snap.Branches, priorBranchIDs)
+		if verr != nil {
+			return failStep(b.Name, "virtualBase", verr)
+		}
+		baseRef, baseLabel = vRef, vLabel
+		mbOut, mbErr, _, e := runCmdStdout(ctx, live.path, "git", "merge-base", baseRef, branchRef)
+		if e != nil {
+			return failStep(b.Name, "git merge-base", fmt.Errorf("merge-base hesaplanamadı (%s vs %s): %s", baseLabel, branchRef, strings.TrimSpace(mbErr)))
+		}
+		mbSHA = strings.TrimSpace(mbOut)
 		c := freshConflict(ctx, live.path, baseRef, branchRef)
 		if c == nil || !c.HasConflict || len(c.Files) == 0 {
 			return m.Snapshot()
 		}
 		b.Conflict = c
-	}
-	if refsErr != nil {
-		return failStep(b.Name, "git merge-base", refsErr)
+	} else {
+		// Anlık görüntüdeki çakışma bayrağı önbellekten/bayat olabilir; yokken dal güncel merge-tree ile bir kez denetlenir.
+		if b.Conflict == nil || !b.Conflict.HasConflict || len(b.Conflict.Files) == 0 {
+			if refsErr != nil {
+				return m.Snapshot()
+			}
+			c := freshConflict(ctx, live.path, baseRef, branchRef)
+			if c == nil || !c.HasConflict || len(c.Files) == 0 {
+				return m.Snapshot()
+			}
+			b.Conflict = c
+		}
+		if refsErr != nil {
+			return failStep(b.Name, "git merge-base", refsErr)
+		}
 	}
 	if b.IsHEAD && snap.Repo.DirtyCount > 0 {
 		return failStep(b.Name, "dirty working tree guard", fmt.Errorf("aktif dal (%s) üzerinde %d uncommitted değişiklik varken çakışma uygulanamaz; önce commit veya stash yapın", b.Name, snap.Repo.DirtyCount))
@@ -682,7 +854,7 @@ func (m *Manager) resolveConflictLive(live *repoEntry, branchID, strategy string
 	_, mergeErrOut, mergeCode, mergeErr := runCmdStdout(ctx, wtDir, "git", mergeArgs...)
 	if mergeErr != nil && mergeCode != 0 {
 		if _, _, _, mhErr := runCmdStdout(ctx, wtDir, "git", "rev-parse", "-q", "--verify", "MERGE_HEAD"); mhErr != nil {
-			return failStep(b.Name, "git merge --no-commit --no-ff "+baseRef, fmt.Errorf("worktree içinde merge başlatılamadı: %s", strings.TrimSpace(mergeErrOut)))
+			return failStep(b.Name, "git merge --no-commit --no-ff "+baseLabel, fmt.Errorf("worktree içinde merge başlatılamadı: %s", strings.TrimSpace(mergeErrOut)))
 		}
 	}
 
@@ -692,11 +864,23 @@ func (m *Manager) resolveConflictLive(live *repoEntry, branchID, strategy string
 	}
 	defer os.RemoveAll(tmpDir)
 
-	for _, relPath := range b.Conflict.Files {
-		rawConflict, err := generateThreeWayMergeText(ctx, live.path, tmpDir, mbSHA, baseRef, branchRef, relPath, b.Name)
-		if err != nil {
-			return failStep(b.Name, "git merge-file "+relPath, err)
+	// Worktree'deki gerçek unmerged dosyaları (modify/delete dahil) listeyle birleştir ki hiçbir dosya eksik kalmasın.
+	filesToResolve := append([]string(nil), b.Conflict.Files...)
+	seenResolve := map[string]bool{}
+	for _, p := range filesToResolve {
+		seenResolve[p] = true
+	}
+	if unmergedList, _, _, _ := runCmdStdout(ctx, wtDir, "git", "diff", "--name-only", "--diff-filter=U"); strings.TrimSpace(unmergedList) != "" {
+		for _, line := range strings.Split(strings.TrimSpace(unmergedList), "\n") {
+			p := strings.TrimSpace(line)
+			if p != "" && !seenResolve[p] {
+				seenResolve[p] = true
+				filesToResolve = append(filesToResolve, p)
+			}
 		}
+	}
+
+	for _, relPath := range filesToResolve {
 		customWin := ""
 		if customFiles != nil {
 			customWin = customFiles[relPath]
@@ -707,6 +891,23 @@ func (m *Manager) resolveConflictLive(live *repoEntry, branchID, strategy string
 			if fileStrat != "custom" {
 				customWin = "" // bu dosya için "özel" seçilmedi: eskiden yazılmış bir özel metin uygulanmaz
 			}
+		}
+		// modify/delete çakışması: seçilen taraf dosyayı sildiyse boş dosya yazmak yerine git rm ile temizle.
+		if fileStrat == "ours" && !gitObjectExistsAt(ctx, live.path, baseRef, relPath) {
+			if _, rmErr, _, err := runCmdStdout(ctx, wtDir, "git", "rm", "-f", "--", relPath); err != nil {
+				return failStep(b.Name, "git rm -f -- "+relPath, fmt.Errorf("silinen dosya temizlenemedi (%s): %s", relPath, strings.TrimSpace(rmErr)))
+			}
+			continue
+		}
+		if fileStrat == "theirs" && !gitObjectExistsAt(ctx, live.path, branchRef, relPath) {
+			if _, rmErr, _, err := runCmdStdout(ctx, wtDir, "git", "rm", "-f", "--", relPath); err != nil {
+				return failStep(b.Name, "git rm -f -- "+relPath, fmt.Errorf("silinen dosya temizlenemedi (%s): %s", relPath, strings.TrimSpace(rmErr)))
+			}
+			continue
+		}
+		rawConflict, err := generateThreeWayMergeTextLabeled(ctx, live.path, tmpDir, mbSHA, baseRef, baseLabel, branchRef, relPath, b.Name)
+		if err != nil {
+			return failStep(b.Name, "git merge-file "+relPath, err)
 		}
 		resolvedContent := applyWindowResolution(rawConflict, fileStrat, customWin)
 		if hasStrayConflictMarkers(resolvedContent) {
@@ -742,7 +943,7 @@ func (m *Manager) resolveConflictLive(live *repoEntry, branchID, strategy string
 	if d := strategyDetail(fileStrategies); d != "" {
 		commitLabel = "karma: " + d
 	}
-	commitMsg := fmt.Sprintf("merge: resolve conflict with %s via GitArc (%s)", baseRef, commitLabel)
+	commitMsg := fmt.Sprintf("merge: resolve conflict with %s via GitArc (%s)", baseLabel, commitLabel)
 	commitArgs := append([]string{}, gitIdentityArgs...)
 	commitArgs = append(commitArgs, "commit", "--no-edit", "-m", commitMsg)
 	if _, cErrOut, _, err := runCmdStdout(ctx, wtDir, "git", commitArgs...); err != nil {
@@ -764,7 +965,12 @@ func (m *Manager) resolveConflictLive(live *repoEntry, branchID, strategy string
 			remoteName = "origin"
 		}
 		if _, pErr, _, err := runCmdStdout(ctx, wtDir, "git", "push", remoteName, newSHA+":refs/heads/"+b.Name); err != nil {
-			return failStep(b.Name, fmt.Sprintf("git push %s %s:refs/heads/%s", remoteName, newSHA, b.Name), fmt.Errorf("çözüm pushlanamadı: %s", strings.TrimSpace(pErr)))
+			pTrim := strings.TrimSpace(pErr)
+			pLow := strings.ToLower(pTrim)
+			if strings.Contains(pLow, "permission") || strings.Contains(pLow, "denied") || strings.Contains(pLow, "403") || strings.Contains(pLow, "rejected") {
+				return failStep(b.Name, fmt.Sprintf("git push %s %s:refs/heads/%s", remoteName, newSHA, b.Name), fmt.Errorf("çözüm uzak PR dalına pushlanamadı (fork PR veya yazma izni yok olabilir; bu PR'ı elle güncellemeniz gerekir): %s", pTrim))
+			}
+			return failStep(b.Name, fmt.Sprintf("git push %s %s:refs/heads/%s", remoteName, newSHA, b.Name), fmt.Errorf("çözüm pushlanamadı: %s", pTrim))
 		}
 		_, _, _, _ = runCmdStdout(ctx, live.path, "git", "fetch", remoteName)
 	}
@@ -791,7 +997,7 @@ func (m *Manager) resolveConflictLive(live *repoEntry, branchID, strategy string
 	if len(shortNew) > 7 {
 		shortNew = shortNew[:7]
 	}
-	m.recordLog("ok", "Çakışma Çözümü ("+label+")", b.Name, fmt.Sprintf("İzole git worktree içinde çözüldü (%s)", shortNew), fmt.Sprintf("base=%s files=%s", baseRef, strings.Join(b.Conflict.Files, ", ")))
+	m.recordLog("ok", "Çakışma Çözümü ("+label+")", b.Name, fmt.Sprintf("İzole git worktree içinde çözüldü (%s)", shortNew), fmt.Sprintf("base=%s files=%s", baseLabel, strings.Join(b.Conflict.Files, ", ")))
 	InvalidateGHCache(live.path)
 	return m.Snapshot()
 }

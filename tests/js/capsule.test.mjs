@@ -232,3 +232,19 @@ test('a branch cut outside the spine window gets an "Eski dal" pill with the rea
   assert.doesNotMatch(alertsHtmlOf({ id: 'a', name: 'x', state: 'open', hemisphere: 'upper', behindMain: 23 }), /Eski dal/);
   assert.doesNotMatch(alertsHtmlOf({ id: 'a', name: 'x', state: 'merged', hemisphere: 'upper', baseOutsideWindow: true }), /Eski dal/);
 });
+
+test('working tree badge and alerts show real currentBranch and cross-rail beta -> main direction', () => {
+  const wip = { id: 'local-wip-working-tree', name: 'Working Tree', state: 'open', hemisphere: 'lower', uncommittedCount: 5 };
+  // Same rail: beta on beta
+  assert.match(badgeModel(wip, { currentBranch: 'beta', defaultBranch: 'beta' }).text, /beta/);
+  assert.doesNotMatch(badgeModel(wip, { currentBranch: 'beta', defaultBranch: 'beta' }).text, /main/);
+  assert.doesNotMatch(alertsHtmlOf(wip, { currentBranch: 'beta', defaultBranch: 'beta' }), /beta →/);
+
+  // Cross-rail: HEAD is beta while viewing main rail
+  assert.match(badgeModel(wip, { currentBranch: 'beta', defaultBranch: 'main' }).text, /beta.*main/);
+  assert.match(alertsHtmlOf(wip, { currentBranch: 'beta', defaultBranch: 'main' }), /🔀 beta → main/);
+
+  // Long-lived promotion PR (beta -> main)
+  const promo = { id: 'b-beta', name: 'beta', state: 'open', longLived: true, hemisphere: 'upper', pr: { number: 222 } };
+  assert.match(alertsHtmlOf(promo, { defaultBranch: 'main' }), /🔀 beta → main/);
+});
