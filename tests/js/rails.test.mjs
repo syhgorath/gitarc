@@ -73,8 +73,23 @@ test('base picker button shows the current spine branch and says whether it was 
   assert.equal(basePickerModel({ mode: 'live', defaultBranch: 'x'.repeat(40), baseCandidates: ['a', 'b'] }).label.length <= 26, true);
 });
 
-import { closeChipPopovers, missingChannelsFor } from '../../web/modules/rails.js';
+import { closeChipPopovers, missingChannelsFor, splitRailTracks } from '../../web/modules/rails.js';
 import { state } from '../../web/modules/state.js';
+
+test('splitRailTracks caps visible pills at 2 and moves full list to select overflow when 3+ rails exist', () => {
+  const two = [{ name: 'main', active: true }, { name: 'beta', active: false }];
+  assert.deepEqual(splitRailTracks(two, 2), { pills: two, overflow: [] });
+
+  const four = [
+    { name: 'main', active: false },
+    { name: 'beta', active: false },
+    { name: 'develop', active: true },
+    { name: 'staging', active: false },
+  ];
+  const res = splitRailTracks(four, 2);
+  assert.deepEqual(res.pills.map((t) => t.name), ['develop', 'main']);
+  assert.equal(res.overflow.length, 4);
+});
 
 test('missingChannelsFor lists standard channels not yet created in live repos only', () => {
   assert.deepEqual(missingChannelsFor({ mode: 'live', defaultBranch: 'main', baseCandidates: ['main'] }), ['beta', 'develop', 'staging']);

@@ -120,6 +120,18 @@ export function missingChannelsFor(repo) {
   return STANDARD_CHANNELS.filter((ch) => !existing.has(ch));
 }
 
+export function splitRailTracks(tracks = [], maxPills = 2) {
+  const list = Array.isArray(tracks) ? tracks : [];
+  if (list.length <= maxPills) return { pills: list, overflow: [] };
+  const active = list.find((t) => t.active) || list[0];
+  const pills = [active];
+  for (const t of list) {
+    if (pills.length >= maxPills) break;
+    if (t.name !== active.name) pills.push(t);
+  }
+  return { pills, overflow: list };
+}
+
 export function renderRailTracksBar(callbacks = {}) {
   const bar = document.getElementById('rail-tracks-bar');
   if (!bar) return;
@@ -134,7 +146,8 @@ export function renderRailTracksBar(callbacks = {}) {
   bar.hidden = false;
   bar.innerHTML = '';
   if (tracks.length >= 2) {
-    tracks.forEach((tr) => {
+    const { pills, overflow } = splitRailTracks(tracks, 2);
+    pills.forEach((tr) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `rail-track-pill tone-${tr.tone || 'sky'}${tr.active ? ' active' : ''}`;
@@ -152,6 +165,29 @@ export function renderRailTracksBar(callbacks = {}) {
       });
       bar.appendChild(btn);
     });
+    if (overflow.length > 0) {
+      const sel = document.createElement('select');
+      sel.className = 'rail-track-select';
+      sel.setAttribute('aria-label', 'Ortam rayı seç');
+      sel.title = 'Tüm ortam rayları arasında geçiş yap';
+      overflow.forEach((tr) => {
+        const opt = document.createElement('option');
+        opt.value = tr.name;
+        const delta = tr.aheadBase > 0 ? ` ↑${tr.aheadBase}` : '';
+        const prs = tr.openPrs > 0 ? ` · ${tr.openPrs} PR` : '';
+        opt.textContent = `${tr.name}${delta}${prs}`;
+        opt.selected = Boolean(tr.active);
+        sel.appendChild(opt);
+      });
+      sel.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      sel.addEventListener('click', (ev) => ev.stopPropagation());
+      sel.addEventListener('change', (ev) => {
+        ev.stopPropagation();
+        const chosen = sel.value;
+        if (chosen && callbacks.onSetBaseBranch) callbacks.onSetBaseBranch(chosen);
+      });
+      bar.appendChild(sel);
+    }
   }
 
   if (missing.length > 0 && callbacks.onCreateChannel) {
