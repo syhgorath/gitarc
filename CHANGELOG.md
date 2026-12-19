@@ -4,6 +4,9 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+### Eklenenler
+- **Ortam kanalları arası tek tıkla terfi PR'ı (`🚀 beta → main PR`) (`rails.js`, `tasarim.css`):** Aktif omurganın önünde olan pasif ortam kanalları için (örn. `main` rayındayken `beta ↑3`) tuval ray çubuğunda doğrudan **`🚀 beta → main PR`** düğmesi çıkar; terminal açmadan terfi PR'ı oluşturulabilir.
+
 ## [0.10.16] - 2026-12-19
 
 ### Düzeltilenler
