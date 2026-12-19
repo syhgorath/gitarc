@@ -33,6 +33,12 @@ test('mergedPillModel: plain merged branch has diff only; leftover local copy ad
   assert.match(left.className, /selected/);
   assert.match(left.className, /gone/);
   assert.match(mergedPillModel({ name: 'm', originGone: true, isHead: true }, false).html, /HEAD·Local/);
+
+  const longLived = mergedPillModel({ name: 'beta', pr: { number: 215 }, hasLocal: true, longLived: true }, false);
+  assert.equal(longLived.hasLocalLeftover, false);
+  assert.deepEqual(acts(longLived.html), ['diff']);
+  assert.doesNotMatch(longLived.html, /Local|🧹/);
+  assert.doesNotMatch(longLived.className, /gone/);
 });
 
 test('mergedPillModel: truncates the name harder when the Local tag needs room, and escapes author/name', () => {
