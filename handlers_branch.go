@@ -238,12 +238,13 @@ func (a *App) handleApproveProposal(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleInspectConflict(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		BranchID string `json:"branchId"`
+		BranchID       string   `json:"branchId"`
+		PriorBranchIDs []string `json:"priorBranchIds"`
 	}
 	if !decodePOST(w, r, &req) {
 		return
 	}
-	payload, err := a.mgr.InspectConflictStudio(req.BranchID)
+	payload, err := a.mgr.InspectConflictStudioWithPriors(req.BranchID, req.PriorBranchIDs)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
@@ -259,6 +260,7 @@ func (a *App) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
 		// FileStrategies: dosya yolu → union|ours|theirs|custom. Listede olmayan dosyalar Strategy'yi kullanır.
 		FileStrategies map[string]string `json:"fileStrategies"`
 		RunVet         *bool             `json:"runVet"`
+		PriorBranchIDs []string          `json:"priorBranchIds"`
 	}
 	if !decodePOST(w, r, &req) {
 		return
@@ -267,7 +269,7 @@ func (a *App) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
 	if req.RunVet != nil {
 		runVet = *req.RunVet
 	}
-	snap, err := a.mgr.ResolveBranchConflictFiles(req.BranchID, req.Strategy, req.FileStrategies, req.CustomFiles, runVet)
+	snap, err := a.mgr.ResolveBranchConflictFilesWithPriors(req.BranchID, req.Strategy, req.FileStrategies, req.CustomFiles, runVet, req.PriorBranchIDs)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return

@@ -104,7 +104,7 @@ test('CI that is not known is never assumed green; strict protection counts CI r
   assert.equal(strict.ciRounds, strict.items.length);
 });
 
-import { queueCandidates, queueStepModel, queueSummaryText } from '../../web/modules/queue.js';
+import { queueCandidates, queueCandidatesAll, queueBatchSummary, queueStepModel, queueSummaryText, queueItemActions, buildQueueStudioContext, resumableBranchIds } from '../../web/modules/queue.js';
 
 test('window model: candidates are open PRs by number; step badges, details and the summary sentence', () => {
   const snap = { branches: [
@@ -154,4 +154,135 @@ test('fallback engine: update plan, wrong/missing confirm refused, right confirm
     assert.throws(() => eng.updateBranch(conflicting.id, 'x'), /çakışıyor/);
   }
   assert.throws(() => eng.updateBranchPlan('yok-boyle-dal'), /bulunamadı/);
+});
+
+test('publishCandidatesCount excludes remote-only (hasLocal: false) and longLived branches', async () => {
+  const { publishCandidatesCount } = await import('../../web/modules/queue.js');
+  const snap = {
+    branches: [
+      { id: 'r1', state: 'open', hasLocal: false, aheadMain: 12 },
+      { id: 'll', state: 'open', hasLocal: true, longLived: true, aheadMain: 5 },
+      { id: 'loc', state: 'open', hasLocal: true, aheadMain: 2 },
+    ],
+  };
+  assert.equal(publishCandidatesCount(snap), 1);
+});
+
+test('queueItemActions returns contextual row actions and hides checkout in teamMode', () => {
+  // Clean / behind / unknown CI: no clutter buttons
+  assert.deepEqual(queueItemActions({ status: 'clean', ci: 'SUCCESS', behind: 0 }), []);
+  assert.deepEqual(queueItemActions({ status: 'clean', ci: 'SUCCESS', behind: 4 }), []);
+  assert.deepEqual(queueItemActions({ status: 'clean', ci: '' }), []);
+  assert.deepEqual(queueItemActions(null), []);
+
+  // Conflict: Resolve + Checkout (Checkout hidden in teamMode)
+  const conflictActs = queueItemActions({ status: 'conflict', ci: 'SUCCESS' });
+  assert.deepEqual(conflictActs.map((a) => a.kind), ['resolve', 'checkout']);
+  const conflictTeam = queueItemActions({ status: 'conflict', ci: 'SUCCESS' }, { teamMode: true });
+  assert.deepEqual(conflictTeam.map((a) => a.kind), ['resolve']);
+
+  // CI Failed: Rerun + AI Prompt + Checkout (Checkout hidden in teamMode)
+  const ciFailActs = queueItemActions({ status: 'clean', ci: 'FAILURE' });
+  assert.deepEqual(ciFailActs.map((a) => a.kind), ['rerun', 'ai_prompt', 'checkout']);
+  const ciFailTeam = queueItemActions({ status: 'clean', ci: 'FAILURE' }, { teamMode: true });
+  assert.deepEqual(ciFailTeam.map((a) => a.kind), ['rerun', 'ai_prompt']);
+
+  // Both conflict and CI failure: no duplicate checkout
+  const bothActs = queueItemActions({ status: 'conflict', ci: 'FAILURE' });
+  assert.deepEqual(bothActs.map((a) => a.kind), ['resolve', 'rerun', 'ai_prompt', 'checkout']);
+});
+
+test('buildQueueStudioContext collects earlier clean priors and conflict progress', () => {
+  const plan = {
+    items: [
+      { branchId: 'b1', branch: 'feat/a', status: 'clean' },
+      { branchId: 'b2', branch: 'feat/b', status: 'conflict' },
+      { branchId: 'b3', branch: 'feat/c', status: 'clean' },
+      { branchId: 'b4', branch: 'feat/d', status: 'conflict' },
+    ],
+  };
+  const c1 = buildQueueStudioContext(plan, 'b2');
+  assert.deepEqual(c1.priorBranchIds, ['b1']);
+  assert.equal(c1.conflictIndex, 0);
+  assert.equal(c1.conflictTotal, 2);
+  assert.equal(c1.hasNext, true);
+
+  const c2 = buildQueueStudioContext(plan, 'b4');
+  assert.deepEqual(c2.priorBranchIds, ['b1', 'b3']);
+  assert.equal(c2.conflictIndex, 1);
+  assert.equal(c2.conflictTotal, 2);
+  assert.equal(c2.hasNext, true);
+
+  const single = buildQueueStudioContext({ items: [{ branchId: 'b1', status: 'conflict' }] }, 'b1');
+  assert.deepEqual(single.priorBranchIds, []);
+  assert.equal(single.hasNext, false);
+});
+
+test('fallback engine: inspectConflict and resolveConflict support priorBranchIds parity', () => {
+  const eng = loadEngine();
+  const snap = eng.snapshot();
+  const conflict = snap.branches.find((b) => open(b) && b.conflict?.hasConflict);
+  const clean = snap.branches.find((b) => open(b) && !b.conflict?.hasConflict && b.pr?.number > 0);
+  assert.ok(conflict && clean, 'demo should have both clean and conflicting PRs');
+  const payload = eng.inspectConflict(conflict.id, [clean.id]);
+  assert.ok(payload.baseRef.includes(`#${clean.pr.number}`), `baseRef should include prior PR: ${payload.baseRef}`);
+  eng.resolveConflict(conflict.id, 'union', null, [clean.id]);
+  const plan = eng.queuePlan([clean.id, conflict.id]);
+  assert.equal(plan.stopsAt, 0, 'resolved pair should merge cleanly in queue');
+});
+
+test('resumableBranchIds returns remaining open PRs in order for stopped/blocked/timeout/interrupted runs', () => {
+  const snap = {
+    branches: [
+      { id: 'b1', name: 'feat/1', state: 'merged', pr: { number: 1 } },
+      { id: 'b2', name: 'feat/2', state: 'open', pr: { number: 2 } },
+      { id: 'b3', name: 'feat/3', state: 'open', pr: { number: 3 } },
+      { id: 'b4', name: 'feat/4', state: 'closed', pr: { number: 4 } },
+    ],
+  };
+  const items = [
+    { branchId: 'b1', branch: 'feat/1', pr: 1 },
+    { branchId: 'b2', branch: 'feat/2', pr: 2 },
+    { branchId: 'b4', branch: 'feat/4', pr: 4 },
+    { branchId: 'b3', branch: 'feat/3', pr: 3 },
+  ];
+  assert.deepEqual(resumableBranchIds({ status: 'blocked', merged: 1, items }, snap), ['b2', 'b3']);
+  assert.deepEqual(resumableBranchIds({ status: 'stopped', merged: 1, items }, snap), ['b2', 'b3']);
+  assert.deepEqual(resumableBranchIds({ status: 'interrupted', merged: 0, items }, snap), ['b2', 'b3']);
+  assert.deepEqual(resumableBranchIds({ status: 'timeout', merged: 2, items }, snap), ['b3']);
+  assert.deepEqual(resumableBranchIds({ status: 'completed', merged: 4, items }, snap), []);
+  assert.deepEqual(resumableBranchIds({ status: 'running', merged: 1, items }, snap), []);
+  assert.deepEqual(resumableBranchIds(null, snap), []);
+});
+
+test('queueCandidates lists open non-long-lived remote branches on non-GitHub live repos when no PRs exist', () => {
+  const nonGH = {
+    repo: { mode: 'live', syncSteps: [{ id: 'prs', state: 'skipped' }] },
+    branches: [
+      { id: 'r1', name: 'feat/b', state: 'open', hasRemote: true },
+      { id: 'r2', name: 'feat/a', state: 'open', hasRemote: true },
+      { id: 'll', name: 'next', state: 'open', hasRemote: true, longLived: true },
+      { id: 'local-wip-working-tree', name: 'working', state: 'open', hasRemote: false, aheadMain: 1 },
+    ],
+  };
+  assert.deepEqual(queueCandidates(nonGH).map((b) => b.name), ['feat/a', 'feat/b']);
+  // GitHub live repo with 0 PRs stays empty
+  const ghEmpty = { repo: { mode: 'live', syncSteps: [{ id: 'prs', state: 'ok' }] }, branches: nonGH.branches };
+  assert.deepEqual(queueCandidates(ghEmpty), []);
+
+  // Batch summary: >20 branches show 20/total in tabBadge and total in queueCandidatesAll
+  const many = {
+    repo: { mode: 'live', syncSteps: [{ id: 'prs', state: 'skipped' }] },
+    branches: Array.from({ length: 25 }, (_, i) => ({ id: `r-${i}`, name: `feat/b-${String(i).padStart(2, '0')}`, state: 'open', hasRemote: true })),
+  };
+  assert.equal(queueCandidatesAll(many).length, 25);
+  assert.equal(queueCandidates(many).length, 20);
+  assert.deepEqual(queueBatchSummary(many), { batch: 20, windowTotal: 25, total: 25, hasMore: true, tabBadge: '20/25' });
+
+  // When repo has more remote branches than the 32-branch snapshot window: 20/25/200
+  const huge = {
+    ...many,
+    repo: { ...many.repo, totalRemoteBranches: 200 },
+  };
+  assert.deepEqual(queueBatchSummary(huge), { batch: 20, windowTotal: 25, total: 200, hasMore: true, tabBadge: '20/25/200' });
 });

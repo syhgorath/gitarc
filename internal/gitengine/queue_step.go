@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -163,6 +164,43 @@ func readPRStepView(ctx context.Context, repoPath string, pr int) (ghPRStepView,
 	return v, true
 }
 
+// isNonGitHubLiveRepo: geçerli bir uzak deposu (origin vb.) olan ama GitHub olmayan yerel/self-hosted depo mu?
+func isNonGitHubLiveRepo(ctx context.Context, repoPath, remote string) bool {
+	if remote == "" {
+		remote = pushRemoteFor(ctx, repoPath, "")
+	}
+	pushURL, err := checkPushRemote(ctx, repoPath, remote)
+	if err != nil {
+		return false
+	}
+	_, ghErr := parseGitHubOwnerRepo(pushURL)
+	return ghErr != nil
+}
+
+func decideLocalQueueStep(plan model.QueueStepPlan, up model.BranchUpdatePlan) model.QueueStepPlan {
+	plan.BaseRef, plan.HeadSHA, plan.BaseSHA, plan.Behind = up.BaseRef, up.HeadSHA, up.BaseSHA, up.Behind
+	plan.CI = "LOCAL"
+	switch up.Status {
+	case "conflict":
+		plan.ConflictFiles = append([]string(nil), up.ConflictFiles...)
+		plan.Action = "blocked"
+		plan.Reason = fmt.Sprintf("ana dalla çakışıyor (%s); önce Çakışma Stüdyosu'ndan çözün", strings.Join(up.ConflictFiles, ", "))
+	case "blocked":
+		plan.Action, plan.Reason = "blocked", up.Reason
+	case "ready":
+		plan.Action = "update"
+		plan.Reason = fmt.Sprintf("ana dalın %d yeni commit'i dalın içine merge edilip uzak dala push edilir", up.Behind)
+		plan.Fingerprint = queueStepFingerprint("update", plan.Branch, up.HeadSHA, up.BaseSHA, "")
+	case "up_to_date":
+		plan.Action = "merge"
+		plan.Reason = "yerel/GitHub-dışı depo: dal ana dala göre güncel ve temiz; izole worktree ile birleştirilebilir"
+		plan.Fingerprint = queueStepFingerprint("merge", plan.Branch, up.HeadSHA, up.BaseSHA, "LOCAL")
+	default:
+		plan.Action, plan.Reason = "blocked", "dal durumu belirlenemedi: "+up.Reason
+	}
+	return plan
+}
+
 func buildLiveQueueStepPlan(ctx context.Context, repoPath, defBranch, remoteName string, b model.BranchArc) model.QueueStepPlan {
 	up := buildLiveBranchUpdatePlan(ctx, repoPath, defBranch, remoteName, b)
 	plan := model.QueueStepPlan{Mode: "live", Branch: b.Name, BranchID: b.ID}
@@ -170,6 +208,9 @@ func buildLiveQueueStepPlan(ctx context.Context, repoPath, defBranch, remoteName
 		plan.PR = b.PR.Number
 	}
 	if plan.PR <= 0 {
+		if isNonGitHubLiveRepo(ctx, repoPath, remoteName) {
+			return decideLocalQueueStep(plan, up)
+		}
 		plan.Action, plan.Reason, plan.CI = "blocked", "bu dalın açık bir PR'ı yok", "UNKNOWN"
 		plan.BaseRef = up.BaseRef
 		return plan
@@ -347,19 +388,61 @@ func (m *Manager) queueStepApplyLive(live *repoEntry, branchID, confirm string) 
 		return out, nil
 	}
 
+	defBranch := snap.Repo.DefaultBranch
+	if defBranch == "" {
+		defBranch = "main"
+	}
+	if plan.PR <= 0 && isNonGitHubLiveRepo(ctx, live.path, remoteName) {
+		if err := mergeNonGitHubBranchIsolated(ctx, live.path, remoteName, defBranch, b.Name, plan.HeadSHA); err != nil {
+			return fail(b.Name, err)
+		}
+		_ = syncDefaultBranchNonDestructive(ctx, live.path, defBranch)
+		m.recordLog("ok", "Kuyruk Adımı", b.Name, fmt.Sprintf("%s → %s birleştirildi (izole worktree, dal ucu %s)", b.Name, defBranch, shortSHA(plan.HeadSHA)), "")
+		return m.Snapshot()
+	}
+
 	// merge: dalın ucu planla AYNI olmalı (--match-head-commit), koruma atlatma yok.
 	out, _, err := runGH(ctx, live.path, pushRemoteFor(ctx, live.path, b.Name), "pr", "merge", fmt.Sprint(plan.PR), "--merge", "--match-head-commit", plan.HeadSHA)
 	if err != nil {
 		return fail(b.Name, fmt.Errorf("PR #%d birleştirilemedi, hiçbir şey değiştirilmedi: %s", plan.PR, shortErr(out, err)))
 	}
-	defBranch := snap.Repo.DefaultBranch
-	if defBranch == "" {
-		defBranch = "main"
-	}
 	_ = syncDefaultBranchNonDestructive(ctx, live.path, defBranch)
 	InvalidateGHCache(live.path)
 	m.recordLog("ok", "Kuyruk Adımı", b.Name, fmt.Sprintf("PR #%d birleştirildi (merge commit, dal ucu %s)", plan.PR, shortSHA(plan.HeadSHA)), "")
 	return m.Snapshot()
+}
+
+// mergeNonGitHubBranchIsolated: GitHub-dışı (yerel bare / self-hosted) depolarda çalışma ağacına dokunmadan
+// izole geçici worktree içinde branchHeadSHA'yı remote/defBranch üzerine birleştirir ve pushlar.
+func mergeNonGitHubBranchIsolated(ctx context.Context, repoPath, remoteName, defBranch, branchName, branchHeadSHA string) error {
+	wtDir, err := os.MkdirTemp("", "gitarc-qmerge-*")
+	if err != nil {
+		return fmt.Errorf("izole worktree dizini oluşturulamadı: %w", err)
+	}
+	defer func() {
+		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cleanCancel()
+		_, _, _, _ = runCmdStdout(cleanCtx, repoPath, "git", "worktree", "remove", "--force", wtDir)
+		_ = os.RemoveAll(wtDir)
+	}()
+
+	baseRef := remoteName + "/" + defBranch
+	if _, errOut, _, err := runCmdStdout(ctx, repoPath, "git", "worktree", "add", "--detach", wtDir, baseRef); err != nil {
+		return fmt.Errorf("izole worktree açılamadı (%s): %s", baseRef, strings.TrimSpace(errOut))
+	}
+	idArgs := buildGitIdentityArgs(ctx, repoPath)
+	mArgs := append([]string{}, idArgs...)
+	mArgs = append(mArgs, "merge", "--no-ff", "-m", fmt.Sprintf("Merge branch '%s' into %s (GitArc Queue)", branchName, defBranch), branchHeadSHA)
+	if _, errOut, _, err := runCmdStdout(ctx, wtDir, "git", mArgs...); err != nil {
+		return fmt.Errorf("%s birleştirilemedi: %s", branchName, strings.TrimSpace(errOut))
+	}
+	if _, errOut, _, err := runCmdStdout(ctx, wtDir, "git", "push", remoteName, "HEAD:refs/heads/"+defBranch); err != nil {
+		return fmt.Errorf("%s → %s pushlanamadı: %s", branchName, defBranch, strings.TrimSpace(errOut))
+	}
+	// Birleşen uzak dalı da temizle (silinemezse kritik değil) ve uzak izleri tazele.
+	_, _, _, _ = runCmdStdout(ctx, wtDir, "git", "push", remoteName, ":refs/heads/"+branchName)
+	_, _, _, _ = runCmdStdout(ctx, repoPath, "git", "fetch", "--prune", remoteName)
+	return nil
 }
 
 // gitFetchRetry: `git fetch` aynı depoda eşzamanlı çalışan başka bir fetch'le (arka plan senkronu, kullanıcının kendi fetch'i)

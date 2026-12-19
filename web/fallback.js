@@ -8,7 +8,7 @@
     let sim = null;
 
     // Uzun ömürlü dal kuralı: internal/gitengine/longlived.go ile BİREBİR aynı (Go tarafı tek gerçek kaynak).
-    const LONG_LIVED_EXACT = ['develop', 'development', 'dev', 'staging', 'stage', 'beta', 'alpha', 'canary', 'production', 'prod', 'stable', 'trunk', 'next', 'release', 'releases', 'main', 'master'];
+    const LONG_LIVED_EXACT = ['develop', 'development', 'dev', 'staging', 'stage', 'beta', 'alpha', 'canary', 'production', 'prod', 'stable', 'trunk', 'next', 'current', 'release', 'releases', 'main', 'master'];
     const LONG_LIVED_PREFIXES = ['release/', 'release-', 'releases/', 'support/', 'maint/', 'maintenance/', 'stable/', 'stable-'];
     function isLongLivedBranch(name, defaultBranch) {
       const n = String(name || '').trim().toLowerCase();
@@ -397,7 +397,7 @@
       plan.notes.push('Plan metin düzeyindeki çakışmayı gösterir; anlamsal uyumsuzluğu güncellenmiş dalın CI\'ı yakalar. Plan hiçbir şey değiştirmedi.');
       return plan;
     }
-    function queuePlanBuild(branches, base, ids, strict) {
+    function queuePlanBuild(branches, base, ids, strict, resolvedPairs = null) {
       const sel = queueSelect(branches || [], ids);
       const items = [];
       const merged = [];
@@ -411,7 +411,9 @@
         } else {
           const with_ = [];
           let shared = [];
+          const resolvedForB = resolvedPairs && resolvedPairs[b.id];
           merged.forEach((p) => {
+            if (resolvedForB && (resolvedForB.has(p.id) || resolvedForB.has(p.name))) return;
             const set = new Set(p.changedFiles || []);
             const common = (b.changedFiles || []).filter((f) => set.has(f));
             if (common.length) { with_.push(p); shared = shared.concat(common); }
@@ -877,18 +879,35 @@
         };
         return recompute();
       },
-      inspectConflict(branchId) {
+      inspectConflict(branchId, priorBranchIds = []) {
         const b = sim.branches.find((x) => x.id === branchId || x.name === branchId);
-        if (!b || !b.conflict || !b.conflict.hasConflict) {
+        if (!b) {
           throw new Error('Aktif çakışma bulunamadı');
         }
-        const files = (b.conflict.files || []).map((f) => {
+        let baseLabel = `origin/${sim.repo.defaultBranch || 'main'}`;
+        let conflictFiles = b.conflict && b.conflict.hasConflict ? [...(b.conflict.files || [])] : [];
+        if (Array.isArray(priorBranchIds) && priorBranchIds.length > 0) {
+          const priors = queueSelect(sim.branches || [], priorBranchIds);
+          if (priors.length > 0) {
+            baseLabel = `${baseLabel} + ${queueRefs(priors)}`;
+            priors.forEach((p) => {
+              const set = new Set(p.changedFiles || []);
+              const common = (b.changedFiles || []).filter((f) => set.has(f));
+              conflictFiles = conflictFiles.concat(common);
+            });
+            conflictFiles = queueUniqueSorted(conflictFiles);
+          }
+        }
+        if (conflictFiles.length === 0) {
+          throw new Error('Aktif çakışma bulunamadı');
+        }
+        const files = conflictFiles.map((f) => {
           if (f.toLowerCase().includes('changelog')) {
             return {
               path: f,
               startLine: 1,
               endLine: 10,
-              conflictHunks: `<<<<<<< origin/main\n## [4.0.16] - 2026-11-15\n- utility 0.2.0 lockfile updated\n=======\n## [Unreleased] - ${b.name}\n- terminal-audit.log CSV & JSON export\n>>>>>>> ${b.name}`,
+              conflictHunks: `<<<<<<< ${baseLabel}\n## [4.0.16] - 2026-11-15\n- utility 0.2.0 lockfile updated\n=======\n## [Unreleased] - ${b.name}\n- terminal-audit.log CSV & JSON export\n>>>>>>> ${b.name}`,
               unionPreview: '## [4.0.16] - 2026-11-15\n- utility 0.2.0 lockfile updated\n## [Unreleased]\n- terminal-audit.log CSV & JSON export',
               oursPreview: '## [4.0.16] - 2026-11-15\n- utility 0.2.0 lockfile updated',
               theirsPreview: `## [Unreleased] - ${b.name}\n- terminal-audit.log CSV & JSON export`,
@@ -898,14 +917,14 @@
             path: f,
             startLine: 1,
             endLine: 6,
-            conflictHunks: `<<<<<<< origin/main\nutility 0.2.0 sha256:9f82c10d\n=======\naudit-exporter 0.1.0 sha256:44a1e8b2\n>>>>>>> ${b.name}`,
+            conflictHunks: `<<<<<<< ${baseLabel}\nutility 0.2.0 sha256:9f82c10d\n=======\naudit-exporter 0.1.0 sha256:44a1e8b2\n>>>>>>> ${b.name}`,
             unionPreview: 'utility 0.2.0 sha256:9f82c10d\naudit-exporter 0.1.0 sha256:44a1e8b2',
             oursPreview: 'utility 0.2.0 sha256:9f82c10d',
             theirsPreview: 'audit-exporter 0.1.0 sha256:44a1e8b2',
           };
         });
-        const isOnlyChangelog = (b.conflict.files || []).every((f) => f.toLowerCase().includes('changelog'));
-        const hasLockOrVersion = (b.conflict.files || []).some((f) => {
+        const isOnlyChangelog = conflictFiles.every((f) => f.toLowerCase().includes('changelog'));
+        const hasLockOrVersion = conflictFiles.some((f) => {
           const l = f.toLowerCase();
           return l.includes('lock') || l.includes('version') || l.endsWith('.sum');
         });
@@ -940,26 +959,32 @@
         return {
           branchId: b.id,
           branchName: b.name,
-          baseRef: 'origin/main',
+          baseRef: baseLabel,
           recommended,
           recommendationReason,
           strategies,
-          aiPrompt: `GitArc Çakışma Çözümü İsteği (${b.name} ↔ origin/main)\n${files.map((x) => `${x.path}:\n${x.conflictHunks}`).join('\n\n')}`,
+          aiPrompt: `GitArc Çakışma Çözümü İsteği (${b.name} ↔ ${baseLabel})\n${files.map((x) => `${x.path}:\n${x.conflictHunks}`).join('\n\n')}`,
           files,
         };
       },
-      resolveConflict(branchId, strategy = 'union', fileStrategies = null) {
+      resolveConflict(branchId, strategy = 'union', fileStrategies = null, priorBranchIds = []) {
         const b = sim.branches.find((x) => x.id === branchId || x.name === branchId);
-        if (b?.conflict) {
+        if (b && (b.conflict || (Array.isArray(priorBranchIds) && priorBranchIds.length > 0))) {
           // Dosya başına seçim varsa: hepsi aynıysa o strateji, farklıysa "karma" (sunucu simülasyonuyla — strategyLabel — AYNI kural).
           const distinct = new Set(Object.values(fileStrategies || {}));
           const label = distinct.size === 0 ? (strategy || 'union') : (distinct.size === 1 ? [...distinct][0] : 'karma');
+          if (!b.conflict) b.conflict = {};
           b.conflict.hasConflict = false;
           b.conflict.resolved = true;
           b.conflict.strategy = label;
           b.conflict.resolvedNote = label === 'karma' ? 'Dosya başına seçilen stratejilerle çakışma çözüldü; çalışma dizini temiz.' : `Çakışma (${label}) ile çözüldü; çalışma dizini temiz.`;
           b.conflict.previewUnified = `✓ Çakışma Çözüm Stüdyosu (${label}) uygulandı.\n✓ git merge-tree --write-tree: exit 0`;
           b.behindMain = 0;
+          if (Array.isArray(priorBranchIds) && priorBranchIds.length > 0) {
+            if (!sim.resolvedQueuePairs) sim.resolvedQueuePairs = {};
+            if (!sim.resolvedQueuePairs[b.id]) sim.resolvedQueuePairs[b.id] = new Set();
+            priorBranchIds.forEach((pid) => sim.resolvedQueuePairs[b.id].add(pid));
+          }
         }
         return recompute();
       },
@@ -1133,7 +1158,7 @@
       },
       queuePlan(ids) {
         recompute();
-        return queuePlanBuild(sim.branches, sim.repo.defaultBranch || 'main', ids, sim.protection ? Boolean(sim.protection.strictUpToDate) : false);
+        return queuePlanBuild(sim.branches, sim.repo.defaultBranch || 'main', ids, sim.protection ? Boolean(sim.protection.strictUpToDate) : false, sim.resolvedQueuePairs);
       },
       // Saf mantık (git/sim durumu olmadan): Go'daki QueuePlanFromSnapshotData ile birebir; testler bunu doğrudan çağırır.
       // Saf karar mantığı (Go'daki decideQueueStep ile birebir); testler doğrudan çağırır.

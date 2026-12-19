@@ -40,7 +40,7 @@ func (m *Manager) QueuePlan(branchIDs []string) (model.QueuePlan, error) {
 	if m.simRepo.protection != nil {
 		strict = m.simRepo.protection.StrictUpToDate
 	}
-	return QueuePlanFromSnapshotData("simulation", m.simRepo.repo.DefaultBranch, branches, branchIDs, &strict)
+	return queuePlanFromSnapshotData("simulation", m.simRepo.repo.DefaultBranch, branches, branchIDs, &strict, m.simRepo.resolvedQueuePairs)
 }
 
 // selectQueueBranches: kuyruğa girecek dalları sırayla seçer. Boşsa tüm açık PR'lar (PR numarasına göre).
@@ -115,6 +115,10 @@ func intersect(a []string, b map[string]bool) []string {
 // yedeği ile AYNI mantık; fallback.js bunun birebir karşılığıdır). Kuyrukta önceki, temiz birleşmiş dallarla ortak dosya
 // değiştiren dal "çakışır" sayılır.
 func QueuePlanFromSnapshotData(mode, baseBranch string, branches []model.BranchArc, ids []string, strict *bool) (model.QueuePlan, error) {
+	return queuePlanFromSnapshotData(mode, baseBranch, branches, ids, strict, nil)
+}
+
+func queuePlanFromSnapshotData(mode, baseBranch string, branches []model.BranchArc, ids []string, strict *bool, resolvedPairs map[string]map[string]bool) (model.QueuePlan, error) {
 	sel, err := selectQueueBranches(branches, ids)
 	if err != nil {
 		return model.QueuePlan{}, err
@@ -130,7 +134,11 @@ func QueuePlanFromSnapshotData(mode, baseBranch string, branches []model.BranchA
 		default:
 			var with []model.BranchArc
 			var shared []string
+			resolvedForB := resolvedPairs[b.ID]
 			for _, p := range merged {
+				if resolvedForB[p.ID] || resolvedForB[p.Name] {
+					continue
+				}
 				if common := intersect(b.ChangedFiles, fileSet(p.ChangedFiles)); len(common) > 0 {
 					with = append(with, p)
 					shared = append(shared, common...)

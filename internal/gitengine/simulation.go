@@ -98,6 +98,8 @@ type simWorkspace struct {
 	branches []model.BranchArc
 	// protection: demo deponun dal koruması; nil = korumasız. Plan/uygulama canlı motorla aynı mantığı kullanır.
 	protection *model.ProtectionSettings
+	// resolvedQueuePairs: özyinelemeli kuyruk çözümünde hedef dalın hangi önceki dallara göre çözüldüğünü tutar.
+	resolvedQueuePairs map[string]map[string]bool
 }
 
 // NewManager initializes the GitArc engine.

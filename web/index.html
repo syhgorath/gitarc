@@ -280,6 +280,7 @@
         <div class="modal-head">
           <div class="studio-head-meta">
             <h3 id="studio-title"><span class="modal-dot warn"></span><span data-i18n="modal.studio.title">⚡ Conflict Resolution Studio</span></h3>
+            <span class="chip warn mono" id="studio-queue-badge" hidden></span>
             <span class="chip accent mono" id="studio-branch-badge"></span>
           </div>
           <button type="button" class="icon-close" id="studio-close" aria-label="Kapat">✕</button>
@@ -339,6 +340,7 @@
             <pre class="terminal-box studio-error-pre" id="studio-error-text"></pre>
           </div>
 
+          <div class="layer-line studio-disclaimer" data-i18n="studio.disclaimer">⚠ Review the resolution preview carefully before applying. Confirmed changes are pushed directly to the branch; you remain responsible for code correctness.</div>
           <div class="modal-foot studio-foot">
             <div class="studio-foot-left">
               <button type="button" class="btn sm" id="studio-copy-ai">🤖 AI Çözüm İstemi Kopyala (MCP)</button>
