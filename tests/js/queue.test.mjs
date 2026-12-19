@@ -155,3 +155,15 @@ test('fallback engine: update plan, wrong/missing confirm refused, right confirm
   }
   assert.throws(() => eng.updateBranchPlan('yok-boyle-dal'), /bulunamadı/);
 });
+
+test('publishCandidatesCount excludes remote-only (hasLocal: false) and longLived branches', async () => {
+  const { publishCandidatesCount } = await import('../../web/modules/queue.js');
+  const snap = {
+    branches: [
+      { id: 'r1', state: 'open', hasLocal: false, aheadMain: 12 },
+      { id: 'll', state: 'open', hasLocal: true, longLived: true, aheadMain: 5 },
+      { id: 'loc', state: 'open', hasLocal: true, aheadMain: 2 },
+    ],
+  };
+  assert.equal(publishCandidatesCount(snap), 1);
+});

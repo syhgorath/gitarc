@@ -4,7 +4,11 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+### Eklenenler
+- **Release Stüdyosu `beta`/`develop` dalındayken otomatik ön-sürüm (`vX.Y.Z-beta.1`) önerir ve yanlışlıkla kararlı etiket basılmasına karşı uyarır (`release.go`):** `HEAD` dalı `beta`/`develop`/`next` iken varsayılan sürüm otomatik `-beta.1`/`-alpha.1` olarak gelir; kararlı `vX.Y.Z` girilirse önce varsayılan dala geçilmesi için net uyarı gösterilir.
+
 ### Düzeltilenler
+- **`Queue` / `Publish` rozet sayacı artık `• Sadece Origin` (uzak-only) ve uzun ömürlü dalları yayınlanacak yerel dal saymıyor (`queue.js`):** `publishCandidatesCount` içindeki eksik `hasLocal === false` ve `longLived` kontrolü eklendi; uzak-only dalların açılışta `36` görünüp plan hesaplanınca `0`'a düşmesi giderildi.
 - **Başka ortam rayını (`next` vb.) hedefleyen uzak PR dalları artık aktif (`current`/`main`) rayına sızmıyor ve ortam rayı keşfi arşiv dallarını eliyor (`rails.go`, `collector.go`, `rails.js`):** `otherRailPRHeads` başka bir rayı hedefleyen uzak dalları aktif raydan dışlar; `discoverEnvironmentRails` yalnızca gerçek ortam kanallarını (`current` en üstte, `next`/`beta`/`develop` altında) gösterir, 2+ ray varken tekrar eden `⚙ <dal>` düğmesi gizlenir ve `+ Kanal` seçicisi tuval kaydırmasına takılmadan açılır.
 
 ## [0.10.15] - 2026-12-19
