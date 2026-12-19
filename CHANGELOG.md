@@ -5,6 +5,9 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 ## [Yayımlanmamış]
 
 ### Eklenenler
+- **Ortam kanalları arası tek tıkla terfi PR'ı (`🚀 beta → main PR`) (`rails.js`, `tasarim.css`):** Aktif omurganın önünde olan pasif ortam kanalları için (örn. `main` rayındayken `beta ↑3`) tuval ray çubuğunda doğrudan **`🚀 beta → main PR`** düğmesi çıkar; terminal açmadan terfi PR'ı oluşturulabilir.
+
+## [0.10.16] - 2026-12-19
 - **Kuyruk toplam sayacı (`20/32/Toplam`), sorumluluk uyarıları + parti sonu `▶ Sonraki partiyle devam et` ve kartlarda kaynak → hedef dal ayrımı (`collector_branches.go`, `queue.js`, `topbar.js`, `capsule.js`):** Üst bar artık 32'lik pencere kesmesi yerine depodaki gerçek toplam açık uzak dal sayısını gösterir, modal sekmesi `20/32/Toplam` biçiminde parti/pencere/toplam bilgisini yazar, kuyruk ve Çakışma Stüdyosu onay öncesi inceleme/sorumluluk uyarısı sunar ve `Working Tree` / terfi PR kartları gerçek çalışma dalı ile `🔀 beta → main` yönünü gösterir.
 - **GitHub-dışı (yerel bare / self-hosted) depolarda da Merge Kuyruğu ve izole worktree birleştirme desteği (`queue_step.go`, `queue_run.go`, `queue.js`):** `origin` adresi GitHub olmayan depolarda açık uzak dallar PR numarası olmadan da kuyruğa girebilir, `virtualBase` Çakışma Stüdyosu ile sırayla çözülüp çalışma ağacına dokunmadan izole worktree ile ana dala birleştirilebilir.
 - **Duraklatılan/hata alan Merge Kuyruğu koşusunda `▶ Kuyruğa Devam Et` akışı (`queue.js`, `i18n.js`):** Koşu bir PR'da çakışma, CI hatası, zaman aşımı veya manuel durdurma ile kesildiğinde kalan açık PR sırası korunur; kullanıcı sorunu çözdükten sonra tek tıkla kalan sıra için taze parmak iziyle devam planı açabilir.

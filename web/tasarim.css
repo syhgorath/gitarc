@@ -4298,6 +4298,8 @@ body.no-project .loading-hint {
 .rail-track-pill.active.tone-emerald { border-color: var(--emerald, #34d399); color: var(--emerald, #34d399); }
 .rail-add-channel-btn { border-style: dashed; border-color: var(--line, rgba(148, 163, 184, 0.32)); color: var(--muted, #94a3b8); }
 .rail-add-channel-btn:hover { border-color: var(--accent, #58a6ff); color: var(--text); }
+.rail-promote-btn { border-color: var(--emerald, #34d399); color: var(--emerald, #34d399); background: rgba(52, 211, 153, 0.12); }
+.rail-promote-btn:hover { background: rgba(52, 211, 153, 0.22); }
 .rail-channel-picker { display: inline-flex; align-items: center; gap: 3px; }
 .rail-channel-picker[hidden] { display: none; }
 .rail-channel-opt { border-color: var(--line, rgba(148, 163, 184, 0.3)); color: var(--accent, #58a6ff); }
