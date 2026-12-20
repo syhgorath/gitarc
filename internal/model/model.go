@@ -87,6 +87,8 @@ type RepoMeta struct {
 	RequiredChecks []string `json:"requiredChecks,omitempty"`
 	// OpenPRsTruncated: açık PR listesi sınıra (openPRListLimit) dayandı; daha fazla açık PR olabilir ve kuyruk/kartlarda görünmeyebilir.
 	OpenPRsTruncated bool `json:"openPRsTruncated,omitempty"`
+	// TotalRemoteBranches: uzak depodaki toplam açık (varsayılan/uzun ömürlü hariç) dal sayısı; 32'lik pencere kesmesinden etkilenmez.
+	TotalRemoteBranches int `json:"totalRemoteBranches,omitempty"`
 	// BaseCandidates: omurga olarak seçilebilecek yerel dallar (yalnızca canlı depoda dolu).
 	BaseCandidates []string `json:"baseCandidates,omitempty"`
 	// Tracks: 2+ uzun ömürlü dal (main, beta, develop...) varsa 2.5D çoklu ray görünümü (aktif önde, pasifler arkada soluk).

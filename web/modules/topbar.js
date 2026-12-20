@@ -4,7 +4,7 @@
 import { state, el } from './state.js';
 import { esc } from './utils.js';
 import { summarizeSync, protectionView, mainCIView, loadingHintView } from './syncsteps.js';
-import { queueCandidates, publishCandidatesCount } from './queue.js';
+import { queueBatchSummary, publishCandidatesCount } from './queue.js';
 import { t } from './i18n.js';
 
 export function modeLabel(repo, offline) {
@@ -215,7 +215,7 @@ export function renderTopbar(callbacks = {}) {
 
   if (el.queueTotalCount) {
     const pubN = publishCandidatesCount(snap);
-    const prN = queueCandidates(snap).length;
+    const prN = queueBatchSummary(snap).total;
     const total = pubN + prN;
     el.queueTotalCount.hidden = total === 0;
     el.queueTotalCount.textContent = String(total);

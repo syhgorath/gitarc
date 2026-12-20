@@ -23,6 +23,24 @@ var (
 )
 
 // validateReleaseVersion strictly accepts SemVer tags like `v0.10.1` or `v1.2.0-rc.1`.
+// preReleaseTagForBranch returns a pre-release suffix (e.g. "beta", "alpha", "rc") when HEAD is
+// on a pre-release environment rail other than the default branch, preventing accidental stable tags.
+func preReleaseTagForBranch(curBranch, defBranch string) string {
+	if curBranch == "" || curBranch == defBranch {
+		return ""
+	}
+	switch strings.ToLower(strings.TrimSpace(curBranch)) {
+	case "beta", "staging", "stage", "next":
+		return "beta"
+	case "alpha", "canary", "develop", "development", "dev":
+		return "alpha"
+	case "rc":
+		return "rc"
+	default:
+		return ""
+	}
+}
+
 func validateReleaseVersion(v string) error {
 	v = strings.TrimSpace(v)
 	if !reReleaseSemVer.MatchString(v) {
@@ -380,23 +398,27 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action string) (mode
 	if out, _, err := runCmd(ctx, live.path, "git", "describe", "--tags", "--abbrev=0"); err == nil {
 		latestTag = strings.TrimSpace(out)
 	}
+	curBranch := snap.Repo.CurrentBranch
+	headClean := snap.Repo.DirtyCount == 0
+	defBranch := snap.Repo.DefaultBranch
+	if defBranch == "" {
+		defBranch = "main"
+	}
+
 	patch, minor, major := bumpSemVer(latestTag)
 	ver := strings.TrimSpace(version)
 	if ver == "" {
-		ver = patch
+		if pre := preReleaseTagForBranch(curBranch, defBranch); pre != "" {
+			ver = patch + "-" + pre + ".1"
+		} else {
+			ver = patch
+		}
 	}
 
 	headSHA := ""
 	if out, _, err := runCmd(ctx, live.path, "git", "rev-parse", "--short=7", "HEAD"); err == nil {
 		headSHA = strings.TrimSpace(out)
 	}
-
-	defBranch := snap.Repo.DefaultBranch
-	if defBranch == "" {
-		defBranch = "main"
-	}
-	curBranch := snap.Repo.CurrentBranch
-	headClean := snap.Repo.DirtyCount == 0
 
 	// Release notes from CHANGELOG.md unreleased section, falling back to recent commits.
 	changelogName := cfg.Changelog
@@ -455,7 +477,15 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action string) (mode
 		plan.Blockers = append(plan.Blockers, "Depoda henüz commit yok")
 	}
 	if curBranch != "" && curBranch != defBranch {
-		plan.Warnings = append(plan.Warnings, fmt.Sprintf("Şu an '%s' dalındasınız (varsayılan dal: '%s')", curBranch, defBranch))
+		if !strings.Contains(ver, "-") {
+			pre := preReleaseTagForBranch(curBranch, defBranch)
+			if pre == "" {
+				pre = "beta"
+			}
+			plan.Warnings = append(plan.Warnings, fmt.Sprintf("Şu an '%s' dalındasınız (varsayılan dal: '%s'). Kararlı sürüm için '%s' dalına geçin veya ön-sürüm etiketi (%s-%s.1) kullanın.", curBranch, defBranch, defBranch, patch, pre))
+		} else {
+			plan.Warnings = append(plan.Warnings, fmt.Sprintf("Ön-sürüm (%s) '%s' dalından oluşturulacak; Stable kanalını etkilemez.", ver, curBranch))
+		}
 	}
 	if blocker, warn := releaseMainCIGate(act, plan.MainCIState, defBranch); blocker != "" {
 		plan.Blockers = append(plan.Blockers, blocker)

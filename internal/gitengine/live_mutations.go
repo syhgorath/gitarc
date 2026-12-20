@@ -292,7 +292,31 @@ func (m *Manager) promoteBranchLive(live *repoEntry, branchID, prTitle, prBody s
 			return model.CockpitSnapshot{}, fmt.Errorf("otomatik commit atılamadı: %s", strings.TrimSpace(out))
 		}
 	} else if b.AheadMain == 0 {
-		return model.CockpitSnapshot{}, fmt.Errorf("%s dalında %s dalına göre henüz yeni bir commit veya değişiklik yok; önce değişiklik yapın ya da boş dalı silin", b.Name, snap.Repo.DefaultBranch)
+		// Uzun ömürlü kanallar (beta, develop vb.) daha önce merge edildiği için snapshot'ta merged/AheadMain=0
+		// görünebilir; hata dönmeden önce gerçek git rev-list ile ana dala göre ileride commit var mı denetle.
+		def := snap.Repo.DefaultBranch
+		if def == "" {
+			def = "main"
+		}
+		baseRef := def
+		if rn := snap.Repo.RemoteName; rn != "" {
+			if _, _, rerr := runCmd(ctx, live.path, "git", "rev-parse", "--verify", "--quiet", "refs/remotes/"+rn+"/"+def); rerr == nil {
+				baseRef = rn + "/" + def
+			}
+		}
+		targetRef := b.Name
+		if _, _, lerr := runCmd(ctx, live.path, "git", "rev-parse", "--verify", "--quiet", "refs/heads/"+b.Name); lerr != nil && snap.Repo.RemoteName != "" {
+			targetRef = snap.Repo.RemoteName + "/" + b.Name
+		}
+		aheadOut, _, aerr := runCmd(ctx, live.path, "git", "rev-list", "--count", baseRef+".."+targetRef)
+		realAhead := 0
+		if aerr == nil {
+			_, _ = fmt.Sscanf(strings.TrimSpace(aheadOut), "%d", &realAhead)
+		}
+		if realAhead <= 0 {
+			return model.CockpitSnapshot{}, fmt.Errorf("%s dalında %s dalına göre henüz yeni bir commit veya değişiklik yok; önce değişiklik yapın ya da boş dalı silin", b.Name, snap.Repo.DefaultBranch)
+		}
+		b.AheadMain = realAhead
 	}
 
 	remoteName := pushRemoteFor(ctx, live.path, b.Name)
@@ -310,7 +334,10 @@ func (m *Manager) promoteBranchLive(live *repoEntry, branchID, prTitle, prBody s
 		}
 		m.recordLog("ok", "Iraksayan Dal", b.Name, fmt.Sprintf("Uzakta ilerlemiş commit'ler yerel dalla birleştirildi (%s) ve pushlandı; zorla push yapılmadı", shortSHA(sha)), "")
 	}
-	if b.PR == nil {
+	// Daha önce birleşmiş uzun ömürlü dalda (örn. #218 beta MERGED) b.PR eski birleşmiş PR'ı taşır;
+	// bu açık bir PR değildir, yeni terfi PR'ı açılmalıdır.
+	hasOpenPR := b.PR != nil && b.PR.Number > 0 && b.State == "open" && !strings.EqualFold(b.PR.ReviewState, "MERGED") && !strings.EqualFold(b.PR.ReviewState, "CLOSED")
+	if !hasOpenPR {
 		if _, err := exec.LookPath("gh"); err == nil {
 			if targetRepo, rerr := ghRepoFor(ctx, live.path, remoteName); rerr == nil {
 				body := strings.TrimSpace(prBody)

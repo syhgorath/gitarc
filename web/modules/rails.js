@@ -120,6 +120,20 @@ export function missingChannelsFor(repo) {
   return STANDARD_CHANNELS.filter((ch) => !existing.has(ch));
 }
 
+export function promotableChannelsFor(snap) {
+  const repo = snap?.repo;
+  if (!repo || repo.mode !== 'live') return [];
+  const def = repo.defaultBranch || 'main';
+  const openPRHeads = new Set(
+    (snap?.branches || [])
+      .filter((b) => b.state === 'open' && b.pr && b.pr.number > 0)
+      .map((b) => b.name),
+  );
+  return (repo.tracks || [])
+    .filter((tr) => !tr.active && tr.aheadBase > 0 && tr.name && tr.name !== def && !openPRHeads.has(tr.name))
+    .map((tr) => ({ from: tr.name, to: def, ahead: tr.aheadBase }));
+}
+
 export function splitRailTracks(tracks = [], maxPills = 2) {
   const list = Array.isArray(tracks) ? tracks : [];
   if (list.length <= maxPills) return { pills: list, overflow: [] };
@@ -189,6 +203,28 @@ export function renderRailTracksBar(callbacks = {}) {
       });
       bar.appendChild(sel);
     }
+  }
+
+  const promotables = promotableChannelsFor(state.snapshot);
+  if (promotables.length > 0 && callbacks.onPromoteBranch) {
+    promotables.forEach((p) => {
+      const pBtn = document.createElement('button');
+      pBtn.type = 'button';
+      pBtn.className = 'rail-track-pill rail-promote-btn';
+      pBtn.textContent = `🚀 ${p.from} → ${p.to} PR`;
+      pBtn.title = `${p.from} kanalındaki ${p.ahead} commit'i ${p.to} omurgasına terfi PR'ı olarak aç`;
+      pBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      pBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        callbacks.onPromoteBranch(
+          p.from,
+          `feat: ${p.from} → ${p.to} terfi`,
+          `${p.from} kanalındaki ${p.ahead} commit'i ${p.to} dalına birleştirir.`,
+          pBtn,
+        );
+      });
+      bar.appendChild(pBtn);
+    });
   }
 
   if (missing.length > 0 && callbacks.onCreateChannel) {

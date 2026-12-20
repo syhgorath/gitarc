@@ -239,3 +239,34 @@ func TestApplyTagRunsToReleaseStatusAndDiag(t *testing.T) {
 		t.Fatalf("published green release must not emit radar diag, got: %+v", d)
 	}
 }
+
+func TestPreReleaseSuggestionOnBetaBranch(t *testing.T) {
+	dir, run := newTempRepo(t)
+	run("tag", "-a", "v0.10.16", "-m", "v0.10.16")
+	run("checkout", "-b", "beta")
+
+	mgr := NewManager(dir)
+	plan, err := mgr.ReleasePlan("", "tag_release")
+	if err != nil {
+		t.Fatalf("ReleasePlan on beta failed: %v", err)
+	}
+	if plan.Version != "v0.10.17-beta.1" {
+		t.Fatalf("expected auto-suggested pre-release v0.10.17-beta.1 on beta branch, got %q", plan.Version)
+	}
+
+	// Explicitly typing a stable tag while on beta must emit a clear warning.
+	stablePlan, err := mgr.ReleasePlan("v0.10.17", "tag_release")
+	if err != nil {
+		t.Fatalf("ReleasePlan stable on beta failed: %v", err)
+	}
+	foundWarn := false
+	for _, w := range stablePlan.Warnings {
+		if strings.Contains(w, "Kararlı sürüm için") && strings.Contains(w, "v0.10.17-beta.1") {
+			foundWarn = true
+			break
+		}
+	}
+	if !foundWarn {
+		t.Fatalf("expected stable-tag-on-beta warning, got warnings: %+v", stablePlan.Warnings)
+	}
+}

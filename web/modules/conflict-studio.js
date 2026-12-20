@@ -2,7 +2,7 @@
 import { state, el } from './state.js';
 import { showToast } from './utils.js';
 import { apiCall } from './api.js';
-import { getLang } from './i18n.js';
+import { getLang, t } from './i18n.js';
 
 const STUDIO_MODE_LABELS = {
   union: '1. Union (Her İkisini Koru)',
@@ -122,6 +122,16 @@ export function bindConflictStudioEvents() {
       showToast('Pano izni verilemedi', 'warn');
     }
   });
+  document.getElementById('studio-copy-error')?.addEventListener('click', async () => {
+    const txt = el.studioErrorText?.textContent?.trim();
+    if (!txt) return;
+    try {
+      await navigator.clipboard.writeText(txt);
+      showToast('Hata çıktısı panoya kopyalandı', 'ok');
+    } catch {
+      showToast('Pano izni verilemedi', 'warn');
+    }
+  });
 }
 
 export function renderConflictStudio() {
@@ -133,6 +143,22 @@ export function renderConflictStudio() {
   const strategy = studioStrategyOf(st, curFile);
 
   if (el.studioBranchBadge) el.studioBranchBadge.textContent = `${payload.branchName} ↔ ${payload.baseRef}`;
+  const qCtx = st.queueCtx;
+  if (el.studioQueueBadge) {
+    if (qCtx && qCtx.conflictTotal > 0) {
+      const prefix = getLang() === 'en' ? 'Queue' : 'Kuyruk';
+      el.studioQueueBadge.textContent = `${prefix} ${qCtx.conflictIndex + 1}/${qCtx.conflictTotal}`;
+      el.studioQueueBadge.hidden = false;
+    } else {
+      el.studioQueueBadge.textContent = '';
+      el.studioQueueBadge.hidden = true;
+    }
+  }
+  if (el.studioApplyBtn && !el.studioApplyBtn.disabled) {
+    el.studioApplyBtn.textContent = qCtx
+      ? (qCtx.hasNext ? t('modal.studio.applyNext') : t('modal.studio.applyDone'))
+      : t('modal.studio.apply');
+  }
 
   if (el.studioFileTabs) {
     el.studioFileTabs.innerHTML = '';
@@ -191,11 +217,12 @@ export function renderConflictStudio() {
   if (el.studioModeBadge) el.studioModeBadge.textContent = STUDIO_MODE_LABELS[strategy] || strategy;
 }
 
-export async function openConflictStudio(branchId) {
+export async function openConflictStudio(branchId, queueCtx = null) {
+  const priorBranchIds = Array.isArray(queueCtx?.priorBranchIds) ? queueCtx.priorBranchIds : [];
   try {
     const payload = state.offlineMode
-      ? (window.LocalFallbackEngine ? window.LocalFallbackEngine.inspectConflict(branchId) : { files: [] })
-      : await apiCall('/api/conflict/inspect', 'POST', { branchId });
+      ? (window.LocalFallbackEngine ? window.LocalFallbackEngine.inspectConflict(branchId, priorBranchIds) : { files: [] })
+      : await apiCall('/api/conflict/inspect', 'POST', { branchId, priorBranchIds });
     if (!payload.files || payload.files.length === 0) {
       showToast('Bu dalda incelenecek aktif çakışma dosyası bulunamadı', 'warn');
       return;
@@ -206,6 +233,7 @@ export async function openConflictStudio(branchId) {
       strategy: payload.recommended || 'union', // varsayılan; dosya başına seçim strategyByPath'te
       strategyByPath: {},
       customByPath: {},
+      queueCtx,
     };
     if (el.studioRunVet) el.studioRunVet.checked = true;
     if (el.studioErrorBanner) el.studioErrorBanner.hidden = true;
@@ -219,6 +247,7 @@ export async function openConflictStudio(branchId) {
 
 export function closeConflictStudio() {
   if (el.conflictStudioModal) el.conflictStudioModal.hidden = true;
+  if (el.studioQueueBadge) { el.studioQueueBadge.hidden = true; el.studioQueueBadge.textContent = ''; }
   state.studio = null;
 }
 
@@ -232,6 +261,8 @@ export async function applyConflictStudio(onApplySnapshot = null) {
 
   const body = studioApplyPayload(st);
   const runVet = Boolean(el.studioRunVet?.checked);
+  const qCtx = st.queueCtx || null;
+  const priorBranchIds = Array.isArray(qCtx?.priorBranchIds) ? qCtx.priorBranchIds : [];
 
   if (el.studioErrorBanner) el.studioErrorBanner.hidden = true;
   if (el.studioErrorText) el.studioErrorText.textContent = '';
@@ -242,25 +273,33 @@ export async function applyConflictStudio(onApplySnapshot = null) {
 
   try {
     const snap = state.offlineMode
-      ? (window.LocalFallbackEngine ? window.LocalFallbackEngine.resolveConflict(st.payload.branchId, body.strategy, body.fileStrategies) : state.snapshot)
+      ? (window.LocalFallbackEngine ? window.LocalFallbackEngine.resolveConflict(st.payload.branchId, body.strategy, body.fileStrategies, priorBranchIds) : state.snapshot)
       : await apiCall('/api/branch/resolve', 'POST', {
         branchId: st.payload.branchId,
         strategy: body.strategy,
         fileStrategies: body.fileStrategies,
         customFiles: body.customFiles,
         runVet,
+        priorBranchIds,
       });
 
     closeConflictStudio();
-    if (onApplySnapshot) onApplySnapshot(snap);
-    showToast(`✓ Çakışma başarıyla çözüldü (${body.label.toUpperCase()}) ve doğrulandı!`, 'ok');
+    showToast(`✓ Çakışma başarıyla çözüldü (${body.label.toUpperCase()}) ve pushlandı!`, 'ok');
+    if (qCtx && typeof qCtx.onResolved === 'function') {
+      await qCtx.onResolved(snap);
+    } else if (onApplySnapshot) {
+      onApplySnapshot(snap);
+    }
   } catch (err) {
     if (el.studioErrorBanner) el.studioErrorBanner.hidden = false;
     if (el.studioErrorText) el.studioErrorText.textContent = err.message || 'Çakışma çözülemedi';
   } finally {
     if (el.studioApplyBtn) {
       el.studioApplyBtn.disabled = false;
-      el.studioApplyBtn.textContent = '💾 Çözümü Uygula (Worktree)';
+      const activeQ = state.studio?.queueCtx || null;
+      el.studioApplyBtn.textContent = activeQ
+        ? (activeQ.hasNext ? t('modal.studio.applyNext') : t('modal.studio.applyDone'))
+        : t('modal.studio.apply');
     }
   }
 }
