@@ -334,7 +334,10 @@ func (m *Manager) promoteBranchLive(live *repoEntry, branchID, prTitle, prBody s
 		}
 		m.recordLog("ok", "Iraksayan Dal", b.Name, fmt.Sprintf("Uzakta ilerlemiş commit'ler yerel dalla birleştirildi (%s) ve pushlandı; zorla push yapılmadı", shortSHA(sha)), "")
 	}
-	if b.PR == nil {
+	// Daha önce birleşmiş uzun ömürlü dalda (örn. #218 beta MERGED) b.PR eski birleşmiş PR'ı taşır;
+	// bu açık bir PR değildir, yeni terfi PR'ı açılmalıdır.
+	hasOpenPR := b.PR != nil && b.PR.Number > 0 && b.State == "open" && !strings.EqualFold(b.PR.ReviewState, "MERGED") && !strings.EqualFold(b.PR.ReviewState, "CLOSED")
+	if !hasOpenPR {
 		if _, err := exec.LookPath("gh"); err == nil {
 			if targetRepo, rerr := ghRepoFor(ctx, live.path, remoteName); rerr == nil {
 				body := strings.TrimSpace(prBody)
