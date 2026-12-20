@@ -104,6 +104,7 @@ func handleRequest(req rpcRequest, mgr *gitengine.Manager) rpcResponse {
 					"name":    "gitarc",
 					"version": gitengine.AppVersion,
 				},
+				"instructions": mcpServerInstructions(),
 			},
 		}
 	case "ping":
@@ -261,6 +262,11 @@ func listTools() []toolDefinition {
 			},
 		},
 		{
+			Name:        "gitarc_capabilities",
+			Description: "GitArc'ın güncel özelliklerini (çoklu ortam kanalları main/beta/develop, özyinelemeli virtualBase Merge Kuyruğu, 4 adımlı canlı Release boru hattı, Zero-Touch kuralı), açık parabol sağlık özetini ve bu oturumda hangi MCP yazma kapılarının açık/kapalı olduğunu döner (MCP yerleşik yetenek rehberi / skill).",
+			InputSchema: emptySchema,
+		},
+		{
 			Name:        "gitarc_audit_log",
 			Description: "GitArc kokpiti ve MCP üzerinden gerçekleştirilen son işlemleri, önerileri ve onay kayıtlarını zaman damgalı olarak listeler. Her kayıt hangi projeye (repoId, repoName) ait olduğunu söyler; varsayılan yalnızca seçili projedir.",
 			InputSchema: map[string]any{
@@ -371,6 +377,13 @@ func callTool(params toolCallParams, mgr *gitengine.Manager) toolResult {
 			}
 		}
 		return jsonTextResult(buildScanSecretsPayload(paths, mgr))
+
+	case "gitarc_capabilities":
+		snap, err := mgr.Snapshot()
+		if err != nil {
+			return errResult(err.Error())
+		}
+		return jsonTextResult(buildCapabilitiesPayload(snap))
 
 	case "gitarc_audit_log":
 		limit := 25
@@ -875,6 +888,23 @@ func buildCompactStatusPayload(snap model.CockpitSnapshot) map[string]any {
 	if r.QueueRun != nil {
 		repo["queueRun"] = r.QueueRun
 	}
+	if len(r.Tracks) > 0 {
+		repo["tracks"] = r.Tracks
+	}
+	if len(r.CrossRailLinks) > 0 {
+		repo["crossRailLinks"] = r.CrossRailLinks
+	}
+	if r.LatestRelease != nil {
+		repo["latestRelease"] = map[string]any{
+			"tag":         r.LatestRelease.Tag,
+			"state":       r.LatestRelease.State,
+			"ciState":     r.LatestRelease.CIState,
+			"assetsCount": len(r.LatestRelease.Assets),
+		}
+	}
+	if r.TotalRemoteBranches > 0 {
+		repo["totalRemoteBranches"] = r.TotalRemoteBranches
+	}
 	active := map[string]any{
 		"currentBranch": current, "defaultBranch": r.DefaultBranch, "isWorkingTreeClean": r.DirtyCount == 0, "dirtyCount": r.DirtyCount,
 		"dirtyFiles": dirtyFiles, "openPRs": openPRs, "localBranches": locals,
@@ -892,11 +922,100 @@ func buildCompactStatusPayload(snap model.CockpitSnapshot) map[string]any {
 		"openPRCount":      len(openPRs),
 		"localBranchCount": localCount,
 		"mergedCount":      mergedCount,
+		"openArcsHealth":   buildOpenArcsHealth(snap),
 		"repo":             repo,
 		"activeContext":    active,
 		"diagnostics":      diags,
 		"diagnosticsTotal": len(snap.Diagnostics),
-		"next":             "Kısa özet. Bir dalın ayrıntısı (PR gövdesi, değişen dosyalar, taslak PR, önerilen komut) için gitarc_status'u branch=<ad> ile çağırın; tam döküm için detail=full.",
+		"next":             "Kısa özet. Bir dalın ayrıntısı için branch=<ad>, tüm özellik/kanal rehberi için gitarc_capabilities, tam döküm için detail=full çağırın.",
+	}
+}
+
+func mcpServerInstructions() string {
+	return strings.TrimSpace(`GitArc MCP Sunucusu — Parabolik Git & PR Kokpiti yerleşik yetenek rehberi:
+- Çoklu Ortam Kanalları: main / beta / develop / staging / next / current rayları (gitarc_status -> repo.tracks, crossRailLinks). Uzun ömürlü dallar silinmeden korunur; kanallar arası terfi PR'ları (beta -> main) desteklenir.
+- Açık Parabol & Sistem Sağlığı: gitarc_status -> openArcsHealth tüm açık dalların/PR'ların temiz, çakışan, CI kırık ve CI koşan dağılımını verir.
+- Özyinelemeli Merge Kuyruğu & Zero-Touch Çakışma Stüdyosu: gitarc_queue_plan, gitarc_conflict_plan ve izole worktree çözümü çalışma ağacına dokunmadan çalışır.
+- 4 Adımlı Canlı Release Takibi: Release PR -> main CI -> Tag Actions -> Yayın/Hazır durumu (repo.mainCI, repo.latestRelease).
+- Güvenlik Kapıları: Uzağa yazan araçlar varsayılan KAPALI (GITARC_MCP_ALLOW_* gerekir) ve parmak izi onayı zorunludur. Güncel özellik ve kapı listesi için gitarc_capabilities çağırın.`)
+}
+
+func buildOpenArcsHealth(snap model.CockpitSnapshot) map[string]any {
+	totalOpen, clean, conflicting, ciFailed, ciRunning, remoteOnly := 0, 0, 0, 0, 0, 0
+	for _, b := range snap.Branches {
+		if b.State != "open" || b.HistoryOnly || b.ID == "local-wip-working-tree" || b.ID == "local-spine-unpushed" {
+			continue
+		}
+		totalOpen++
+		if !b.HasLocal && b.HasRemote {
+			remoteOnly++
+		}
+		hasConf := b.Conflict != nil && b.Conflict.HasConflict && !b.Conflict.Resolved
+		ciSt := ""
+		if b.PR != nil && b.PR.CI != nil {
+			ciSt = strings.ToUpper(b.PR.CI.State)
+		}
+		if hasConf {
+			conflicting++
+		}
+		if ciSt == "FAILURE" {
+			ciFailed++
+		} else if ciSt == "RUNNING" || ciSt == "PENDING" {
+			ciRunning++
+		}
+		if !hasConf && ciSt != "FAILURE" {
+			clean++
+		}
+	}
+	mainCIFailed := snap.Repo.MainCI != nil && strings.EqualFold(snap.Repo.MainCI.State, "FAILURE")
+	return map[string]any{
+		"totalOpen":    totalOpen,
+		"clean":        clean,
+		"conflicting":  conflicting,
+		"ciFailed":     ciFailed,
+		"ciRunning":    ciRunning,
+		"remoteOnly":   remoteOnly,
+		"mainCIFailed": mainCIFailed,
+		"healthy":      conflicting == 0 && ciFailed == 0 && !mainCIFailed && snap.Repo.DirtyCount == 0,
+	}
+}
+
+func buildCapabilitiesPayload(snap model.CockpitSnapshot) map[string]any {
+	channels := make([]map[string]any, 0, len(snap.Repo.Tracks))
+	for _, tr := range snap.Repo.Tracks {
+		channels = append(channels, map[string]any{
+			"name":      tr.Name,
+			"active":    tr.Active,
+			"aheadBase": tr.AheadBase,
+			"openPrs":   tr.OpenPRs,
+		})
+	}
+	return map[string]any{
+		"version":      gitengine.AppVersion,
+		"instructions": mcpServerInstructions(),
+		"features": []string{
+			"multi_channel_rails: main/beta/develop/staging/next/current ortam rayları ve kanallar arası terfi PR desteği",
+			"open_arcs_health: açık parabollerin çakışma, CI ve çalışma ağacı bütünlüğü doğrulaması",
+			"recursive_merge_queue: sıralı bellek-içi merge-tree simülasyonu, virtualBase çakışma stüdyosu ve duraklatma sonrası devam et",
+			"non_github_local_queue: GitHub-dışı yerel bare / self-hosted depolarda izole worktree ile kuyruk birleştirme",
+			"release_pipeline_status: PR -> main CI -> Tag Actions -> Release Hazır 4 adımlı canlı yayın takibi",
+			"zero_touch_worktree: çakışma algılama ve çözümünde kullanıcının aktif çalışma ağacına sıfır dokunuş",
+		},
+		"repo": map[string]any{
+			"name":          snap.Repo.Name,
+			"defaultBranch": snap.Repo.DefaultBranch,
+			"currentBranch": snap.Repo.CurrentBranch,
+			"channels":      channels,
+			"latestRelease": snap.Repo.LatestRelease,
+		},
+		"openArcsHealth": buildOpenArcsHealth(snap),
+		"writeGates": map[string]bool{
+			"resolveConflict": os.Getenv("GITARC_MCP_ALLOW_RESOLVE") == "1",
+			"protectionApply": os.Getenv("GITARC_MCP_ALLOW_PROTECTION") == "1",
+			"updateBranch":    os.Getenv("GITARC_MCP_ALLOW_UPDATE") == "1",
+			"queueStep":       os.Getenv("GITARC_MCP_ALLOW_QUEUE") == "1",
+			"queueRun":        os.Getenv("GITARC_MCP_ALLOW_QUEUE_RUN") == "1",
+		},
 	}
 }
 

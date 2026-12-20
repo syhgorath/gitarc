@@ -61,7 +61,7 @@ try {
   await step('MCP penceresi açılır ve kapanır', async () => {
     await click('#btn-mcp-connect');
     await expect(visible('#mcp-connect-modal'), 'MCP penceresi açılmadı');
-    await expect(`document.getElementById('mcp-connect-modal').textContent.includes('gitarc_protection_apply') && /(Tools|Araçlar) \\(22\\)/.test(document.getElementById('mcp-connect-modal').textContent) && /(OFF by default|varsayılan KAPALI)/.test(document.getElementById('mcp-connect-modal').textContent)`, 'MCP penceresi koruma araçlarını/22 araç sayısını/kapalı grubu göstermiyor');
+    await expect(`document.getElementById('mcp-connect-modal').textContent.includes('gitarc_protection_apply') && document.getElementById('mcp-connect-modal').textContent.includes('gitarc_capabilities') && /(Tools|Araçlar) \\(23\\)/.test(document.getElementById('mcp-connect-modal').textContent) && /(OFF by default|varsayılan KAPALI)/.test(document.getElementById('mcp-connect-modal').textContent)`, 'MCP penceresi koruma araçlarını/23 araç sayısını/kapalı grubu göstermiyor');
     // Kapalı araç onay kutuları: varsayılan hiçbiri işaretli değil (env yok); işaretleyince yapılandırmaya env girer, kaldırınca çıkar.
     await expect(`document.querySelectorAll('#mcp-gated input[type=checkbox]').length === 5 && ![...document.querySelectorAll('#mcp-gated input')].some((i) => i.checked) && !document.getElementById('mcp-config-snippet').textContent.includes('"env"')`, 'MCP kapalı araç listesi/varsayılan env yok kuralı bozuk');
     await click('#mcp-gated input[type=checkbox]');
