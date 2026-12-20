@@ -25,7 +25,7 @@ import { openMCPConnectModal, closeMCPConnectModal, buildMCPConfigText } from '.
 import { openDiffViewer, closeDiffViewer, initDiffViewerListeners } from './modules/diff-viewer.js';
 import { refreshProtectionPlan, applyShownProtection } from './modules/protection.js';
 import { openQueueModal, closeQueueModal, switchQueueTab, refreshQueuePlan } from './modules/queue.js';
-import { openReleaseModal, closeReleaseModal, refreshReleaseLiveBanner } from './modules/release.js';
+import { openReleaseModal, closeReleaseModal, refreshReleaseLiveBanner, renderReleasePipelineHtml } from './modules/release.js';
 import { mergeBranch } from './modules/merge.js';
 import { promoteCopy } from './modules/inspector-model.js';
 
@@ -390,6 +390,12 @@ function renderSecurityUpdateModal() {
   }
   if (el.secUpdateStatus) {
     el.secUpdateStatus.textContent = updateStatusText(snap.repo);
+  }
+  const pipeBox = document.getElementById('sec-release-pipeline');
+  if (pipeBox) {
+    const html = renderReleasePipelineHtml(snap);
+    pipeBox.hidden = !html;
+    pipeBox.innerHTML = html;
   }
   if (el.secUpdateCmd) {
     el.secUpdateCmd.textContent = 'git pull --ff-only origin main && go build -o gitarc .';

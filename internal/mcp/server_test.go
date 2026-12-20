@@ -63,13 +63,13 @@ func TestMCPServeStdioTools(t *testing.T) {
 	if err := json.Unmarshal([]byte(lines[1]), &r2); err != nil {
 		t.Fatal(err)
 	}
-	if len(r2.Result.Tools) != 22 {
-		t.Fatalf("expected 22 MCP tools, got %d", len(r2.Result.Tools))
+	if len(r2.Result.Tools) != 23 {
+		t.Fatalf("expected 23 MCP tools, got %d", len(r2.Result.Tools))
 	}
 
-	// Verify gitarc_status includes activeContext and openPRs for AI assistance
-	if !strings.Contains(lines[2], "activeContext") || !strings.Contains(lines[2], "openPRs") {
-		t.Fatalf("expected gitarc_status to contain activeContext and openPRs, got: %s", lines[2])
+	// Verify gitarc_status includes activeContext, openPRs, and openArcsHealth for AI assistance
+	if !strings.Contains(lines[2], "activeContext") || !strings.Contains(lines[2], "openPRs") || !strings.Contains(lines[2], "openArcsHealth") {
+		t.Fatalf("expected gitarc_status to contain activeContext, openPRs and openArcsHealth, got: %s", lines[2])
 	}
 
 	// Verify gitarc_check_conflicts mentions CHANGELOG.md and conflictHunks
