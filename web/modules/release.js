@@ -110,8 +110,76 @@ function renderScriptStudio(plan) {
   `;
 }
 
+/** 4 adımlı canlı sürüm boru hattı modeli (saf, testlenebilir):
+ *  1. Release / Changelog PR & Testleri → 2. Ana Dal CI → 3. Tag Actions → 4. Release Yayında/Hazır. */
+export function buildReleasePipelineModel(snap) {
+  const repo = snap?.repo || {};
+  const def = repo.defaultBranch || 'main';
+  const branches = snap?.branches || [];
+  const rel = repo.latestRelease || null;
+  const mainCI = repo.mainCI || null;
+
+  const isRelBranch = (b) => {
+    const n = String(b.name || '').toLowerCase();
+    return n.startsWith('release/') || n.startsWith('chore/changelog-') || (b.longLived && n !== def.toLowerCase());
+  };
+  const openRelPR = branches.find((b) => b.state === 'open' && b.pr?.number > 0 && isRelBranch(b));
+  const mergedRelPR = !openRelPR
+    ? branches.filter((b) => b.state === 'merged' && b.pr?.number > 0 && isRelBranch(b)).sort((a, b) => (b.pr.number || 0) - (a.pr.number || 0))[0]
+    : null;
+
+  let step1 = { tone: '', icon: '•', label: '1. Release PR', detail: 'Aktif PR yok' };
+  if (openRelPR) {
+    const ci = String(openRelPR.pr?.ci?.state || '').toUpperCase();
+    if (ci === 'FAILURE') step1 = { tone: 'danger', icon: '❌', label: `1. PR #${openRelPR.pr.number}`, detail: 'Testler başarısız' };
+    else if (ci === 'RUNNING') step1 = { tone: 'warn', icon: '⏳', label: `1. PR #${openRelPR.pr.number}`, detail: 'Testler koşuyor' };
+    else if (ci === 'SUCCESS') step1 = { tone: 'ok', icon: '✅', label: `1. PR #${openRelPR.pr.number}`, detail: 'Testler yeşil · Birleşmeye hazır' };
+    else step1 = { tone: 'warn', icon: '🔀', label: `1. PR #${openRelPR.pr.number}`, detail: 'Açık (CI bilinmiyor)' };
+  } else if (mergedRelPR) {
+    step1 = { tone: 'ok', icon: '✅', label: `1. PR #${mergedRelPR.pr.number}`, detail: `${def}'e birleşti` };
+  }
+
+  const mState = String(mainCI?.state || '').toUpperCase();
+  let step2 = { tone: '', icon: '•', label: `2. ${def} CI`, detail: 'Bilinmiyor' };
+  if (mState === 'SUCCESS') step2 = { tone: 'ok', icon: '✅', label: `2. ${def} CI`, detail: 'Testler geçti' };
+  else if (mState === 'RUNNING') step2 = { tone: 'warn', icon: '⏳', label: `2. ${def} CI`, detail: 'Testler koşuyor' };
+  else if (mState === 'FAILURE') step2 = { tone: 'danger', icon: '❌', label: `2. ${def} CI`, detail: 'Başarısız' };
+
+  const rCI = String(rel?.ciState || '').toUpperCase();
+  const checkCount = (rel?.checks || []).length;
+  let step3 = { tone: '', icon: '•', label: '3. Actions', detail: 'Bekleniyor' };
+  if (rCI === 'SUCCESS') step3 = { tone: 'ok', icon: '✅', label: '3. Actions', detail: checkCount > 0 ? `${checkCount} workflow yeşil` : 'Tamamlandı' };
+  else if (rCI === 'RUNNING') step3 = { tone: 'warn', icon: '⏳', label: '3. Actions', detail: 'Paketler derleniyor' };
+  else if (rCI === 'FAILURE') step3 = { tone: 'danger', icon: '❌', label: '3. Actions', detail: 'Derleme başarısız' };
+
+  const assets = (rel?.assets || []).length;
+  const tagLbl = rel?.tag || 'Release';
+  let step4 = { tone: '', icon: '•', label: '4. Release', detail: 'Henüz yayın yok' };
+  if (rel?.state === 'PUBLISHED') {
+    step4 = { tone: 'ok', icon: '🚀', label: `4. ${tagLbl}`, detail: assets > 0 ? `Hazır (${assets} paket)` : 'Yayında & Hazır' };
+  } else if (rel?.state === 'DRAFT') {
+    step4 = { tone: 'warn', icon: '📝', label: `4. ${tagLbl}`, detail: assets > 0 ? `Taslak (${assets} paket)` : 'Taslak (Draft)' };
+  } else if (rel?.tag) {
+    step4 = { tone: '', icon: '🏷️', label: `4. ${tagLbl}`, detail: 'Tag oluşturuldu' };
+  }
+
+  const visible = Boolean(openRelPR || mergedRelPR || mainCI || rel);
+  return { visible, steps: [step1, step2, step3, step4] };
+}
+
+export function renderReleasePipelineHtml(snap) {
+  const m = buildReleasePipelineModel(snap);
+  if (!m.visible) return '';
+  return `<div class="rel-pipeline" aria-label="Sürüm boru hattı">${m.steps.map((s) => `
+    <div class="rel-pipe-step ${s.tone}">
+      <span class="rel-pipe-head">${s.icon} ${esc(s.label)}</span>
+      <span class="rel-pipe-sub">${esc(s.detail)}</span>
+    </div>`).join('')}</div>`;
+}
+
 function renderLatestReleaseBanner(rel) {
   if (!rel || !rel.tag) return '';
+  const pipeHtml = renderReleasePipelineHtml(state.snapshot);
   const tone = rel.ciState === 'FAILURE' ? 'danger' : (rel.ciState === 'RUNNING' || rel.state === 'DRAFT' ? 'warn' : 'ok');
   const stateLabel = rel.state === 'DRAFT' ? '📝 Taslak (Draft)' : (rel.state === 'PUBLISHED' ? '✅ Yayında' : '🏷️ Tag');
   const checksHtml = (rel.checks || []).map((c) => {
@@ -141,6 +209,7 @@ function renderLatestReleaseBanner(rel) {
         <span class="chip ${tone} sm">${stateLabel}</span>
         ${checksHtml}
       </div>
+      ${pipeHtml}
       ${assetsHtml}
       ${(rerunBtn || aiBtn || openBtn) ? `<div class="rel-live-actions">${rerunBtn}${aiBtn}${openBtn}</div>` : ''}
     </div>
