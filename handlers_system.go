@@ -162,19 +162,24 @@ func (a *App) handleSkills(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusMethodNotAllowed, "GET bekleniyor")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"skills": a.mgr.SkillsStatus(), "teamMode": a.mgr.IsTeamMode()})
+	target := strings.TrimSpace(r.URL.Query().Get("target"))
+	if target == "" {
+		target = "claude"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"skills": a.mgr.SkillsStatusFor(target), "target": target, "teamMode": a.mgr.IsTeamMode()})
 }
 
 // handleSkillInstall: skill'i ~/.claude/skills altına yazar. Yalnızca ad alınır; hedef yol sunucuda sabittir.
 func (a *App) handleSkillInstall(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name      string `json:"name"`
+		Target    string `json:"target"`
 		Overwrite bool   `json:"overwrite"`
 	}
 	if !decodePOST(w, r, &req) {
 		return
 	}
-	info, err := a.mgr.InstallSkill(req.Name, req.Overwrite)
+	info, err := a.mgr.InstallSkillFor(req.Target, req.Name, req.Overwrite)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return

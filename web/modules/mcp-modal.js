@@ -74,14 +74,41 @@ export function skillCardModel(skill, teamMode = false) {
   return { chip: c.chip, tone: c.tone, install, manualNote: `Dosyayı şuraya koyun: ${skill?.path || '~/.claude/skills/<ad>/SKILL.md'}` };
 }
 
+let skillTarget = 'claude';
+const SKILL_TARGETS = [
+  { id: 'claude', label: 'Claude Code' },
+  { id: 'gemini', label: 'Gemini / Antigravity' },
+  { id: 'codex', label: 'Codex' },
+];
+
 async function loadSkills() {
   const box = el.mcpSkills;
   if (!box) return;
   box.textContent = '';
+  const targetRow = document.createElement('div');
+  targetRow.className = 'update-channel-row';
+  const lbl = document.createElement('span');
+  lbl.className = 'update-channel-label';
+  lbl.textContent = 'Hedef AI:';
+  const pills = document.createElement('div');
+  pills.className = 'update-channel-pills';
+  pills.setAttribute('role', 'radiogroup');
+  SKILL_TARGETS.forEach((tg) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `update-channel-pill${skillTarget === tg.id ? ' active' : ''}`;
+    b.textContent = tg.label;
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(skillTarget === tg.id));
+    b.addEventListener('click', () => { skillTarget = tg.id; loadSkills(); });
+    pills.appendChild(b);
+  });
+  targetRow.append(lbl, pills);
+  box.appendChild(targetRow);
   const note = (txt) => { const d = document.createElement('div'); d.className = 'layer-line'; d.textContent = txt; box.appendChild(d); };
   let res;
   try {
-    res = await apiCall('/api/system/skills', 'GET');
+    res = await apiCall(`/api/system/skills?target=${encodeURIComponent(skillTarget)}`, 'GET');
   } catch (e) {
     // Tarayıcı dosya yazamaz: çevrimdışı/yedek motorda kurulum ve metin sunucudan gelir, bu yüzden yalnızca bilgi verilir.
     note(e?.message === 'offline' ? 'Skill kurulumu için çalışan GitArc sunucusu gerekir (çevrimdışı modda kullanılamaz).' : `Skill listesi alınamadı: ${e?.message || e}`);
@@ -118,8 +145,9 @@ async function loadSkills() {
       if (m.install.confirm && !(await appConfirm(m.install.confirm))) return;
       inst.disabled = true;
       try {
-        await apiCall('/api/system/skills/install', 'POST', { name: sk.name, overwrite: !!m.install.confirm });
-        showToast(`✓ ${sk.name} kuruldu; Claude Code oturumunu yeniden başlatın`, 'ok');
+        await apiCall('/api/system/skills/install', 'POST', { name: sk.name, target: skillTarget, overwrite: !!m.install.confirm });
+        const tgLabel = SKILL_TARGETS.find((x) => x.id === skillTarget)?.label || skillTarget;
+        showToast(`✓ ${sk.name} (${tgLabel}) kuruldu`, 'ok');
       } catch (e) {
         showToast(`Kurulamadı: ${e?.message || e}`, 'warn');
       }

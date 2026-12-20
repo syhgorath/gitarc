@@ -17,16 +17,31 @@ import (
 // yedek motorda yalnızca elle kopyalama vardır (fallback.js).
 
 func claudeSkillPath(name string) (string, error) {
+	return skillPathForTarget("claude", name)
+}
+
+// skillPathForTarget: desteklenen global AI skill klasörleri (varsayılan: claude).
+// Hedef adları sabit beyaz listededir; istemciden yol alınmaz.
+func skillPathForTarget(target, name string) (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
 		return "", fmt.Errorf("ev dizini bulunamadı")
 	}
-	return filepath.Join(home, ".claude", "skills", name, "SKILL.md"), nil
+	switch target {
+	case "", "claude":
+		return filepath.Join(home, ".claude", "skills", name, "SKILL.md"), nil
+	case "gemini", "antigravity":
+		return filepath.Join(home, ".gemini", "antigravity", "skills", name, "SKILL.md"), nil
+	case "codex":
+		return filepath.Join(home, ".codex", "skills", name, "SKILL.md"), nil
+	default:
+		return "", fmt.Errorf("desteklenmeyen skill hedefi: %q (claude | gemini | codex)", target)
+	}
 }
 
-func skillInfoFor(s skills.Skill) model.SkillInfo {
+func skillInfoForTarget(target string, s skills.Skill) model.SkillInfo {
 	info := model.SkillInfo{Name: s.Name, Description: s.Description, Content: s.Content}
-	p, err := claudeSkillPath(s.Name)
+	p, err := skillPathForTarget(target, s.Name)
 	if err != nil {
 		info.Status, info.Note = "unreadable", err.Error()
 		return info
@@ -54,17 +69,27 @@ func skillInfoFor(s skills.Skill) model.SkillInfo {
 	return info
 }
 
-// SkillsStatus: gömülü skill'ler ve kurulum durumları (salt okunur).
+// SkillsStatus: gömülü skill'ler ve Claude kurulum durumları (salt okunur).
 func (m *Manager) SkillsStatus() []model.SkillInfo {
+	return m.SkillsStatusFor("claude")
+}
+
+// SkillsStatusFor: hedef AI aracı (claude | gemini | codex) için gömülü skill durumları.
+func (m *Manager) SkillsStatusFor(target string) []model.SkillInfo {
 	var out []model.SkillInfo
 	for _, s := range skills.All() {
-		out = append(out, skillInfoFor(s))
+		out = append(out, skillInfoForTarget(target, s))
 	}
 	return out
 }
 
-// InstallSkill: skill'i ~/.claude/skills/<ad>/SKILL.md olarak yazar. Hedef farklı bir içerik taşıyorsa overwrite=true ister.
+// InstallSkill: skill'i ~/.claude/skills/<ad>/SKILL.md olarak yazar.
 func (m *Manager) InstallSkill(name string, overwrite bool) (model.SkillInfo, error) {
+	return m.InstallSkillFor("claude", name, overwrite)
+}
+
+// InstallSkillFor: skill'i seçilen global AI hedefi (claude | gemini | codex) altına yazar.
+func (m *Manager) InstallSkillFor(target, name string, overwrite bool) (model.SkillInfo, error) {
 	fail := func(err error) (model.SkillInfo, error) {
 		m.recordLog("error", "Skill Kurulumu", name, err.Error(), "")
 		return model.SkillInfo{}, err
@@ -76,7 +101,7 @@ func (m *Manager) InstallSkill(name string, overwrite bool) (model.SkillInfo, er
 	if !ok {
 		return fail(fmt.Errorf("bilinmeyen skill: %q", name))
 	}
-	cur := skillInfoFor(s)
+	cur := skillInfoForTarget(target, s)
 	switch cur.Status {
 	case "up_to_date":
 		return cur, nil // zaten güncel: yazmaya gerek yok
@@ -107,7 +132,7 @@ func (m *Manager) InstallSkill(name string, overwrite bool) (model.SkillInfo, er
 		_ = os.Remove(tmpName)
 		return fail(fmt.Errorf("yerine konulamadı: %v", err))
 	}
-	res := skillInfoFor(s)
+	res := skillInfoForTarget(target, s)
 	if res.Status != "up_to_date" {
 		return fail(fmt.Errorf("yazıldı ama doğrulanamadı (durum: %s)", res.Status))
 	}
