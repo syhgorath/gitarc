@@ -330,6 +330,34 @@ func collectMultiRails(ctx context.Context, repoPath, remoteName, activeRail str
 			}
 		}
 
+		// Ayrıca aktif penceredeki (son 12 düğüm) eski "Merge PR #... from .../r" veya "Merge branch 'r'"
+		// birleşimlerini de soluk geçmiş köprüsü olarak ekle (arayüzde Merged düğmesiyle açılıp kapanır).
+		histCount := 0
+		for _, nd := range activeNodes {
+			if histCount >= 4 {
+				break
+			}
+			subj := strings.TrimSpace(nd.Subject)
+			matched := false
+			if m := reMergePRSubject.FindStringSubmatch(subj); len(m) == 3 && strings.EqualFold(m[2], r) {
+				matched = true
+			} else if m := reMergeBranchSubj.FindStringSubmatch(subj); len(m) == 2 && strings.EqualFold(m[1], r) {
+				matched = true
+			}
+			if matched {
+				addLink(model.CrossRailLink{
+					ID:        fmt.Sprintf("merge-in-%s-%s-%s", r, activeRail, nd.ShortSHA),
+					FromRail:  r,
+					ToRail:    activeRail,
+					ToSHA:     nd.ShortSHA,
+					Direction: "incoming",
+					State:     "merged",
+					Label:     fmt.Sprintf("%s → %s", r, activeRail),
+				})
+				histCount++
+			}
+		}
+
 		tracks = append(tracks, track)
 	}
 

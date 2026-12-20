@@ -560,6 +560,7 @@ function renderPassiveRailsAndLinks(snap, bounds, nodes, callbacks) {
 
   const links = snap.repo?.crossRailLinks || [];
   links.forEach((lk, idx) => {
+    if (lk.state === 'merged' && !state.showMergedArches) return;
     const y1 = railY.get(lk.fromRail);
     const y2 = railY.get(lk.toRail);
     if (y1 === undefined || y2 === undefined || y1 === y2) return;
@@ -567,8 +568,8 @@ function renderPassiveRailsAndLinks(snap, bounds, nodes, callbacks) {
     const fromMap = railNodePos.get(lk.fromRail);
     const toMap = railNodePos.get(lk.toRail);
     const fallbackX = Math.max(SPINE_START_X + 180, xOfSpine(Math.max(1, (nodes?.length || 2) - 2)) - idx * 90);
-    const p1 = (lk.fromSha && fromMap?.get(lk.fromSha)) || (fromMap?.size ? [...fromMap.values()][fromMap.size - 1] : { x: fallbackX - 70, y: y1 });
     const p2 = (lk.toSha && toMap?.get(lk.toSha)) || (toMap?.size ? [...toMap.values()][toMap.size - 1] : { x: fallbackX + 70, y: y2 });
+    const p1 = (lk.fromSha && fromMap?.get(lk.fromSha)) || { x: Math.max(SPINE_START_X + 20, p2.x - 130), y: y1 };
 
     const fromTrack = tracks.find((t) => t.name === lk.fromRail);
     const toTrack = tracks.find((t) => t.name === lk.toRail);

@@ -12,6 +12,7 @@ import (
 
 	"gitarc/internal/gitengine"
 	"gitarc/internal/model"
+	"gitarc/internal/skills"
 )
 
 const protocolVersion = "2024-11-05"
@@ -98,7 +99,8 @@ func handleRequest(req rpcRequest, mgr *gitengine.Manager) rpcResponse {
 			Result: map[string]any{
 				"protocolVersion": protocolVersion,
 				"capabilities": map[string]any{
-					"tools": map[string]any{"listChanged": false},
+					"tools":   map[string]any{"listChanged": false},
+					"prompts": map[string]any{"listChanged": false},
 				},
 				"serverInfo": map[string]any{
 					"name":    "gitarc",
@@ -120,6 +122,38 @@ func handleRequest(req rpcRequest, mgr *gitengine.Manager) rpcResponse {
 			Result: map[string]any{
 				"tools": listTools(),
 			},
+		}
+	case "prompts/list":
+		return rpcResponse{
+			JSONRPC: "2.0",
+			ID:      req.ID,
+			Result: map[string]any{
+				"prompts": listPrompts(),
+			},
+		}
+	case "prompts/get":
+		var p struct {
+			Name string `json:"name"`
+		}
+		if err := json.Unmarshal(req.Params, &p); err != nil || strings.TrimSpace(p.Name) == "" {
+			return rpcResponse{
+				JSONRPC: "2.0",
+				ID:      req.ID,
+				Error:   &rpcError{Code: -32602, Message: "invalid prompts/get params"},
+			}
+		}
+		res, ok := getPrompt(strings.TrimSpace(p.Name))
+		if !ok {
+			return rpcResponse{
+				JSONRPC: "2.0",
+				ID:      req.ID,
+				Error:   &rpcError{Code: -32602, Message: "unknown prompt: " + p.Name},
+			}
+		}
+		return rpcResponse{
+			JSONRPC: "2.0",
+			ID:      req.ID,
+			Result:  res,
 		}
 	case "tools/call":
 		var params toolCallParams
@@ -937,7 +971,53 @@ func mcpServerInstructions() string {
 - Açık Parabol & Sistem Sağlığı: gitarc_status -> openArcsHealth tüm açık dalların/PR'ların temiz, çakışan, CI kırık ve CI koşan dağılımını verir.
 - Özyinelemeli Merge Kuyruğu & Zero-Touch Çakışma Stüdyosu: gitarc_queue_plan, gitarc_conflict_plan ve izole worktree çözümü çalışma ağacına dokunmadan çalışır.
 - 4 Adımlı Canlı Release Takibi: Release PR -> main CI -> Tag Actions -> Yayın/Hazır durumu (repo.mainCI, repo.latestRelease).
+- MCP Prompts (Yerleşik Skill'ler): prompts/list ve prompts/get ile ci-fix ve gitarc-workflow talimatları tüm AI araçlarına (Claude, Gemini, Cursor, Codex) kurulum gerektirmeden sunulur.
 - Güvenlik Kapıları: Uzağa yazan araçlar varsayılan KAPALI (GITARC_MCP_ALLOW_* gerekir) ve parmak izi onayı zorunludur. Güncel özellik ve kapı listesi için gitarc_capabilities çağırın.`)
+}
+
+type promptDefinition struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+func listPrompts() []promptDefinition {
+	out := []promptDefinition{
+		{
+			Name:        "gitarc-workflow",
+			Description: "GitArc çoklu kanal (main/beta/develop), özyinelemeli Merge Kuyruğu, 4 adımlı Release boru hattı ve Zero-Touch güvenlik kuralları rehberi.",
+		},
+	}
+	for _, s := range skills.All() {
+		out = append(out, promptDefinition{Name: s.Name, Description: s.Description})
+	}
+	return out
+}
+
+func getPrompt(name string) (map[string]any, bool) {
+	if name == "gitarc-workflow" {
+		return map[string]any{
+			"description": "GitArc yerleşik iş akışı ve yetenek rehberi",
+			"messages": []map[string]any{
+				{
+					"role":    "user",
+					"content": map[string]any{"type": "text", "text": mcpServerInstructions()},
+				},
+			},
+		}, true
+	}
+	s, ok := skills.Get(name)
+	if !ok {
+		return nil, false
+	}
+	return map[string]any{
+		"description": s.Description,
+		"messages": []map[string]any{
+			{
+				"role":    "user",
+				"content": map[string]any{"type": "text", "text": s.Content},
+			},
+		},
+	}, true
 }
 
 func buildOpenArcsHealth(snap model.CockpitSnapshot) map[string]any {
