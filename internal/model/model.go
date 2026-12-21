@@ -63,14 +63,14 @@ type StashInfo struct {
 }
 
 type RepoMeta struct {
-	ID                string `json:"id"`
-	Name              string `json:"name"`
-	Path              string `json:"path"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Path string `json:"path"`
 	// CurrentBranch: çalışma klasörünün şu an açık olduğu dal (canlı depoda; detached HEAD'de boş). Üst çubuktaki "Şu an" çipini besler.
 	CurrentBranch string `json:"currentBranch,omitempty"`
 	// Stashes: depodaki stash kayıtları (en fazla 20); boşsa yok. Yalnızca canlı depoda dolar.
-	Stashes []StashInfo `json:"stashes,omitempty"`
-	DefaultBranch     string `json:"defaultBranch"`
+	Stashes       []StashInfo `json:"stashes,omitempty"`
+	DefaultBranch string      `json:"defaultBranch"`
 	// BaseBranchPinned: omurga dalı kullanıcı tarafından elle seçildi (false = otomatik tespit).
 	BaseBranchPinned bool `json:"baseBranchPinned,omitempty"`
 	// MainCI: omurga dalının son CI çalıştırması (merge sonrası testler). Okunamıyorsa/yoksa nil: "yeşil" varsayılmaz.
@@ -94,30 +94,32 @@ type RepoMeta struct {
 	// Tracks: 2+ uzun ömürlü dal (main, beta, develop...) varsa 2.5D çoklu ray görünümü (aktif önde, pasifler arkada soluk).
 	Tracks []RailTrack `json:"tracks,omitempty"`
 	// CrossRailLinks: aktif ray ile pasif raylar arasındaki birleşme/terfi (develop -> beta, beta -> main) köprüleri.
-	CrossRailLinks []CrossRailLink `json:"crossRailLinks,omitempty"`
-	RemoteName        string `json:"remoteName"`
-	Ahead             int    `json:"ahead"`
-	Behind            int    `json:"behind"`
-	DirtyCount        int    `json:"dirtyCount"`
-	Mode              string `json:"mode"` // "simulation" | "live"
-	VersionTag        string `json:"versionTag,omitempty"`
-	CurrentUser       string `json:"currentUser,omitempty"`
-	TeamMode          bool   `json:"teamMode,omitempty"`
-	BranchProtected   bool   `json:"branchProtected"`
-	ProtectionSummary string `json:"protectionSummary,omitempty"`
+	CrossRailLinks    []CrossRailLink `json:"crossRailLinks,omitempty"`
+	RemoteName        string          `json:"remoteName"`
+	Ahead             int             `json:"ahead"`
+	Behind            int             `json:"behind"`
+	DirtyCount        int             `json:"dirtyCount"`
+	Mode              string          `json:"mode"` // "simulation" | "live"
+	VersionTag        string          `json:"versionTag,omitempty"`
+	CurrentUser       string          `json:"currentUser,omitempty"`
+	TeamMode          bool            `json:"teamMode,omitempty"`
+	BranchProtected   bool            `json:"branchProtected"`
+	ProtectionSummary string          `json:"protectionSummary,omitempty"`
 	// ProtectionState: "active" | "none" | "unknown". "unknown" = durum okunamadı (yetki yok, zaman aşımı,
 	// gh yok, GitHub dışı uzak depo); "Korumasız" ile karıştırılmamalıdır.
 	ProtectionState string `json:"protectionState,omitempty"`
 	// SyncSteps: veri toplama adımlarının (git fetch, PR listesi, koruma...) son durumu.
-	SyncSteps []SyncStep `json:"syncSteps,omitempty"`
-	AppVersion        string `json:"appVersion,omitempty"`
+	SyncSteps   []SyncStep `json:"syncSteps,omitempty"`
+	AppVersion  string     `json:"appVersion,omitempty"`
+	SourceBuild bool       `json:"sourceBuild,omitempty"` // ldflags olmadan, git klasöründen derlenmiş (sürüm numarası güvenilmez)
+	BuildRev    string     `json:"buildRev,omitempty"`    // SourceBuild iken kısa commit
 	// ExecPath: çalışan GitArc ikilisinin mutlak yolu (MCP yapılandırması `command` için; açık projenin klasörü DEĞİL).
-	ExecPath string `json:"execPath,omitempty"`
-	LatestVersion     string `json:"latestVersion,omitempty"`
-	UpdateAvailable   bool   `json:"updateAvailable,omitempty"`
-	CacheHits         int      `json:"cacheHits,omitempty"`
-	SecretPatterns    []string `json:"secretPatterns,omitempty"`
-	NoGitAddAll       bool     `json:"noGitAddAll,omitempty"`
+	ExecPath        string   `json:"execPath,omitempty"`
+	LatestVersion   string   `json:"latestVersion,omitempty"`
+	UpdateAvailable bool     `json:"updateAvailable,omitempty"`
+	CacheHits       int      `json:"cacheHits,omitempty"`
+	SecretPatterns  []string `json:"secretPatterns,omitempty"`
+	NoGitAddAll     bool     `json:"noGitAddAll,omitempty"`
 }
 
 // DiffStat represents a summary of working tree changes (e.g. from git diff --stat).
@@ -186,8 +188,8 @@ type BranchArc struct {
 	// BaseOutsideWindow: dalın ayrıldığı commit omurga penceresinin (son 12 commit) başında ya da daha eskisinde; konum "en sol".
 	BaseOutsideWindow bool `json:"baseOutsideWindow,omitempty"`
 	// Prunable: "🧹 Temizle" bu dal için gerçekten bir şey yapabilir (sayaç ve temizlik aynı kuralı kullanır).
-	Prunable bool `json:"prunable,omitempty"`
-	ColorToken      string `json:"colorToken,omitempty"`
+	Prunable   bool   `json:"prunable,omitempty"`
+	ColorToken string `json:"colorToken,omitempty"`
 
 	// Upper layer of Branch Pair Capsule (GitHub Remote / PR / Review / CI)
 	HasRemote  bool      `json:"hasRemote"`
@@ -196,12 +198,12 @@ type BranchArc struct {
 	PR         *PRStatus `json:"pr,omitempty"`
 
 	// Lower layer of Branch Pair Capsule (Local Branch / HEAD / Working Tree)
-	HasLocal         bool   `json:"hasLocal"`
-	LocalSHA         string `json:"localSha,omitempty"`
-	Author           string `json:"author,omitempty"`
-	IsHEAD           bool   `json:"isHead"`
+	HasLocal bool   `json:"hasLocal"`
+	LocalSHA string `json:"localSha,omitempty"`
+	Author   string `json:"author,omitempty"`
+	IsHEAD   bool   `json:"isHead"`
 	// WorktreePath: dal BAŞKA bir klasörde (git worktree) açıksa o klasör. Böyle bir dal silinemez/geçilemez; "temizle" adayı sayılmaz.
-	WorktreePath string `json:"worktreePath,omitempty"`
+	WorktreePath     string `json:"worktreePath,omitempty"`
 	AheadMain        int    `json:"aheadMain"`
 	BehindMain       int    `json:"behindMain"`
 	RemoteAhead      int    `json:"remoteAhead"`
@@ -231,7 +233,7 @@ type PRStatus struct {
 	Author      string    `json:"author"`
 	BaseRef     string    `json:"baseRef,omitempty"` // GitHub hedef dalı (örn. main, beta, develop) — çoklu rayda PR izolasyonu için
 	URL         string    `json:"url,omitempty"`
-	ReviewState string    `json:"reviewState"` // "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | "MERGED" | "" (belirtilmemiş: inceleme zorunlu değil / henüz karar yok)
+	ReviewState string    `json:"reviewState"`  // "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | "MERGED" | "" (belirtilmemiş: inceleme zorunlu değil / henüz karar yok)
 	CI          *CIStatus `json:"ci,omitempty"` // nil = CI durumu bilinmiyor (kontrol yok/henüz raporlanmadı); yeşil/sürüyor uydurulmaz
 }
 
