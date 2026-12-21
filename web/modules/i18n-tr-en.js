@@ -184,6 +184,20 @@ const FMT = [
   ['Canlı Terminal', 'Live Terminal'],
   ['Kuyruk koşusu durdu', 'Queue run stopped'],
   ['İşlem', 'Action'],
+  // release.go / release_channel.go (kanal modu)
+  ["'%s' ön-sürüm kanalıdır; kararlı sürüm (%s) kesilemez. Örn: %s", "'%s' is a pre-release channel; a stable version (%s) cannot be cut from it. E.g. %s"],
+  ["'%s' ön-sürüm kanalıdır; kararlı sürüm (%s) kesilemez", "'%s' is a pre-release channel; a stable version (%s) cannot be cut from it"],
+  ['Release PR (CHANGELOG) yalnızca kararlı kanal içindir', 'Release PR (CHANGELOG) is for the stable channel only'],
+  ["'%s' kanalının ucu bulunamadı", "The tip of channel '%s' was not found"],
+  ["'%s' kanalı uzakta bulunamadı; yerel dalın ucu kullanılacak", "Channel '%s' was not found on the remote; the local branch tip will be used"],
+  ["Yerel '%s' dalında pushlanmamış %d commit var; etiket yalnızca uzaktaki uca (%s) konur.", "Local branch '%s' has %d unpushed commit(s); the tag is placed on the remote tip (%s) only."],
+  ["Ön-sürüm (%s) '%s' kanalının ucundan oluşturulacak; kararlı kanalı etkilemez. Bu kanalın CI durumu denetlenmedi.", "Pre-release (%s) will be cut from the tip of channel '%s'; the stable channel is not affected. This channel's CI status was not checked."],
+  ['.gitarc.json içinde release.script tanımlı değil', 'release.script is not defined in .gitarc.json'],
+  ["%S betiği '%s' kanalının ucunda yok; betik kanalın ucunda (izole klasörde) koşar. Önce betiği o kanala birleştirin", "%S script is missing at the tip of channel '%s'; the script runs at the channel tip (in an isolated folder). Merge the script into that channel first"],
+  ['bilinmeyen release kanalı: %S', 'unknown release channel: %S'],
+  ['%S ucu güncellenemedi; ağı kontrol edin: %s', 'could not refresh %S tip; check the network: %s'],
+  ['İzole klasörde (%s ucu %s) GITARC_RELEASE_VERSION=%s GITARC_RELEASE_CHANNEL=%s %s', 'In an isolated folder (%s tip %s) GITARC_RELEASE_VERSION=%s GITARC_RELEASE_CHANNEL=%s %s'],
+  ['Kanal ucu (%s %s) için izole klasör açılıyor', 'Opening an isolated folder for the channel tip (%s %s)'],
 ];
 
 const FMT_EXACT = new Map();

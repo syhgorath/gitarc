@@ -4533,6 +4533,9 @@ body.no-project .loading-hint {
 .rel-ver-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .rel-ver-inp { width: 108px; font-weight: 700; }
 .rel-meta { font-size: 11px; color: var(--muted); }
+.rel-channels { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rel-channel-pill { display: inline-flex; align-items: center; gap: 6px; }
+.rel-channel-kind { font-size: 10px; opacity: .7; font-weight: 500; }
 .rel-bumps { display: flex; gap: 4px; flex-wrap: wrap; }
 .rel-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .rel-mode-choice { display: flex; align-items: flex-start; gap: 7px; padding: 7px 9px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg); cursor: pointer; transition: border-color .15s, background .15s; }

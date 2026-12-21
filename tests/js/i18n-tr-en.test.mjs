@@ -67,3 +67,15 @@ test('translateTrToEn: dock.js ve studio.js içindeki elle yazılı Türkçe met
     assert.notEqual(translateTrToEn(lit), lit, `${lit} çevrilmeli`);
   }
 });
+
+test('release kanal mesajları EN kipinde çevrilir', () => {
+  assert.equal(
+    translateTrToEn("'beta' ön-sürüm kanalıdır; kararlı sürüm (v0.2.0) kesilemez. Örn: v0.1.1-beta.1"),
+    "'beta' is a pre-release channel; a stable version (v0.2.0) cannot be cut from it. E.g. v0.1.1-beta.1",
+  );
+  assert.equal(translateTrToEn('Release PR (CHANGELOG) yalnızca kararlı kanal içindir'), 'Release PR (CHANGELOG) is for the stable channel only');
+  assert.equal(
+    translateTrToEn("Yerel 'beta' dalında pushlanmamış 2 commit var; etiket yalnızca uzaktaki uca (abc1234) konur."),
+    "Local branch 'beta' has 2 unpushed commit(s); the tag is placed on the remote tip (abc1234) only.",
+  );
+});
