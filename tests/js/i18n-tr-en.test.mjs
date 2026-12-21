@@ -34,3 +34,36 @@ test('index.html: elle yazılı her Türkçe title / aria-label / placeholder / 
   const missing = [...found].filter((s) => s && trChars.test(s) && !allow.has(s) && translateTrToEn(s) === s);
   assert.deepEqual(missing, [], `EN kipinde çevrilmeyen Türkçe metinler: ${JSON.stringify(missing, null, 1)}`);
 });
+
+test('translateTrToEn: sunucu (Go fmt) mesajları — kuyruk durdu, dal güncelleme, yayın, eylem günlüğü; içteki neden de çevrilir', () => {
+  assert.equal(
+    translateTrToEn('Koşu durdu (blocked): #233 fix/i18n-surum-changelog: CI başarısız; kuyruk durur, önce testleri düzeltin'),
+    'Run stopped (blocked): #233 fix/i18n-surum-changelog: CI failed; the queue stops, fix the tests first',
+  );
+  // kısa "%s birleştirildi" kalıbı daha özgül olanları yutmamalı
+  assert.equal(translateTrToEn('Koşu bitti: 2 PR birleştirildi'), 'Run finished: 2 PR(s) merged');
+  assert.equal(translateTrToEn('PR #4 birleştirildi (merge commit, dal ucu abc1234)'), 'PR #4 merged (merge commit, branch tip abc1234)');
+  assert.equal(translateTrToEn('Koşu başladı: 3 PR sırayla işlenecek'), 'Run started: 3 PR(s) will be processed in order');
+  // isteğe bağlı sondaki ek boş olabilir ya da çevrilebilir
+  assert.equal(
+    translateTrToEn("feat/x, main'e göre güncellendi (3 commit, yeni uç abc1234)"),
+    'feat/x was updated against main (3 commit(s), new tip abc1234)',
+  );
+  assert.equal(
+    translateTrToEn("feat/x, main'e göre güncellendi (3 commit, yeni uç abc1234) (Team Server modunda aktif yerel HEAD değiştirilmedi)"),
+    'feat/x was updated against main (3 commit(s), new tip abc1234) (the active local HEAD was not changed in Team Server mode)',
+  );
+  assert.equal(translateTrToEn('Çakışma Çözümü (ours)'), 'Conflict Resolution (ours)');
+  assert.equal(translateTrToEn('omurga dalı beta olarak sabitlendi'), 'spine branch pinned as beta');
+  assert.equal(translateTrToEn("Dal origin'e pushlandı ve PR açıldı"), 'Branch pushed to origin and PR opened');
+  assert.equal(translateTrToEn('🧹 Kalıntıyı Sil'), '🧹 Delete leftover');
+  assert.equal(translateTrToEn('Canlı Terminal'), 'Live Terminal');
+});
+
+test('translateTrToEn: dock.js ve studio.js içindeki elle yazılı Türkçe metinler çevrilir (EN kipinde karışık dil kalmaz)', () => {
+  const src = fs.readFileSync(new URL('../../web/modules/dock.js', import.meta.url), 'utf8') + fs.readFileSync(new URL('../../web/modules/studio.js', import.meta.url), 'utf8');
+  for (const lit of ['Kuyruk koşusu durdu', 'Kalıntıyı Sil', 'Canlı Terminal']) {
+    assert.ok(src.includes(lit), `${lit} kaynakta bulunmalı (test güncel tutulmalı)`);
+    assert.notEqual(translateTrToEn(lit), lit, `${lit} çevrilmeli`);
+  }
+});
