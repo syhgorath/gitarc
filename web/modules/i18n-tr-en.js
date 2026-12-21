@@ -6,6 +6,203 @@
 // özgün metni geri yükler. Yeni metin eklerken tercih edilen yol hâlâ `i18n.js` sözlüğüdür (t()); bu katman güvenlik ağıdır.
 // Eşleşmeyen metin olduğu gibi kalır (yanlış çeviri yerine Türkçe kalmasını yeğleriz).
 
+// Go `fmt` biçimli sunucu mesajları (kuyruk / dal güncelleme / toplu yayın). `%s %v %q %w` = serbest metin (içte Türkçe varsa o da çevrilir),
+// `%d` = sayı, `%S` = boşluksuz sözcük. Sunucu metni değişirse buradaki çift de güncellenmeli; eşleşmeyen mesaj Türkçe kalır.
+const FMT = [
+  // queue_step.go
+  ['PR açık değil (%s)', 'PR is not open (%s)'],
+  ['PR taslak (draft); önce "Ready for review" yapın', 'PR is a draft; mark it "Ready for review" first'],
+  ["ana dalla çakışıyor (%s); önce Çakışma Stüdyosu'ndan çözün", 'conflicts with the base branch (%s); resolve it in Conflict Studio first'],
+  ["GitHub'daki dal ucu yerel uzak kaydından farklı; yenileyip (git fetch) planı yeniden hesaplayın", 'the branch tip on GitHub differs from the local remote record; refresh (git fetch) and recompute the plan'],
+  ['incelemede değişiklik istendi', 'changes were requested in review'],
+  ['inceleme onayı gerekli', 'review approval required'],
+  ['CI başarısız; kuyruk durur, önce testleri düzeltin', 'CI failed; the queue stops, fix the tests first'],
+  ["main'in %d yeni commit'i dalın içine merge edilip uzak PR dalına push edilir; CI yeniden başlar", '%d new commit(s) from main are merged into the branch and pushed to the remote PR branch; CI restarts'],
+  ["dal main'e göre güncel ve CI yeşil; PR birleştirilebilir (merge commit)", 'the branch is up to date with main and CI is green; the PR can be merged (merge commit)'],
+  ['CI sürüyor; bitince bu adım yeniden planlanır', 'CI is still running; this step is re-planned when it finishes'],
+  ['CI durumu bilinmiyor (kontrol yok ya da henüz başlamadı); yeşil varsayılmaz', 'CI status unknown (no checks, or not started yet); never assumed green'],
+  ["ana dalın %d yeni commit'i dalın içine merge edilip uzak dala push edilir", '%d new commit(s) from the base branch are merged into the branch and pushed to the remote branch'],
+  ['yerel/GitHub-dışı depo: dal ana dala göre güncel ve temiz; izole worktree ile birleştirilebilir', 'local / non-GitHub repository: the branch is up to date with the base and clean; it can be merged with an isolated worktree'],
+  ["bu dalın açık bir PR'ı yok", 'this branch has no open PR'],
+  ["PR durumu GitHub'dan okunamadı (gh); yeşil varsayılmaz", 'PR status could not be read from GitHub (gh); never assumed green'],
+  ['%s için şimdilik yapılacak bir şey yok: %s', 'Nothing to do for %s for now: %s'],
+  ['%s için adım uygulanamaz: %s', 'The step cannot be applied for %s: %s'],
+  ['kuyruk adımı planı değişti veya onaylanmadı (dal, main ya da CI durumu ilerlemiş olabilir); planı yeniden inceleyip onaylayın. Hiçbir şey değiştirilmedi', 'the queue step plan changed or was not confirmed (the branch, main or CI status may have moved); review and confirm the plan again. Nothing was changed'],
+  ['dal bulunamadı: %s', 'branch not found: %s'],
+  ['henüz açık bir proje yok', 'no project is open yet'],
+  ['Simülasyon: inceleme durumu değerlendirilmez.', 'Simulation: review status is not evaluated.'],
+  ['uzak depo okunamadı (git fetch): %s', 'could not read the remote (git fetch): %s'],
+  ['#%d güncellendi; CI yeniden başladı, bitince sıradaki adım birleştirmedir', '#%d updated; CI restarted, the next step is the merge once it finishes'],
+  ['%s → %s birleştirildi (izole worktree, dal ucu %s)', '%s → %s merged (isolated worktree, branch tip %s)'],
+  ['PR #%d birleştirilemedi, hiçbir şey değiştirilmedi: %s', 'PR #%d could not be merged, nothing was changed: %s'],
+  ['PR #%d birleştirildi (merge commit, dal ucu %s)', 'PR #%d merged (merge commit, branch tip %s)'],
+  ['izole worktree dizini oluşturulamadı: %s', 'could not create the isolated worktree directory: %s'],
+  ['izole worktree açılamadı (%s): %s', 'could not open the isolated worktree (%s): %s'],
+  ['%s birleştirilemedi: %s', '%s could not be merged: %s'],
+  ['%s → %s pushlanamadı: %s', '%s → %s could not be pushed: %s'],
+  // queue_run.go
+  ['kullanıcı durdurdu', 'stopped by the user'],
+  ['etkin proje değişti; koşu durduruldu (başka projeye işlem gitmesin)', 'the active project changed; the run was stopped (so no action reaches another project)'],
+  ['%s için plan alınamadı: %s', 'could not get a plan for %s: %s'],
+  ['%s dalının ucu onaylanandan farklı (beklenen %s, bulunan %s): biri dışarıdan push etmiş olabilir', 'the tip of %s differs from the approved one (expected %s, found %s): someone may have pushed from outside'],
+  ['%s zaten birleşmiş (atlandı)', '%s is already merged (skipped)'],
+  ['%s için CI %d dk içinde bitmedi (%s)', 'CI for %s did not finish within %d min (%s)'],
+  ['%s adımı uygulanamadı: %s', 'the step for %s could not be applied: %s'],
+  ['%s güncellendi ancak yeni dal ucu okunamadı; güvenlik için durduruldu', '%s was updated but the new branch tip could not be read; stopped for safety'],
+  ["%s main'e göre güncellendi; CI yeniden başladı", '%s was updated against main; CI restarted'],
+  ['%s birleştirildi', '%s merged'],
+  ['%s için bilinmeyen adım: %s', 'unknown step for %s: %s'],
+  ["%s açık bir PR'a bağlı değil; koşu PR'sız dalı birleştirmez", '%s is not linked to an open PR; the run does not merge branches without a PR'],
+  ['%s dalının uzak ucu okunamadı (git fetch gerekebilir); koşu başlatılamaz', 'could not read the remote tip of %s (a git fetch may be needed); the run cannot start'],
+  ["kuyruğun ilk PR'ı sorunsuz birleşemiyor; koşu başlatılamaz", 'the first PR in the queue cannot merge cleanly; the run cannot start'],
+  ['%d PR koşuya girmez (ilk sorunlu PR ve sonrakiler); koşu bitince yeniden planlayın.', '%d PR(s) will not enter the run (the first problematic PR and those after it); re-plan when the run finishes.'],
+  ["Her PR için sırayla: gerekirse dalı main'e göre güncelle (uzak PR dalına push) → CI yeşil olana kadar bekle → PR'ı birleştir (--match-head-commit; koruma atlatılmaz).", 'For each PR in order: update the branch against main if needed (push to the remote PR branch) → wait until CI is green → merge the PR (--match-head-commit; protection is never bypassed).'],
+  ['İlk sorunda durur (çakışma, kırmızı CI, inceleme engeli, dışarıdan değişen dal ucu, zaman aşımı); CI beklemesi en fazla %d dk. CI bilinmiyorsa yeşil varsayılmaz.', 'Stops at the first problem (conflict, red CI, review blocker, branch tip changed from outside, timeout); CI waiting is at most %d min. Unknown CI is never assumed green.'],
+  ['GitArc kapanırsa koşu kendiliğinden devam etmez; yeniden planlayıp onaylarsınız. İstediğiniz an durdurabilirsiniz.', 'If GitArc closes, the run does not resume by itself; you re-plan and confirm again. You can stop it at any time.'],
+  ['GitArc kapandı ya da yeniden başladı; koşu kendiliğinden devam etmez. Yeniden planlayıp onaylayın.', 'GitArc was closed or restarted; the run does not resume by itself. Re-plan and confirm.'],
+  ['bu projede zaten çalışan bir kuyruk koşusu var; önce durdurun ya da bitmesini bekleyin', 'a queue run is already running in this project; stop it or wait for it to finish'],
+  ['bu projede zaten çalışan bir kuyruk koşusu var (başka bir süreçte, örn. MCP; orada durdurun)', 'a queue run is already running in this project (in another process, e.g. MCP; stop it there)'],
+  ['bu projede zaten çalışan bir kuyruk koşusu var', 'a queue run is already running in this project'],
+  ['koşu başlatılamaz: %s', 'the run cannot start: %s'],
+  ['koşu planı değişti veya onaylanmadı (dal ucu ya da main ilerlemiş olabilir); planı yeniden inceleyip onaylayın. Hiçbir şey başlatılmadı', 'the run plan changed or was not confirmed (a branch tip or main may have moved); review and confirm the plan again. Nothing was started'],
+  ['Koşu başladı: %d PR sırayla işlenecek', 'Run started: %d PR(s) will be processed in order'],
+  ['Koşu bitti: %d PR birleştirildi', 'Run finished: %d PR(s) merged'],
+  ['Koşu durdu (%s): %s', 'Run stopped (%s): %s'],
+  ['koşu başka bir süreçte (örn. MCP sunucusu) çalışıyor; oradan durdurun', 'the run is active in another process (e.g. the MCP server); stop it there'],
+  ['bu projede çalışan bir kuyruk koşusu yok', 'there is no running queue run in this project'],
+  ['#%d %S: %s', '#%d %S: %s'], // "#233 dal-adı: <neden>" — nedeni özyinelemeli çevirir
+  // branch_update.go
+  ['%s ana dala göre güncellendi (%d commit)', '%s was updated against the base branch (%d commit(s))'],
+  ['%s zaten ana dala göre güncel; yapılacak bir şey yok', '%s is already up to date with the base branch; nothing to do'],
+  ["%s ana dalla çakışıyor (%s); güncelleme yapılmadı, önce çakışmayı Çakışma Stüdyosu'ndan çözün", '%s conflicts with the base branch (%s); no update was made, resolve the conflict in Conflict Studio first'],
+  ['%s güncellenemez: %s', '%s cannot be updated: %s'],
+  ['güncelleme planı değişti veya onaylanmadı (dal ya da ana dal ilerlemiş olabilir); planı yeniden inceleyip onaylayın. Hiçbir şey değiştirilmedi', 'the update plan changed or was not confirmed (the branch or the base branch may have moved); review and confirm the plan again. Nothing was changed'],
+  ['dal açık değil (birleşmiş ya da silinmiş)', 'the branch is not open (merged or deleted)'],
+  ['ana dalla çakışıyor', 'conflicts with the base branch'],
+  ['ana dala göre güncel', 'up to date with the base branch'],
+  ["ana dalın %d yeni commit'i temiz merge edilir", '%d new commit(s) from the base branch merge cleanly'],
+  ['ana dalın kendisi güncellenemez', 'the base branch itself cannot be updated'],
+  ['dal uzakta yok; önce push edin (güncelleme uzak PR dalını günceller)', 'the branch is not on the remote; push it first (the update changes the remote PR branch)'],
+  ['dalın ya da ana dalın ucu çözümlenemedi (uzak referanslar eski olabilir; `git fetch` gerekebilir)', 'could not resolve the tip of the branch or the base branch (remote refs may be stale; `git fetch` may be needed)'],
+  ['simülasyon zaman aşımına uğradı', 'the simulation timed out'],
+  ['%s ile çakışıyor', 'conflicts with %s'],
+  ['simülasyon başarısız (git merge-tree hata kodu %d)', 'the simulation failed (git merge-tree error code %d)'],
+  ["PR bir fork'tan geliyor ve bakımcıların düzenlemesine izin vermiyor; dal güncellenemez", 'the PR comes from a fork and does not allow maintainer edits; the branch cannot be updated'],
+  ["PR'ın fork olup olmadığı `gh` ile okunamadı; fork PR'ında push reddedilebilir.", 'Could not read via `gh` whether the PR is from a fork; the push may be rejected on a fork PR.'],
+  ["Yerel dal yalnızca uzakla AYNI noktadaysa ilerletilir; yerel-only commit'leriniz varsa dokunulmaz.", 'The local branch is only advanced if it is at the SAME point as the remote; local-only commits are left untouched.'],
+  ["Güncelleme uzak PR dalına merge commit ekler (rebase/force-push yok) ve CI'ı yeniden başlatır.", 'The update adds a merge commit to the remote PR branch (no rebase / force-push) and restarts CI.'],
+  ['izole worktree oluşturulamadı: %s', 'could not create the isolated worktree: %s'],
+  ['ana dal dalın içine merge edilemedi, uzak dal DEĞİŞTİRİLMEDİ: %s', 'the base branch could not be merged into the branch; the remote branch was NOT changed: %s'],
+  ['yeni commit çözümlenemedi: %s', 'could not resolve the new commit: %s'],
+  ['güncelleme pushlanamadı, uzak dal DEĞİŞTİRİLMEDİ (uzak dal değişmiş ya da yazma izni yok olabilir): %s', 'the update could not be pushed; the remote branch was NOT changed (the remote branch may have changed or you may lack write access): %s'],
+  ["%s, %s'e göre güncellendi (%d commit, yeni uç %s)%s", '%s was updated against %s (%d commit(s), new tip %s)%s'],
+  [' (yerel dal uzakla aynı noktada değildi, dokunulmadı)', ' (the local branch was not at the same point as the remote; left untouched)'],
+  [' (Team Server modunda aktif yerel HEAD değiştirilmedi)', ' (the active local HEAD was not changed in Team Server mode)'],
+  [' (aktif dalda kaydedilmemiş değişiklik var, yerel dal ilerletilmedi)', ' (the active branch has unsaved changes; the local branch was not advanced)'],
+  // publish.go
+  ['temiz önek', 'clean prefix'],
+  ["ana daldaki yerel commit'ler Push main ile gönderilir", 'local commits on the main branch are sent with Push main'],
+  ['kaydedilmemiş dosyalar: önce commit edin (Çalışma Alanı)', 'unsaved files: commit them first (Working tree)'],
+  ['ana/uzun ömürlü dal yayınlanmaz', 'the main / long-lived branch is not published'],
+  ['dal birleşmiş ya da uzakta silinmiş; yeni bir dal açın', 'the branch is merged or deleted on the remote; open a new branch'],
+  ['yerel kopyası yok (zaten yalnızca uzakta)', 'no local copy (already remote-only)'],
+  ['aktif dalda %d kaydedilmemiş dosya var: önce commit edin', 'the active branch has %d unsaved file(s): commit them first'],
+  ["ana dalla çakışıyor; önce Çakışma Stüdyosu'ndan çözün", 'conflicts with the base branch; resolve it in Conflict Studio first'],
+  ['PR #%d zaten güncel (pushlanacak commit yok)', 'PR #%d is already up to date (no commits to push)'],
+  ['ana dala göre yeni commit yok; yayınlanacak bir şey yok', 'no new commits against the base branch; nothing to publish'],
+  ['yayınlanacak yerel dal yok', 'no local branch to publish'],
+  ['%d dal yayınlanamıyor (aşağıdaki nedenlere bakın); onları listeden çıkarın', '%d branch(es) cannot be published (see the reasons below); remove them from the list'],
+  ['Sıra, kuyruğun birleştirme sırasıdır: çakışma ihtimali olan dalları sonraya koyun.', 'The order is the queue merge order: put branches likely to conflict later.'],
+  ['yayınlanamaz: %s', 'cannot be published: %s'],
+  ['yayın planı değişti veya onaylanmadı (dal ucu ilerlemiş olabilir); planı yeniden inceleyip onaylayın. Hiçbir şey yapılmadı', 'the publish plan changed or was not confirmed (a branch tip may have moved); review and confirm the plan again. Nothing was done'],
+  ['Kuyruk başlatılmadı: ilk sorunda durdu.', 'Queue not started: stopped at the first problem.'],
+  ['pushlandı, PR açıldı', 'pushed, PR opened'],
+  ['pushlandı; mevcut PR güncellendi', 'pushed; the existing PR was updated'],
+  // başlıklar / etiketler
+  ['Toplu yayınla', 'Publish in bulk'],
+  ['Toplu Yayınla', 'Bulk Publish'],
+  ['Dal Güncelleme', 'Branch Update'],
+  ['dal güncel olmalı', 'branch must be up to date'],
+  ['Kuyruk Adımı', 'Queue Step'],
+  ['sıradaki adım', 'next step'],
+  ['planlanıyor', 'planning'],
+  // --- Eylem günlüğü (gerçek ~/.gitarc/logs.json örneklerinden): başlıklar ---
+  ['Omurga Dalı', 'Spine Branch'],
+  ['Omurga Sync', 'Spine Sync'],
+  ['Kalıntı Temizliği', 'Leftover Cleanup'],
+  ['Push & PR Aç', 'Push & Open PR'],
+  ['AI Önerisi Onaylandı', 'AI Suggestion Approved'],
+  ['AI Önerisi Onayı', 'AI Suggestion Approval'],
+  ['Çakışma Çözümü (%s)', 'Conflict Resolution (%s)'],
+  ['Sürüm Kontrolü', 'Update Check'],
+  ['Kuyruk Koşusu', 'Queue Run'],
+  ['CI Yeniden Çalıştır', 'Re-run CI'],
+  ['Kendini Güncelleme', 'Self-update'],
+  ['Dal Silme', 'Delete Branch'],
+  // mesajlar
+  ["Dal origin'e pushlandı ve PR açıldı", 'Branch pushed to origin and PR opened'],
+  ['omurga dalı %S olarak sabitlendi', 'spine branch pinned as %S'],
+  ['main ↔ origin/main eşitlendi', 'main ↔ origin/main synced'],
+  ['İzole git worktree içinde çözüldü (%s)', 'Resolved in an isolated git worktree (%s)'],
+  ['%s çalıştırıldı', '%s was run'],
+  ['Mevcut v%s · Uzak v%s (Güncelleme: %s)', 'Current v%s · Remote v%s (Update: %s)'],
+  ['%d dal yayınlandı', '%d branch(es) published'],
+  ['%s geçerli bir git deposu değil: %s', '%s is not a valid git repository: %s'],
+  ['origin/main sürümü baz alınarak çakışma çözüldü; çalışma dizini temiz.', 'Conflict resolved based on the origin/main version; the working directory is clean.'],
+  ['bekleyen AI önerisi yok (zaten onaylanmış, reddedilmiş veya süresi dolmuş olabilir)', 'no pending AI suggestion (it may already be approved, rejected or expired)'],
+  ["Başarısız/iptal edilen işler GitHub Actions'ta yeniden kuyruğa alındı (--failed)", 'Failed/cancelled jobs were re-queued in GitHub Actions (--failed)'],
+  ['Dal açıldı, commitlendi, pushlandı ve PR oluşturuldu (%s)', 'Branch opened, committed, pushed and PR created (%s)'],
+  ['%S dalında main dalına göre henüz yeni bir commit veya değişiklik yok; önce değişiklik yapın ya da boş dalı silin', '%S has no new commit or change against main yet; make a change first or delete the empty branch'],
+  ['dal pushlandı ancak PR açılamadı: %s', 'branch pushed but the PR could not be opened: %s'],
+  ['push başarısız: %s', 'push failed: %s'],
+  ['simülasyon deposunda omurga dalı değiştirilemez', 'the spine branch cannot be changed in a simulation repository'],
+  ['%S uzun ömürlü bir dal (develop/release); GitArc bunu silmez, gerekiyorsa git ile elle silin', '%S is a long-lived branch (develop/release); GitArc does not delete it, delete it manually with git if needed'],
+  ['omurga dalı uzağa pushlandı', 'spine branch pushed to the remote'],
+  ["Değişiklikler '%s' dalına commitlendi", "Changes were committed to branch '%s'"],
+  ['güvenli stage hatası: %s', 'safe stage error: %s'],
+  ["GÜVENLİK ENGELİ: Gizli/korumalı dosya tespit edildi: '%s' (eşleşen kural: %s). Commit durduruldu!", "SECURITY BLOCK: secret/protected file detected: '%s' (matching rule: %s). Commit stopped!"],
+  ["Yerel commit'ler origin'e pushlandı; mevcut PR güncellendi (yeni PR açılmadı)", 'Local commits were pushed to origin; the existing PR was updated (no new PR opened)'],
+  ['%S kaldırıldı', '%S removed'],
+  ['v%s → v%s kuruldu (imza doğrulandı); yeniden başlatın. Yedek: %s', 'v%s → v%s installed (signature verified); restart. Backup: %s'],
+  ['koruma kuralı engelliyor: %s', 'blocked by a protection rule: %s'],
+  [`PR #%d şu an birleştirilemiyor: %S dalının koruma kuralı engelliyor (zorunlu CI kontrolü henüz bitmemiş/geçmemiş olabilir). "⏳ CI Bitince Merge Et" ile kontroller yeşil olunca otomatik birleşmesini sağlayın; hiçbir şey değiştirilmedi`, `PR #%d cannot be merged right now: the protection rule of %S is blocking it (required CI checks may not have finished or passed yet). Use "⏳ Merge when CI finishes" so it merges automatically once the checks are green; nothing was changed`],
+  ['%S dalı %d dosyayla oluşturuldu, commitlendi ve PR açıldı', 'branch %S was created with %d file(s), committed, and a PR was opened'],
+  ['%S dalı (%S) açıldı', 'branch %S (%S) was opened'],
+  ['Dala Geçiş', 'Switch Branch'],
+  ['Dal Oluştur', 'Create Branch'],
+  ['Aktif çalışma dalı değiştirildi', 'The active working branch was changed'],
+  ['main omurgasına otomatik geçilemedi (kaydedilmemiş değişiklikleriniz çakışıyor olabilir): %s', 'could not switch to the main spine automatically (your unsaved changes may conflict): %s'],
+  [`PR #%d %S an birleştirilemiyor: %S dalının koruma kuralı engelliyor (zorunlu CI kontrolü henüz bitmemiş/geçmemiş ya da onay eksik olabilir). "⏳ CI Bitince Merge Et" ile kontroller yeşil olunca otomatik birleşmesini sağlayın; hiçbir şey değiştirilmedi`, `PR #%d %S cannot be merged right now: the protection rule of %S is blocking it (required CI checks may not have finished or passed yet, or an approval may be missing). Use "⏳ Merge when CI finishes" so it merges automatically once the checks are green; nothing was changed`],
+  [`PR #%d %S an birleştirilemiyor: %S dalının koruma kuralı engelliyor (zorunlu CI kontrolü henüz bitmemiş/geçmemiş olabilir). "⏳ CI Bitince Merge Et" ile kontroller yeşil olunca otomatik birleşmesini sağlayın; hiçbir şey değiştirilmedi`, `PR #%d %S cannot be merged right now: the protection rule of %S is blocking it (required CI checks may not have finished or passed yet). Use "⏳ Merge when CI finishes" so it merges automatically once the checks are green; nothing was changed`],
+  ['Öneri Kartı (MCP)', 'Suggestion Card (MCP)'],
+  ['commit mesajı boş olamaz', 'the commit message cannot be empty'],
+  ['kuyruğa eklenemeyen dal: "%s" bulunamadı', 'branch that could not be queued: "%s" not found'],
+  ["'%s' dosyası stage edilemedi: %s", "'%s' could not be staged: %s"],
+  ['%S dalı için %d dosyalık öneri oluşturuldu (Kullanıcı onayı bekleniyor)', 'A suggestion for branch %S with %d file(s) was created (waiting for user approval)'],
+  // arayüz
+  ['Kalıntıyı Sil', 'Delete leftover'],
+  ['Canlı Terminal', 'Live Terminal'],
+  ['Kuyruk koşusu durdu', 'Queue run stopped'],
+  ['İşlem', 'Action'],
+];
+
+const FMT_EXACT = new Map();
+const FMT_PATTERNS = [];
+// Daha uzun (daha özgül) biçimler önce denenir: '%s birleştirildi' kısa kalıbı 'Koşu bitti: %d PR birleştirildi'yi yutmasın.
+for (const [tr, en] of [...FMT].sort((a, b) => b[0].replace(/%[sdvqwS]/g, '').length - a[0].replace(/%[sdvqwS]/g, '').length)) {
+  if (!/%[sdvqwS]/.test(tr)) { FMT_EXACT.set(tr.trim(), en.trim()); continue; }
+  const parts = tr.split(/(%[sdvqwS])/);
+  let src = '^';
+  for (const part of parts) {
+    if (/^%[sdvqwS]$/.test(part)) src += part === '%d' ? '(\\d+)' : part === '%S' ? '(\\S+)' : '([\\s\\S]*?)';
+    else src += part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+  FMT_PATTERNS.push([new RegExp(`${src}$`), (...m) => { // m = [tam, g1, g2, ..., offset, string]
+    let i = 1;
+    return en.replace(/%[sdvqwS]/g, () => translateTrToEn(m[i++]));
+  }]);
+}
+
 // Tam metin eşleşmeleri (baştaki emoji/numara/simge öneki ayrıca ayıklanır; anahtarlar öneksiz yazılır).
 const EXACT = new Map(Object.entries({
   // --- Üst çubuk / depo seçici ---
@@ -254,6 +451,7 @@ const EXACT = new Map(Object.entries({
 
 // Sayı / dal adı içeren desenler. Sıra önemli: önce uzun/özel olanlar.
 const PATTERNS = [
+  ...FMT_PATTERNS,
   [/^(\d+) (saniye|dakika|saat|gün|hafta|ay|yıl) önce$/, (m, n, u) => `${n} ${({ saniye: 'second', dakika: 'minute', saat: 'hour', gün: 'day', hafta: 'week', ay: 'month', yıl: 'year' })[u]}${n === '1' ? '' : 's'} ago`],
   [/^(✓ )?(\d+) artık dal temizlendi$/, '$1$2 leftover branch(es) cleaned up'],
   [/^Çakışan dosyalar: (.+)$/, 'Conflicting files: $1'],
@@ -345,7 +543,7 @@ const PATTERNS = [
 ];
 
 function lookupExact(core) {
-  const hit = EXACT.get(core);
+  const hit = EXACT.get(core) ?? FMT_EXACT.get(core);
   if (hit !== undefined) return hit;
   // Baştaki emoji / numara / simge önekini ayır: "🌿 main'e Geç", "1. ✦ İkisini Alt Alta Koru".
   const m = core.match(/^([^\p{L}]*?)([\p{L}].*)$/u);
