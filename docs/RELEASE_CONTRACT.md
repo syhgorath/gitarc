@@ -1,6 +1,6 @@
 # GitArc Release Sözleşmesi — TASLAK
 
-> **Durum: taslak, karar bekliyor.** Bu belge, Release Stüdyosu'nun "Özel Script" modunun herhangi bir projede (Go olması şart değil) kullanılabilmesi için gereken sözleşmeyi tanımlar.
+> **Durum: taslak; açık sorular karara bağlandı (bölüm 12), henüz uygulanmadı.** Bu belge, Release Stüdyosu'nun "Özel Script" modunun herhangi bir projede (Go olması şart değil) kullanılabilmesi için gereken sözleşmeyi tanımlar.
 > Her madde şu işaretlerden birini taşır:
 > - **✔ Bugün** — `internal/gitengine/release.go` içinde bugün böyle çalışır (kodla doğrulandı).
 > - **◻ Öneri** — henüz UYGULANMADI; karar verilirse yapılacak.
@@ -76,10 +76,10 @@ Geçersiz anahtarlı parametreler okunurken sessizce atılır; kaydederken hata 
 | :--- | :--- |
 | `schemaVersion` | Sözleşmeyi bozmadan evrilmek. Alan yoksa **v0 davranışı** geçerli |
 | `command` (dizi) | Script yolu yerine herhangi bir komut: `make release`, `npm run release`, `pwsh -File …`. Kabuk yorumlaması yok (dizi, dizge değil). Yoksa `script` v0 gibi çalışır |
-| `isolate` | Komutu kullanıcının çalışma dizini yerine **izole `git worktree`**'de, varsayılan dal ucunda çalıştırmak (bkz. 6) |
-| `timeoutSeconds` | Sabit 120 sn sınırı yerine ayarlanabilir süre (bkz. 8) |
+| `isolate` | Komutu kullanıcının çalışma dizini yerine **izole `git worktree`**'de, varsayılan dal ucunda çalıştırmak (bkz. 6). **Varsayılan: kapalı** (bugünkü davranış korunur); `isolate: true` ile açılır |
+| `timeoutSeconds` | Sabit 120 sn sınırı yerine ayarlanabilir süre (bkz. 8). **Varsayılan 120 sn'den yükseltilir** (değer uygulamada belirlenir) |
 | `tagPrefix` | `v` dışındaki etiket önekleri (`release-`, boş) |
-| `changelog.archive` | Gerçek yayın sonrası arşiv PR'ını **kapatılabilir** yapmak (bugün hep denenir) |
+| `changelog.archive` | Gerçek yayın sonrası arşiv PR'ını **kapatılabilir** yapmak (bugün hep denenir). **Varsayılan: açık**; `archive: false` ile kapanır |
 | `preCheck` (dizi) | Gerçekten çalışan, **salt okunur** ön kontrol; başarısızsa eylem engellenir |
 | `verify` | Yayından sonra sonucu doğrulayan komut (dosyalar gerçekten yüklendi mi?) |
 | `type: "secret"` | Kaydedilmez, günlükte maskelenir, yalnızca o koşunun ortamına verilir |
@@ -159,7 +159,7 @@ Uyarı (engellemez): varsayılan daldan farklı daldasınız. Onay için plan **
 
 ### 6.2 ◻ Öneri
 
-- `isolate: true` (öneri: varsayılan): komut geçici bir `git worktree`'de **varsayılan dal ucunda** çalışır; kullanıcının dalı/kirli dosyaları etkilenmez, "Çalışma alanı temiz olmalı" kapısı gevşer. Koşu bitince worktree silinir. Bedeli: script'in yalnızca izlenen (commitli) dosyalara güvenmesi gerekir; yerel sır/anahtar dosyaları parametreyle (mutlak yol) verilmelidir.
+- `isolate: true` (karar: varsayılan **kapalı**, geriye dönük uyum için; isteyen açar): komut geçici bir `git worktree`'de **varsayılan dal ucunda** çalışır; kullanıcının dalı/kirli dosyaları etkilenmez, "Çalışma alanı temiz olmalı" kapısı gevşer. Koşu bitince worktree silinir. Bedeli: script'in yalnızca izlenen (commitli) dosyalara güvenmesi gerekir; yerel sır/anahtar dosyaları parametreyle (mutlak yol) verilmelidir.
 - Plan ekranında: "Script, son yayından beri değişti" uyarısı ve değişikliğin özeti.
 - Gerçek çalışan `preCheck` ve `verify` aşamaları (bölüm 2.2).
 
@@ -171,11 +171,11 @@ Uyarı (engellemez): varsayılan daldan farklı daldasınız. Onay için plan **
 ## 8. Başarısızlık, yeniden deneme, zaman aşımı
 
 - **✔ Bugün:** tüm uygulama **120 saniyelik tek bir zaman aşımına** bağlıdır; aşılırsa komut sonlandırılır. Çok platformlu derleme + imzalama bunu kolayca aşabilir. Yarım kalan yayın için GitArc'ın yeniden deneme/devam mekanizması **yoktur**.
-- **◻ Öneri:** `timeoutSeconds`. Script'ler **idempotent** yazılmalı: aynı sürümle yeniden çalıştırıldığında önceki yarım işi tanımalı (etiket var mı, dosya yüklendi mi) ve zararsız şekilde sürdürmeli ya da net hata vermeli. GitArc ayrıca "yayın kısmen yapıldı" durumunu (çıkış kodu `3`) açıkça gösterir.
+- **◻ Öneri (karar verildi):** `timeoutSeconds`; varsayılan 120 sn'den yükseltilir. Script'ler **idempotent** yazılmalı: aynı sürümle yeniden çalıştırıldığında önceki yarım işi tanımalı (etiket var mı, dosya yüklendi mi) ve zararsız şekilde sürdürmeli ya da net hata vermeli. GitArc ayrıca "yayın kısmen yapıldı" durumunu (çıkış kodu `3`) açıkça gösterir.
 
 ## 9. Gerçek yayın sonrası GitArc'ın yaptıkları (script'ten bağımsız)
 
-**✔ Bugün**, `run_script` başarıyla bitip deneme değilse: CHANGELOG'da `[Yayımlanmamış]`/`[Unreleased]` başlığı doluysa GitArc izole bir worktree'de `chore/changelog-<sürüm>` dalı açar, başlığı `## [X.Y.Z] - TARİH` yapar; `origin` ve `gh` varsa pushlar ve PR açar, yoksa dalı yerelde bırakır. CHANGELOG yoksa ya da bölüm boşsa **hiçbir şey yapmaz**. Şu an kapatma ayarı yoktur (◻ `changelog.archive: false`). Yayının başarısını asla bozmaz.
+**✔ Bugün**, `run_script` başarıyla bitip deneme değilse: CHANGELOG'da `[Yayımlanmamış]`/`[Unreleased]` başlığı doluysa GitArc izole bir worktree'de `chore/changelog-<sürüm>` dalı açar, başlığı `## [X.Y.Z] - TARİH` yapar; `origin` ve `gh` varsa pushlar ve PR açar, yoksa dalı yerelde bırakır. CHANGELOG yoksa ya da bölüm boşsa **hiçbir şey yapmaz**. Şu an kapatma ayarı yoktur (◻ `changelog.archive: false`; karar: varsayılan açık kalır). Yayının başarısını asla bozmaz.
 
 ## 10. Uygunluk denetim listesi (script yazarı için)
 
@@ -221,10 +221,12 @@ fi
 echo "::step::Yayınlandı"
 ```
 
-## 12. Açık sorular (karar gerekir)
+## 12. Kararlar (2026-12-21)
 
-1. `isolate` varsayılan **açık** mı olsun? (Geriye dönük uyumu bozar: bugün script kullanıcı dizininde çalışıyor.)
-2. `command` (dizi) kabul edilirse `script` alanı eski olarak mı kalsın?
-3. 120 sn sınırı v0'da hemen kaldırılsın mı, yoksa yalnızca `timeoutSeconds` ile v1'de mi?
-4. CHANGELOG arşiv PR'ı varsayılan **açık** mı kalsın? (Bugün öyle; sözleşmeyi kullanan yabancı bir proje için sürpriz olabilir.)
-5. Sözleşme **GitArc'tan bağımsız bir belge** olarak mı yayımlanmalı, yoksa yalnızca bu depo içinde mi kalmalı? Bir sözleşme ancak ikinci bir proje onu gerçekten kullanınca standart olur: dondurmadan önce Go dışı en az iki örnek (ör. npm, Python) bu belgeye karşı yazılıp denenmeli.
+Önceki açık soruların hepsi aşağıdaki gibi karara bağlandı. Hiçbiri henüz uygulanmadı.
+
+1. **`isolate`:** varsayılan **kapalı**; `isolate: true` ile açılır. Bugünkü script'ler bozulmaz.
+2. **`command` ve `script`:** `command` (dizi) eklenir; `script` alanı geçerli kalır (v0 uyumu).
+3. **Zaman aşımı:** `timeoutSeconds` eklenir ve varsayılan 120 sn'den yükseltilir (değer uygulamada belirlenir).
+4. **CHANGELOG arşiv PR'ı:** varsayılan **açık** kalır; `changelog.archive: false` ile kapatılır.
+5. **Belgenin yeri:** şimdilik bu depoda kalır. Dondurmadan önce Go dışı en az iki örnek (ör. npm, Python) bu belgeye karşı yazılıp denenmeli; ikinci bir proje kullanmadıkça bu bir standart sayılmaz.
