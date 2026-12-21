@@ -19,6 +19,16 @@ type ReleaseConfig struct {
 	Params    []ReleaseParam `json:"params,omitempty"`    // visual parameters passed as env vars
 }
 
+// ReleaseChannel is one release channel (an environment rail such as main/beta/staging).
+// The stable channel produces plain versions (v1.2.3); every other channel produces
+// pre-releases named after the channel (v1.2.3-beta.1).
+type ReleaseChannel struct {
+	Name   string `json:"name"`
+	Stable bool   `json:"stable,omitempty"`
+	Suffix string `json:"suffix,omitempty"` // pre-release identifier (channel name, sanitised); empty for stable
+	Tip    string `json:"tip,omitempty"`    // short SHA of the channel tip a release would tag
+}
+
 // ReleasePlan is the read-only preview returned by POST /api/release/plan.
 // Applying a release requires echoing back its Fingerprint as `confirm`.
 type ReleasePlan struct {
@@ -42,6 +52,14 @@ type ReleasePlan struct {
 	Warnings          []string      `json:"warnings,omitempty"`
 	Ready             bool          `json:"ready"`
 	Fingerprint       string        `json:"fingerprint"`
+	// Channel mode: Channels lists every channel (stable first) when the repository has two or more.
+	// Channel is the selected one ("" = legacy: release the current HEAD). TipSHA is the full commit
+	// the release is cut from; Prerelease is true for every non-stable channel.
+	Channels      []ReleaseChannel `json:"channels,omitempty"`
+	StableChannel string           `json:"stableChannel,omitempty"`
+	Channel       string           `json:"channel,omitempty"`
+	TipSHA        string           `json:"tipSha,omitempty"`
+	Prerelease    bool             `json:"prerelease,omitempty"`
 }
 
 // ReleaseProgressStep represents one live step displayed during Release execution.

@@ -152,11 +152,12 @@ func (a *App) handleReleasePlan(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Version string `json:"version"`
 		Action  string `json:"action"`
+		Channel string `json:"channel"`
 	}
 	if !decodePOST(w, r, &req) {
 		return
 	}
-	plan, err := a.mgr.ReleasePlan(req.Version, req.Action)
+	plan, err := a.mgr.ReleasePlanChannel(req.Version, req.Action, req.Channel)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
@@ -170,12 +171,13 @@ func (a *App) handleReleaseApply(w http.ResponseWriter, r *http.Request) {
 		Action  string            `json:"action"`
 		Notes   string            `json:"notes"`
 		Confirm string            `json:"confirm"`
+		Channel string            `json:"channel"`
 		Params  map[string]string `json:"params"`
 	}
 	if !decodePOST(w, r, &req) {
 		return
 	}
-	res, err := a.mgr.ApplyRelease(req.Version, req.Action, req.Notes, req.Confirm, req.Params)
+	res, err := a.mgr.ApplyReleaseChannel(req.Version, req.Action, req.Notes, req.Confirm, req.Channel, req.Params)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
