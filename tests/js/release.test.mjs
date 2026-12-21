@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { canApplyRelease, releaseActionLabel, releaseStatusSummary, collectScriptParamValues } from '../../web/modules/release.js';
+import { canApplyRelease, releaseActionLabel, releaseStatusSummary, collectScriptParamValues, channelPickerModel } from '../../web/modules/release.js';
 
 function loadFallback() {
   const ctx = { window: {}, console, Date, Math, Set, Map, Array, Object, Number, String, Boolean, JSON, RegExp, Error };
@@ -50,4 +50,27 @@ test('fallback engine releasePlan & applyRelease parity', () => {
     { key: 'GENERATE_KEY', type: 'boolean', default: 'false' },
   ]);
   assert.deepEqual(vals, { SIGN_KEY_PATH: '~/.config/gitarc/k.pem', GENERATE_KEY: 'true' });
+});
+
+test('kanal seçici modeli: iki kanaldan azsa gizli, kararlı kanal ilk, aktif kanal işaretli', () => {
+  assert.deepEqual(channelPickerModel(null), []);
+  assert.deepEqual(channelPickerModel({ channels: [{ name: 'main', stable: true }] }), []);
+  const model = channelPickerModel({
+    channel: 'beta',
+    channels: [{ name: 'main', stable: true, tip: 'aaa1111' }, { name: 'beta', suffix: 'beta', tip: 'bbb2222' }],
+  });
+  assert.equal(model.length, 2);
+  assert.deepEqual(model.map((c) => [c.name, c.stable, c.active]), [['main', true, false], ['beta', false, true]]);
+});
+
+test('kanal modunda durum özeti kanalın ucunu ve son kararlı etiketi gösterir', () => {
+  const txt = releaseStatusSummary({ latestTag: 'v0.10.17', channel: 'beta', tipSha: 'bbb2222ccccddddeeee', headSha: 'x' });
+  assert.match(txt, /Latest stable tag: v0\.10\.17/);
+  assert.match(txt, /beta tip: bbb2222/);
+});
+
+test('çevrimdışı yedek motor kanal bilmez (Go sim motoruyla aynı): kanal istenirse hata', () => {
+  const eng = loadFallback();
+  assert.throws(() => eng.releasePlan('', 'tag_release', 'beta'), /bilinmeyen release kanalı/);
+  assert.equal(eng.releasePlan('', 'tag_release', '').ready, true);
 });

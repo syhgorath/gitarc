@@ -5,7 +5,7 @@ import { esc, showToast, runWithBtnBusy, appConfirm } from './utils.js';
 import { t, getLang } from './i18n.js';
 import { buildCIFailurePrompt } from './dock.js';
 
-const view = { version: '', action: '', plan: null, seq: 0, onApply: null };
+const view = { version: '', action: '', channel: '', plan: null, seq: 0, onApply: null };
 
 export function canApplyRelease(plan) {
   return Boolean(plan && plan.ready && plan.fingerprint);
@@ -19,10 +19,29 @@ export function releaseActionLabel(plan) {
   return `${t('rel.apply.tag')} (${plan.version})`;
 }
 
+/** Saf: kanal seçicinin düğmeleri. İki kanaldan azsa boş (seçici gösterilmez). Kararlı kanal ilk gelir. */
+export function channelPickerModel(plan) {
+  const channels = Array.isArray(plan?.channels) ? plan.channels : [];
+  if (channels.length < 2) return [];
+  return channels.map((c) => ({
+    name: c.name,
+    stable: Boolean(c.stable),
+    active: c.name === plan.channel,
+    suffix: c.suffix || '',
+    tip: c.tip || '',
+  }));
+}
+
 export function releaseStatusSummary(plan) {
   if (!plan) return '';
   const isTr = getLang() === 'tr';
   const latest = plan.latestTag || (isTr ? 'henüz tag yok' : 'no tags yet');
+  if (plan.channel) {
+    const tip = plan.tipSha ? plan.tipSha.slice(0, 7) : (plan.headSha || '—');
+    return isTr
+      ? `Son kararlı tag: ${latest} · ${plan.channel} ucu: ${tip}`
+      : `Latest stable tag: ${latest} · ${plan.channel} tip: ${tip}`;
+  }
   return isTr
     ? `Son tag: ${latest} · HEAD: ${plan.headSha || '—'} (${plan.currentBranch || plan.defaultBranch || 'main'})`
     : `Latest tag: ${latest} · HEAD: ${plan.headSha || '—'} (${plan.currentBranch || plan.defaultBranch || 'main'})`;
@@ -42,11 +61,11 @@ export function collectScriptParamValues(rootEl, params = []) {
   return out;
 }
 
-async function planCall(version, action) {
+async function planCall(version, action, channel = '') {
   if (state.offlineMode && window.LocalFallbackEngine?.releasePlan) {
-    return window.LocalFallbackEngine.releasePlan(version, action);
+    return window.LocalFallbackEngine.releasePlan(version, action, channel);
   }
-  return apiCall('/api/release/plan', 'POST', { version, action });
+  return apiCall('/api/release/plan', 'POST', { version, action, channel });
 }
 
 async function saveConfigCall(config) {
@@ -56,11 +75,21 @@ async function saveConfigCall(config) {
   return apiCall('/api/release/config', 'POST', { config });
 }
 
-async function applyCall(version, action, notes, confirm, params) {
+async function applyCall(version, action, notes, confirm, params, channel = '') {
   if (state.offlineMode && window.LocalFallbackEngine?.applyRelease) {
-    return window.LocalFallbackEngine.applyRelease(version, action, notes, confirm, params);
+    return window.LocalFallbackEngine.applyRelease(version, action, notes, confirm, params, channel);
   }
-  return apiCall('/api/release/apply', 'POST', { version, action, notes, confirm, params });
+  return apiCall('/api/release/apply', 'POST', { version, action, notes, confirm, params, channel });
+}
+
+function renderChannelPicker(plan) {
+  const items = channelPickerModel(plan);
+  if (!items.length) return '';
+  const pills = items.map((c) => `
+      <button type="button" class="rail-track-pill rel-channel-pill${c.active ? ' active' : ''}" role="tab" aria-selected="${c.active}" data-rel-channel="${esc(c.name)}" title="${esc(c.stable ? t('rel.channel.stableHint') : t('rel.channel.preHint').replace('{suffix}', c.suffix))}">
+        ${c.active ? '● ' : ''}${esc(c.name)}<span class="rel-channel-kind">${esc(c.stable ? t('rel.channel.stable') : t('rel.channel.pre'))}</span>
+      </button>`).join('');
+  return `<div class="rel-channels" role="tablist" aria-label="${esc(t('rel.channel.label'))}"><span class="rel-field-lbl">${esc(t('rel.channel.label'))}</span>${pills}</div>`;
 }
 
 function renderScriptStudio(plan) {
@@ -291,6 +320,7 @@ function renderPlan(plan) {
 
   host.innerHTML = `
     <div id="rel-live-banner-slot">${liveBannerHtml}</div>
+    ${renderChannelPicker(plan)}
     <div class="rel-top-strip">
       <div class="rel-ver-group">
         <input type="text" id="rel-version-input" class="input-control mono sm rel-ver-inp" value="${esc(plan.version)}" placeholder="v0.10.1" aria-label="${esc(t('rel.versionLabel'))}" autocomplete="off">
@@ -338,6 +368,16 @@ function renderPlan(plan) {
     </div>
     <div id="rel-result" class="rel-result" hidden></div>
   `;
+
+  host.querySelectorAll('button[data-rel-channel]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.relChannel || '';
+      if (!next || next === view.channel) return;
+      view.channel = next;
+      view.version = ''; // kanal değişince sürüm önerisi o kanala göre yeniden hesaplanır
+      refreshReleasePlan();
+    });
+  });
 
   host.querySelectorAll('button[data-bump]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -390,11 +430,19 @@ function renderPlan(plan) {
 export async function refreshReleasePlan() {
   const mySeq = ++view.seq;
   try {
-    const plan = await planCall(view.version, view.action);
+    let plan = await planCall(view.version, view.action, view.channel);
     if (mySeq !== view.seq) return;
+    // İki ya da daha çok kanal varsa kararlı kanal varsayılan seçilir (bulunulan dal/omurga karıştırılmaz).
+    if (!view.channel && Array.isArray(plan.channels) && plan.channels.length > 1 && plan.stableChannel) {
+      view.channel = plan.stableChannel;
+      view.version = '';
+      plan = await planCall('', view.action, view.channel);
+      if (mySeq !== view.seq) return;
+    }
     view.plan = plan;
     view.version = plan.version;
     view.action = plan.action;
+    if (plan.channel) view.channel = plan.channel;
     renderPlan(plan);
   } catch (err) {
     if (mySeq !== view.seq) return;
@@ -456,7 +504,7 @@ async function applyShownRelease(btnEl, overrideParams = null) {
       }, 400);
     }
     try {
-      const res = await applyCall(plan.version, plan.action, notes, plan.fingerprint, params);
+      const res = await applyCall(plan.version, plan.action, notes, plan.fingerprint, params, plan.channel || '');
       if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
       if (res.snapshot && view.onApply) view.onApply(res.snapshot);
       showToast(res.message || `✓ ${plan.version}`, 'ok');
@@ -499,7 +547,7 @@ async function applyShownRelease(btnEl, overrideParams = null) {
       if (dryInput && dryInput.type === 'checkbox') dryInput.checked = false;
       const realParams = { ...params, DRY_RUN: 'false' };
       try {
-        const freshPlan = await planCall(plan.version, plan.action);
+        const freshPlan = await planCall(plan.version, plan.action, plan.channel || '');
         view.plan = freshPlan;
       } catch {
         // mevcut plan parmak iziyle devam et
@@ -514,6 +562,7 @@ export function openReleaseModal(onApply) {
   view.onApply = onApply;
   view.version = '';
   view.action = '';
+  view.channel = '';
   view.plan = null;
   el['release-modal'].hidden = false;
   renderPlan(null);
