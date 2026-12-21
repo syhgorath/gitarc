@@ -4,6 +4,9 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+### Düzeltilenler
+- **`.gitignore` artık `.update-backup/` yedek klasörünü yok sayıyor ve `AGENTS.md` / `HANDOVER.md` dokümanları `v0.10.17` mimarisiyle güncellendi:** Self-update yedeği artık çalışma alanında sahte `1 dosya bekliyor` uyarısı üretmez.
+
 ### Eklenenler
 - **MCP `prompts/list` + `prompts/get`, çoklu AI global skill kurucu (`Claude` / `Gemini` / `Codex`) ve soluk geçmiş `beta → main` geçiş çizgileri (`internal/mcp/server.go`, `internal/gitengine/skills.go`, `rails.go`, `scene.js`, `mcp-modal.js`):** MCP artık gömülü skill'leri (`ci-fix`, `gitarc-workflow`) kurulum gerektirmeden `prompts` üzerinden sunar; MCP penceresinde hedef AI seçerek global skill kurulabilir; aktif penceredeki eski `beta → main` birleşimleri soluk geçiş köprüsü olarak çizilir ve `Merged` düğmesiyle açılıp kapatılabilir.
 - **4 adımlı canlı Release boru hattı (`PR & Testler → main CI → Actions → Release Hazır`) ve MCP yerleşik yetenek rehberi (`gitarc_capabilities`, `openArcsHealth`, `tracks`) (`release.js`, `app.js`, `internal/mcp/server.go`):** Hem Sürüm & Güncelleme panelinde hem Release Stüdyosu'nda sürüm PR'ı, `main` CI, tag workflow'ları ve yayın/paket durumu 4 adımda canlı izlenir; MCP sunucusu `initialize.instructions`, `gitarc_capabilities` ve zenginleştirilmiş `gitarc_status` ile AI istemcilerine çoklu ortam kanallarını (`tracks`), açık parabol sağlığını (`openArcsHealth`) ve güncel yetenekleri otomatik bildirir.

@@ -1,6 +1,6 @@
 # GitArc Teknik Devir Teslim ve Mühendislik Rehberi (`HANDOVER.md`)
 
-> **Mevcut Sürüm:** `0.10.7` (Release derlemeleri `-ldflags -X gitarc/internal/gitengine.AppVersion=...` ile etiket sürümünü otomatik gömer; geliştirme varsayılanı `0.10.0`)  
+> **Mevcut Sürüm:** `0.10.17` (Release derlemeleri `-ldflags -X gitarc/internal/gitengine.AppVersion=...` ile etiket sürümünü otomatik gömer; geliştirme varsayılanı `0.10.0`)  
 > **Modül / Go Sürümü:** `module gitarc` · `go 1.27.3` · Kök `go.mod` sıfır dış bağımlılık (`desktop/` altında isteğe bağlı Tauri v2 masaüstü kabuğu)  
 > **Son Doğrulanmış Test Durumu:** `go vet ./... && go test -count=1 -race -cover ./... && go build -o gitarc .` + `node --check web/*.js web/modules/*.js` + `cargo check --manifest-path desktop/src-tauri/Cargo.toml` → **0 hata**. Ayrıntılar için bkz. **Bölüm 8 (Test Altyapısı)**.
 
@@ -18,7 +18,7 @@ GitArc, standart düz `git log` ağaçları yerine Git ve GitHub yaşam döngüs
 
 ---
 
-## 2. Sürüm Kronolojisi (`v0.1.0` → `v0.10.7`)
+## 2. Sürüm Kronolojisi (`v0.1.0` → `v0.10.17`)
 
 | Sürüm | Öne Çıkan Özellikler |
 | :--- | :--- |
@@ -32,6 +32,7 @@ GitArc, standart düz `git log` ağaçları yerine Git ve GitHub yaşam döngüs
 | **v0.9.0** | **Koyu/Açık Tema Düğmesi** (`theme.js`), **okunabilir ölçek + sağ uca yaslanma** (`computeView`, enterprise demosu okunur), omurga genişliğinde yalnızca birleşmiş yayların sayılması, sınırsız şerit ve dinamik omurga yerleşimi, `main()`/`openBrowser`/klasör seçici dahil geniş test altyapısı (sahte `gh` stub'ı, JS testleri, `HOME` izolasyonu, `version_test.go`), diff görüntüleyici, AI teklif kartı, `.gitarc` güvenlik yapılandırması, README ekran görüntüleri. |
 | **v0.10.0** | **Dürüst kokpit:** uydurma CI verileri kalktı, merge sonrası `main` CI rozeti ve radar uyarısı (`fetchMainCI`); **hız:** dal başına `gh` sorguları önbellekte (anlık görüntü ~13 sn → ~3 sn), Temizle tek `git push --delete` ile hepsini siler (`IsPrunable` tek kural); **birleşmiş PR detayı** (gerçek başlık/açıklama) ve dosya dosya diff'i (`merge` diff türü); **sol şerit kalktı**, köşe etiketleri/çipler, **Yerel/Uzak** adları; **omurga dalı seçici** (`SetBaseBranch`) ve `origin/HEAD` tespiti; **uzun ömürlü dallar** (`IsLongLivedBranch`); "uzağa gidiyor" izi; modüler arayüz (`canvas.js`/`inspector.js`/`modals.js` bölündü), açık tema düzeltmeleri |
 | **v0.10.1 – v0.10.7** | **Tauri v2 Masaüstü Uygulaması (`desktop/`) + 3-OS CI (`desktop.yml`) & Otomatik Güncelleyici (`tauri-plugin-updater`, tek tık `::GITARC_TAURI_UPDATE::`):** macOS/Windows/Linux kurucuları + `latest.json` imzalı güncelleme, `--draft` → `--draft=false` atomik release, `-ldflags` otomatik sürüm gömme; **Çoklu uzak depo güvenliği (`runGH`/`ghRepoFor`/`pushRemoteFor`)** + worktree-güvenli `switchOffBranchForDelete`; **2 kolonlu alt panel**, `main` CI hata ayıklama + MCP `gitarc_ci_failure_digest` eşliği; **Ortam ön-koşul uyarıları (`prereq.go`)**; **Release Stüdyosu** (`release.go`, `release_status.go`: `main` CI kapısı, otomatik `chore/changelog-<ver>` arşiv PR'ı, `LatestRelease` canlı takibi); **Birleşik 2 sekmeli Publish + Queue penceresi**; **Doğrudan `PushSpine` (`⬆ Push main`) + `local-spine-unpushed` parabol kartı & commit listesi**; **`POST /api/ci/rerun` (`↻ Yeniden Çalıştır`)** + her CI kartında `🤖 AI İstemi Kopyala`. |
+| **v0.10.12 – v0.10.17** | **2.5D Çoklu Ortam Kanalları (`rails.go`, `rails.js`):** `main`/`beta`/`develop`/`staging`/`next`/`current` rayları, `+ Kanal` oluşturma, tek tık `🚀 beta → main PR` terfi düğmesi, soluk geçmiş geçiş çizgileri (`Merged` aç/kapa), uzak-only kanal keşfi (`basebranch.go`) ve `otherRailPRHeads` izolasyonu; **Stable/Beta Güncelleme Kanalı** (`latest.json` vs `latest-beta.json`) + Windows `.msi` önceliği + `beta` ön-sürüm release önerisi; **Özyinelemeli Merge Kuyruğu + `virtualBase` Çakışma Stüdyosu:** satır içi bağlamsal aksiyonlar (`⚡ Çöz`, `↻ Tekrar Dene`, `🤖 AI İstemi`, `🌿 Dala Geç`), bellek-içi `virtualBase` inceleme/çözüm, `modify/delete` (`git rm -f`) çözümü, duraklatma sonrası **`▶ Kuyruğa Devam Et`**, GitHub-dışı yerel bare/self-hosted depo kuyruğu, `20/32/Toplam` parti sayacı + sorumluluk uyarıları + zaten birleşmiş dalı atlama; **4 Adımlı Canlı Release Boru Hattı** (`PR → main CI → Actions → Release Hazır`) hem Release Stüdyosu hem Sürüm panelinde; **`Working Tree` / terfi yön rozetleri** (`📍 beta (ray: main)`, `🔀 beta → main`); **MCP v2 (23 araç + `prompts/list`/`prompts/get`):** `initialize.instructions`, `gitarc_capabilities`, `openArcsHealth`, çoklu kanal görünürlüğü ve `Claude` / `Gemini` / `Codex` global skill kurucu. |
 
 ---
 
@@ -168,10 +169,19 @@ GitArc, son kullanıcının Git iç işleyişini veya sırasını ezberlemek zor
 
 ## 7. Sıradaki Geliştirme Fikirleri (Backlog)
 
-1. Kullanıcının sonradan ileteceği ek **UI geliştirme fikirleri** (kullanıcı tarif ettiğinde ele alınacak).
-2. Ekran görüntüleri (`docs/` altında) eklenerek zenginleştirilmiş **`README.md` güzelleştirmesi**.
-3. **Testsiz kalan yollar:** `gh` kurulu olmayan ortam dalları (`PATH`'ten `gh` çıkarılarak denenmeli) ve Windows/Linux dışı işletim sistemi dalları (`handleChooseFolder` yalnızca çalışılan OS dalı için kapsanır).
-4. **`CHANGELOG.md`:** şerit sınırının kaldırılması, dinamik omurga yerleşimi ve test altyapısı (`0.8.0` altında veya yeni sürümde) henüz kayda geçmedi.
+### P0 — MCP & Gizli Dosya Koruması Güvenlik Düzeltmeleri (TDD: her madde için önce başarısız test yaz)
+1. **Klasör yolu kalkanı (`propose_commit` & `StageSafeFiles`):** Klasör yolları (`"sub"`, `"."`) şu an kabul edilip içindeki `.env` ve özel anahtarlar stage edilebiliyor. Klasör yolları reddedilmeli (silinmiş izlenen dosyalar çalışmaya devam etmeli) ve kontroller stage edilen her tekil dosyaya uygulanmalı.
+2. **Tek gizli tarama kural seti (`scan_secrets` ↔ commit kalkanı):** `scan_secrets`, commit kalkanından farklı ve daha zayıf kurallar kullanıyor (EC/DSA/şifreli anahtar, `id_*`, `.gitarc` desenleri kaçıyor). İki yol birebir aynı kural motorunu kullanmalı.
+3. **Dürüst tarama hataları:** Okunamayan, var olmayan veya klasör olan yollar asla `"temiz/tarandı"` sayılmamalı; açıkça bulgu veya hata olarak bildirilmeli.
+4. **Tam dosya içerik taraması:** İlk 512 KB sınırı kaldırılıp dosyanın tamamı taranmalı ya da sınır aşılırsa dürüstçe `"taranamadı (boyut sınırı)"` raporlanmalı.
+5. **Yaygın token biçimleri:** `ghp_`, `github_pat_`, `AKIA`, `sk-` gibi yaygın token biçimleri yakalanmalı (veya yakalanmıyorsa araç açıklamasından "API anahtarları" ifadesi dürüstçe çıkarılmalı).
+
+### P1 — Ürün & UX Geliştirmeleri
+1. **Tek Tıkla Uçtan Uca Release Boru Hattı:** `Release PR (CHANGELOG)` → CI yeşil olunca birleştir → `Tag & GitHub Release` tek onaylı akışta (ekstra `chore/changelog` PR'ı açmadan).
+2. **Çakışma Stüdyosu "✨ Akıllı Önerileri Tüm Dosyalara Uygula":** `CHANGELOG` → `union`, `modify/delete` → açık etiket (`main sildi · dal değiştirdi`), kod → `ours` tek tıkla atama.
+3. **Kuyruk Satırında `🔍 Diff` + Masaüstü Bildirimleri:** Kuyruk satırından doğrudan diff önizleme; Tauri masaüstü uygulamasında kuyruk durduğunda / CI bittiğinde / release hazır olduğunda macOS & Windows yerel bildirimleri.
+4. **Çoklu-Proje Özet Şeridi:** Proje seçicide her reponun açık PR / kırmızı CI / çakışma özeti.
+5. **Eksik Regresyon Testleri:** (a) Eski `MERGED` PR'lı uzun ömürlü dalda (`beta → main`) `promoteBranchLive` yeni PR açma testi; (b) `scene.js` paralel geçmiş `beta → main` çizgi konumlandırma testi; (c) `gh` kurulu olmayan ortam (`PATH`'ten `gh` çıkarılmış) dalları.
 
 ---
 
