@@ -10,6 +10,7 @@ export const MCP_GATED_TOOLS = [
   { env: 'GITARC_MCP_ALLOW_UPDATE', tool: 'gitarc_update_branch', desc: 'PR dalını main ile günceller (uzak dala push)' },
   { env: 'GITARC_MCP_ALLOW_RESOLVE', tool: 'gitarc_resolve_conflict', desc: 'Çakışmayı çözer, dalı uzağa push eder' },
   { env: 'GITARC_MCP_ALLOW_PROTECTION', tool: 'gitarc_protection_apply', desc: 'Dal korumasını güçlendirir (gevşetmez)' },
+  { env: 'GITARC_MCP_ALLOW_RELEASE', tool: 'gitarc_release_apply', desc: 'Sürüm yayınlar: etiket atar ve uzağa iter, GitHub Release açar ya da release betiğini çalıştırır' },
 ];
 
 const enabled = new Set(); // işaretli ortam değişkenleri (her açılışta boş: varsayılan hepsi kapalı)

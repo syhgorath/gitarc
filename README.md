@@ -168,6 +168,7 @@ The `🔌 MCP` modal generates a ready-to-paste config using the running binary 
 | `gitarc_conflict_plan` / `gitarc_resolve_conflict` | Read-only conflict inspection & isolated worktree resolution (**opt-in:** `GITARC_MCP_ALLOW_RESOLVE=1` + plan `fingerprint`) |
 | `gitarc_propose_commit` | Sends a Commit & PR Proposal Card to the UI for human review (never commits directly) |
 | `gitarc_cleanup_candidates` | Lists prunable merged/gone branches with proof (read-only) |
+| `gitarc_release_plan` / `gitarc_release_apply` | Plan & publish a release by channel (main = stable `v1.2.3`, other channels = pre-release `v1.2.3-beta.1`) (**opt-in:** `GITARC_MCP_ALLOW_RELEASE=1` + plan `fingerprint`) |
 | `gitarc_scan_secrets` | Scans paths for API keys, private keys, `.env`, and user home path leaks |
 | `gitarc_audit_log` | Project-scoped cockpit & MCP audit logs (`repoId="all"` for all projects) |
 | `gitarc_protection_status` / `gitarc_protection_plan` / `gitarc_protection_apply` | Inspect, plan, and strengthen branch protection (**opt-in:** `GITARC_MCP_ALLOW_PROTECTION=1` + plan `fingerprint`) |

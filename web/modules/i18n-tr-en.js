@@ -370,6 +370,7 @@ const EXACT = new Map(Object.entries({
   'PR dalını main ile günceller (uzak dala push)': 'Updates the PR branch with main (pushes to the remote branch)',
   'Çakışmayı çözer, dalı uzağa push eder': 'Resolves the conflict and pushes the branch to the remote',
   'Dal korumasını güçlendirir (gevşetmez)': 'Strengthens branch protection (never relaxes it)',
+  'Sürüm yayınlar: etiket atar ve uzağa iter, GitHub Release açar ya da release betiğini çalıştırır': 'Publishes a release: creates and pushes the tag, opens a GitHub Release or runs the release script',
   'kurulu değil': 'not installed',
   // --- Dal koruması / sürüm boru hattı ---
   'Hangi CI kontrolleri geçmeden birleştirilemesin? (dalın son çalışmasından listelenir)': "Which CI checks must pass before merging? (listed from the branch's latest run)",
