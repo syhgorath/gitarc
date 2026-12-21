@@ -319,6 +319,8 @@ func buildSandboxSimulation() simWorkspace {
 			BranchProtected:   false,
 			ProtectionSummary: "Korumasız (Doğrudan push/force-push açık)",
 			AppVersion:        AppVersion,
+			SourceBuild:       IsSourceBuild(),
+			BuildRev:          BuildRevision(),
 		},
 		nodes:    nodes,
 		branches: branches,

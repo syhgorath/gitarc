@@ -1,7 +1,9 @@
 // web/modules/i18n.js - Zero-dependency EN / TR interface language switcher.
-// Preference is stored in localStorage ('gitarc_lang') and <html lang="en|tr"> (default: 'en').
+// Preference is stored in localStorage ('gitarc_lang') and <html lang="en|tr"> (default: browser language when it is Turkish, else 'en').
 // Static DOM elements (data-i18n / data-i18n-placeholder / data-i18n-title) update immediately;
 // dynamic components read translated strings via t(key).
+
+import { syncDomTranslation } from './i18n-tr-en.js';
 
 export const LANG_STORAGE_KEY = 'gitarc_lang';
 export const SUPPORTED_LANGS = ['en', 'tr'];
@@ -212,6 +214,7 @@ const DICT = {
     'cap.btn.cancelCI': '⏳ Waiting CI (Cancel)',
     'upd.notChecked': 'Not checked yet — click "Check for updates"',
     'upd.upToDate': '✓ Up to date',
+    'upd.sourceBuild': 'built from source (no version comparison)',
     'modal.release.title': '🏷️ Release Studio',
     'modal.release.desc': 'Creates a Tag & GitHub Release, opens a Release PR (dates CHANGELOG.md in an isolated worktree), or runs your repo\'s custom .gitarc.json release script after fingerprint confirmation.',
     'rel.loading': 'Computing release plan...',
@@ -445,6 +448,7 @@ const DICT = {
     'cap.btn.cancelCI': '⏳ CI Bekleniyor (İptal)',
     'upd.notChecked': 'Henüz denetlenmedi: "Yeni sürüm var mı?" ile denetleyin',
     'upd.upToDate': '✓ Güncel',
+    'upd.sourceBuild': 'kaynaktan derlendi (sürüm karşılaştırması yok)',
     'modal.release.title': '🏷️ Release Stüdyosu',
     'modal.release.desc': 'SemVer tag & GitHub Release oluşturur, izole worktree ile CHANGELOG tarihleyen Release PR açar veya depondaki .gitarc.json özel release scriptini parmak izi onayıyla çalıştırır.',
     'rel.loading': 'Release planı hesaplanıyor...',
@@ -550,6 +554,7 @@ export function setLang(lang, { persist = true, doc = globalThis.document, stora
     try { storage?.setItem(LANG_STORAGE_KEY, currentLang); } catch {}
   }
   applyLangToDOM(doc, currentLang);
+  syncDomTranslation(doc, currentLang); // EN kipinde t()'den geçmeyen Türkçe metni çevirir; TR'de özgününü geri yükler
   return currentLang;
 }
 
@@ -557,8 +562,9 @@ export function toggleLang(opts = {}) {
   return setLang(currentLang === 'en' ? 'tr' : 'en', opts);
 }
 
-export function initLang(btnEl, onChange = null, { doc = globalThis.document, storage = globalThis.localStorage } = {}) {
-  let saved = 'en';
+export function initLang(btnEl, onChange = null, { doc = globalThis.document, storage = globalThis.localStorage, navLang = globalThis.navigator?.language } = {}) {
+  // Öncelik: kayıtlı tercih → tarayıcı dili (tr ise Türkçe) → İngilizce.
+  let saved = normalizeLang(navLang);
   try {
     const raw = storage?.getItem(LANG_STORAGE_KEY);
     if (raw) saved = normalizeLang(raw);

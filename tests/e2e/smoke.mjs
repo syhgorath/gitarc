@@ -12,6 +12,8 @@ console.log(`Chrome açıldı (${((Date.now() - t00) / 1000).toFixed(1)}s)`);
 if (!b) { console.log('SKIP: Chrome bulunamadı (CHROME_BIN ile verebilirsiniz)'); process.exit(77); }
 
 const failures = [];
+// Arayüz dili tarayıcı diline göre açılır (CI: en-US, geliştirici makinesi: tr olabilir). Duman testi her yerde AYNI kipte (EN) koşsun.
+const forceEnglish = async (url) => { await b.goto(url); await b.eval(`localStorage.setItem('gitarc_lang','en')`); await b.goto(url); };
 const visible = (sel) => `(()=>{const e=document.querySelector(${JSON.stringify(sel)}); if(!e) return false; const r=e.getBoundingClientRect(); const c=getComputedStyle(e); return !e.hidden && c.display!=='none' && c.visibility!=='hidden' && r.width>0 && r.height>0;})()`;
 const hidden = (sel) => `(()=>{const e=document.querySelector(${JSON.stringify(sel)}); return !e || e.hidden || getComputedStyle(e).display==='none';})()`;
 const click = (sel) => b.eval(`(()=>{const e=document.querySelector(${JSON.stringify(sel)}); if(!e) throw new Error('bulunamadı: ${sel}'); e.click(); return true;})()`);
@@ -44,12 +46,21 @@ try {
   await step('konsolda hata yok', async () => noConsoleErrors());
 
   console.log('Demo (-repo sim):');
-  await b.goto(simUrl);
+  await forceEnglish(simUrl);
   await step('DEMO şeridi görünür', async () => {
     await expect(`document.body.classList.contains('demo-mode')`, 'gövdede demo-mode sınıfı yok');
     await expect(visible('#demo-banner'), 'DEMO şeridi görünmüyor');
   });
   await step('tuvalde dallar çizilir', async () => expect(`document.querySelectorAll('#rail-svg .fo-capsule').length > 2`, 'kapsül çizilmedi'));
+  await step('dil düğmesi: EN kipinde t()’den geçmeyen Türkçe ipuçları çevrilir, TR’ye dönünce özgün metin geri gelir', async () => {
+    const start = await b.eval(`document.documentElement.lang`);
+    if (start !== 'en') await click('#btn-lang');
+    await expect(`document.getElementById('btn-queue').title.startsWith('Publish &') && document.getElementById('btn-release').title.startsWith('Release Studio')`, 'EN kipinde üst çubuk ipuçları çevrilmedi');
+    await expect(`!/[çğıöşüÇĞİÖŞÜ]/.test(document.getElementById('btn-add-project').title)`, 'EN kipinde Türkçe ipucu kaldı');
+    await click('#btn-lang');
+    await expect(`document.getElementById('btn-release').title.includes('Stüdyosu')`, 'TR’ye dönünce özgün Türkçe ipucu geri gelmedi');
+    if (start === 'en') await click('#btn-lang');
+  });
   await step('Kokpit Turu açılır, ilerler, kapanır', async () => {
     await click('#btn-start-tour');
     await expect(visible('#tour-card'), 'tur kartı açılmadı');
@@ -244,7 +255,7 @@ try {
     await b.eval(`(async () => { const api = await import('/modules/api.js'); const plan = await api.apiCall('/api/repo/protection/plan', 'POST', { profile: 'ci', checks: ['test'] }); await api.apiCall('/api/repo/protect', 'POST', { profile: 'ci', checks: ['test'], confirm: plan.fingerprint }); await api.apiCall('/api/branch/fix-ci', 'POST', { branchId: 'br-open-422' }); })()`);
     await b.eval(refresh);
     const card = `[...document.querySelectorAll('.fo-capsule')].find((f) => f.textContent.includes('#422') && f.querySelector('[data-act="merge"]'))`;
-    await expect(`!!(${card}) && ${card}.querySelector('[data-act="merge"]').textContent.includes('Güncelle')`, 'geride kalan PR için "Güncelle & Birleştir" düğmesi yok');
+    await expect(`!!(${card}) && /Güncelle|Update/.test(${card}.querySelector('[data-act="merge"]').textContent)`, 'geride kalan PR için "Güncelle & Birleştir" düğmesi yok');
     await b.eval(`${card}.querySelector('[data-act="merge"]').click()`);
     await expect(visible('#queue-modal'), 'Güncelle & Birleştir kuyruk penceresini açmadı');
     await expect(`!!document.querySelector('#queue-run .queue-run-confirm') && /(1 PR|1 PR sırayla işlenecek)/.test(document.querySelector('#queue-run').textContent)`, 'yalnızca bu PR için koşu planı/onay düğmesi görünmedi');

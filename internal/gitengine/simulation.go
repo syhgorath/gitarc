@@ -382,6 +382,7 @@ func (m *Manager) Snapshot() (model.CockpitSnapshot, error) {
 	m.mu.RLock()
 	snap.Repo.TeamMode = m.teamMode
 	snap.Repo.AppVersion = AppVersion
+	snap.Repo.SourceBuild, snap.Repo.BuildRev = IsSourceBuild(), BuildRevision()
 	snap.Repo.ExecPath = executablePath()
 	snap.Repo.LatestVersion = m.latestVer
 	snap.Repo.UpdateAvailable = m.updateAvail
@@ -1240,6 +1241,7 @@ func (m *Manager) buildSimSnapshotLocked(opts []model.RepoOption) model.CockpitS
 	repoMeta.MainCI = simMainCI(repoMeta, nodes)
 	repoMeta.TeamMode = m.teamMode
 	repoMeta.AppVersion = AppVersion
+	repoMeta.SourceBuild, repoMeta.BuildRev = IsSourceBuild(), BuildRevision()
 	repoMeta.LatestVersion = m.latestVer
 	repoMeta.UpdateAvailable = m.updateAvail
 	if repoMeta.ProtectionState == "" {
@@ -1336,11 +1338,13 @@ func simMainCI(meta model.RepoMeta, nodes []model.CommitNode) *model.MainCIStatu
 func (m *Manager) noProjectSnapshotLocked(opts []model.RepoOption) model.CockpitSnapshot {
 	return model.CockpitSnapshot{
 		Repo: model.RepoMeta{
-			ID:         "none",
-			Mode:       "none",
-			Name:       "Proje yok",
-			TeamMode:   m.teamMode,
-			AppVersion: AppVersion,
+			ID:          "none",
+			Mode:        "none",
+			Name:        "Proje yok",
+			TeamMode:    m.teamMode,
+			AppVersion:  AppVersion,
+			SourceBuild: IsSourceBuild(),
+			BuildRev:    BuildRevision(),
 		},
 		Repos:       opts,
 		Nodes:       []model.CommitNode{},
