@@ -1,0 +1,10 @@
+{
+  "release": {
+    "mode": "run_script",
+    "script": "./scripts/release.sh",
+    "params": [
+      { "key": "CHANNEL", "label": "npm dist-tag", "type": "text", "default": "latest" },
+      { "key": "DRY_RUN", "label": "Deneme (npm publish --dry-run)", "type": "boolean", "default": "true" }
+    ]
+  }
+}
