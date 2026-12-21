@@ -218,6 +218,8 @@ Arayüzdeki `🔌 MCP` düğmesi yapılandırmayı (çalışan GitArc ikilisinin
 | `gitarc_queue_run_stop` | Çalışan koşuyu durdurur (her zaman serbest; güvenliği artırır) |
 | `gitarc_conflict_plan` | Bir daldaki çakışmayı salt okunur inceler: dosyalar, çakışma metni, stratejiler, riskler (salt okunur) |
 | `gitarc_resolve_conflict` | İzole worktree içinde doğrulamalı çakışma çözümü; yerel dalı günceller ve dalı uzağa **push eder**. **Varsayılan KAPALI**: yalnızca sunucu `GITARC_MCP_ALLOW_RESOLVE=1` ile başlatılırsa çalışır ve plandan alınan `fingerprint` ister |
+| `gitarc_release_plan` | Bir release'in planı (salt okunur): kanallar, önerilen sürüm, adımlar, engeller, uyarılar ve `fingerprint`. Kararlı kanal (`main`) düz sürüm, diğer kanallar kanal adıyla ön-sürüm (`v1.2.3-beta.1`) üretir |
+| `gitarc_release_apply` | Planı uygular: etiketi atar ve uzağa iter, GitHub Release açar ya da release betiğini çalıştırır. **Varsayılan KAPALI** (`GITARC_MCP_ALLOW_RELEASE=1`), plan `fingerprint`'i ister |
 | `gitarc_propose_commit` | Commit & PR öneri kartı (arayüzde onay bekler, doğrudan commit etmez) |
 | `gitarc_cleanup_candidates` | Temizlenebilir birleşmiş/silinmiş dallar ve kanıtları (silmez). Arayüzdeki 🧹 ile aynı kural: uzun ömürlü dallar (develop, release/*) ve yalnızca PR geçmişinde kalan (ne yerelde ne uzakta olan) adlar aday sayılmaz |
 | `gitarc_scan_secrets` | API anahtarı, özel anahtar, `.env` ve kişisel yol taraması |

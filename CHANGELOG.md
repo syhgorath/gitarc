@@ -4,6 +4,11 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+### Eklenenler
+- **MCP'ye release araçları eklendi (`gitarc_release_plan`, `gitarc_release_apply`):** yapay zekâ ajanları artık Release Stüdyosu'nun planını (kanallar, önerilen sürüm, engeller, uyarılar) salt okunur görebilir. Yayınlama (`gitarc_release_apply`: etiket + push + GitHub Release ya da release betiği) geri alınması zor olduğu için varsayılan KAPALIDIR (`GITARC_MCP_ALLOW_RELEASE=1`) ve plan parmak izi ister; kanal seçilebilir (main = kararlı, diğerleri ön-sürüm). MCP araç sayısı 23 → 25.
+
+## [0.10.18] - 2026-12-21
+
 ### Düzeltilenler
 - **`.gitignore` artık `.update-backup/` yedek klasörünü yok sayıyor:** kendi kendini güncelleyen ikilinin bıraktığı yedek klasörü `git status`'ta kirli dosya gibi görünmesin.
 - **`.gitignore` artık `.update-backup/` yedek klasörünü yok sayıyor ve `AGENTS.md` / `HANDOVER.md` dokümanları `v0.10.17` mimarisiyle güncellendi:** Self-update yedeği artık çalışma alanında sahte `1 dosya bekliyor` uyarısı üretmez.
