@@ -987,6 +987,7 @@ func listPrompts() []promptDefinition {
 			Description: "GitArc çoklu kanal (main/beta/develop), özyinelemeli Merge Kuyruğu, 4 adımlı Release boru hattı ve Zero-Touch güvenlik kuralları rehberi.",
 		},
 	}
+	out = append(out, promptDefinition{Name: i18nFixPromptName, Description: i18nFixPromptDescription})
 	for _, s := range skills.All() {
 		out = append(out, promptDefinition{Name: s.Name, Description: s.Description})
 	}
@@ -1001,6 +1002,17 @@ func getPrompt(name string) (map[string]any, bool) {
 				{
 					"role":    "user",
 					"content": map[string]any{"type": "text", "text": mcpServerInstructions()},
+				},
+			},
+		}, true
+	}
+	if name == i18nFixPromptName {
+		return map[string]any{
+			"description": i18nFixPromptDescription,
+			"messages": []map[string]any{
+				{
+					"role":    "user",
+					"content": map[string]any{"type": "text", "text": i18nFixPromptText},
 				},
 			},
 		}, true

@@ -10,6 +10,8 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ### Belgeler
 - **CHANGELOG sürüm başlıkları tamamlandı:** `0.10.1`, `0.10.2`, `0.10.4`, `0.10.5`, `0.10.7`, `0.10.13` ve `0.10.14` başlıkları yoktu; arşiv PR'ları o sırada `[Yayımlanmamış]`ta duran her maddeyi tek başlığa topladığı için bazı maddeler yanlış sürümün altındaydı. Her madde artık onu İLK içeren `v*` etiketinin başlığı altında (hiçbir madde eklenmedi/silinmedi/yeniden yazılmadı; `0.10.12` etiketine ait madde yok).
+### Eklenenler
+- **MCP prompt `gitarc-i18n-surum-duzeltme`:** `prompts/list` artık yerel bir düzeltme görevi de sunar (İngilizce arayüzde kalan Türkçe metinler, kaynaktan derlemede yanıltıcı `v0.10.0` sürüm çipi, eksik CHANGELOG sürüm başlıkları). Herhangi bir AI aracı `prompts/get` ile alıp ayrı worktree'de uygulayabilir; yalnızca prompt metnidir, hiçbir şeyi kendiliğinden çalıştırmaz (`internal/mcp/prompts_i18n_fix.go`, `TestMCPPromptsListAndGetI18nFix`).
 
 ## [0.10.17] - 2026-12-20
 
