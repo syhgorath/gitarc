@@ -1005,7 +1005,9 @@
         sim.branches = next;
         return recompute();
       },
-      releasePlan(version, action) {
+      releasePlan(version, action, channel) {
+        // Çevrimdışı demoda kanal yok (Go sim motoruyla aynı kural): kanal istenirse bilinmeyen sayılır.
+        if (String(channel || '').trim()) throw new Error(`bilinmeyen release kanalı: "${channel}"`);
         const latestTag = `v${sim.repo.appVersion || '0.10.0'}`;
         const m = /^v(\d+)\.(\d+)\.(\d+)/.exec(latestTag);
         const maj = m ? Number(m[1]) : 0; const min = m ? Number(m[2]) : 10; const pat = m ? Number(m[3]) : 0;
@@ -1035,8 +1037,8 @@
         sim.releaseConfig = { ...(config || {}) };
         return this.releasePlan('', 'run_script');
       },
-      applyRelease(version, action, notes, confirm) {
-        const plan = this.releasePlan(version, action);
+      applyRelease(version, action, notes, confirm, params, channel) {
+        const plan = this.releasePlan(version, action, channel);
         if (!plan.ready) throw new Error(`release uygulanamaz: ${plan.blockers.join('; ')}`);
         if (!confirm || confirm !== plan.fingerprint) throw new Error('release planı değişti veya onaylanmadı');
         return { ok: true, version: plan.version, action: plan.action, tag: plan.version, parsedSteps: ['Plan doğrulandı', `${plan.version} yayınlandı`], message: `✓ Demo: ${plan.version} (${plan.action}) simüle edildi`, snapshot: recompute() };

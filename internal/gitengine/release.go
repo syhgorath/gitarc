@@ -20,6 +20,8 @@ import (
 var (
 	reReleaseSemVer = regexp.MustCompile(`^v([0-9]+)\.([0-9]+)\.([0-9]+)(?:-[0-9A-Za-z.-]+)?$`)
 	reParamKey      = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,40}$`)
+	// reReleaseSemVerCapture: çekirdek sürüm + isteğe bağlı ön-sürüm (4. grup).
+	reReleaseSemVerCapture = regexp.MustCompile(`^v([0-9]+)\.([0-9]+)\.([0-9]+)(?:-([0-9A-Za-z.-]+))?$`)
 )
 
 // validateReleaseVersion strictly accepts SemVer tags like `v0.10.1` or `v1.2.0-rc.1`.
@@ -255,7 +257,7 @@ func (m *Manager) SaveReleaseConfig(cfg model.ReleaseConfig) (model.ReleasePlan,
 
 	live, ok := m.activeLiveRepo()
 	if !ok {
-		return m.releasePlanSim("", "run_script")
+		return m.releasePlanSim("", "run_script", "")
 	}
 	if cfg.Changelog != "" {
 		if _, err := SafeRepoPath(live.path, cfg.Changelog); err != nil {
@@ -281,7 +283,7 @@ func (m *Manager) SaveReleaseConfig(cfg model.ReleaseConfig) (model.ReleasePlan,
 		return model.ReleasePlan{}, fmt.Errorf(".gitarc.json yazılamadı: %w", err)
 	}
 	m.recordLog("ok", "Release Ayarı", cfg.Script, ".gitarc.json güncellendi", "")
-	return m.releasePlanLive(live, "", "run_script")
+	return m.releasePlanLive(live, "", "run_script", "")
 }
 
 // resolveRepoScript ensures a configured release script stays strictly inside repoPath (including symlinks).
@@ -374,16 +376,22 @@ func releaseFingerprint(headSHA, version, action, script string) string {
 
 // ReleasePlan builds a read-only release preview with fingerprint confirmation.
 func (m *Manager) ReleasePlan(version, action string) (model.ReleasePlan, error) {
+	return m.ReleasePlanChannel(version, action, "")
+}
+
+// ReleasePlanChannel: channel == "" eski davranıştır (bulunulan HEAD'den kes). Dolu kanal adı, sürümü o kanalın
+// uzaktaki ucuna keser; bulunulan dal, omurga ve kirli dosyalar bu karara karışmaz.
+func (m *Manager) ReleasePlanChannel(version, action, channel string) (model.ReleasePlan, error) {
 	if m.NoProject() {
 		return model.ReleasePlan{}, fmt.Errorf("henüz açık bir proje yok")
 	}
 	if live, ok := m.activeLiveRepo(); ok {
-		return m.releasePlanLive(live, version, action)
+		return m.releasePlanLive(live, version, action, channel)
 	}
-	return m.releasePlanSim(version, action)
+	return m.releasePlanSim(version, action, channel)
 }
 
-func (m *Manager) releasePlanLive(live *repoEntry, version, action string) (model.ReleasePlan, error) {
+func (m *Manager) releasePlanLive(live *repoEntry, version, action, channel string) (model.ReleasePlan, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
@@ -405,10 +413,37 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action string) (mode
 		defBranch = "main"
 	}
 
+	remote := strings.TrimSpace(snap.Repo.RemoteName)
+	if remote == "" {
+		remote = "origin"
+	}
+	channels, stableCh := releaseChannels(ctx, live.path, remote, defBranch)
+	var sel *model.ReleaseChannel
+	if ch := strings.TrimSpace(channel); ch != "" {
+		for i := range channels {
+			if channels[i].Name == ch {
+				sel = &channels[i]
+			}
+		}
+		if sel == nil {
+			return model.ReleasePlan{}, fmt.Errorf("bilinmeyen release kanalı: %q", ch)
+		}
+	}
+
 	patch, minor, major := bumpSemVer(latestTag)
+	tipFull := ""
+	tipFromRemote := false
+	if sel != nil {
+		tags := listReleaseTags(ctx, live.path)
+		latestTag = latestStableTag(tags)
+		patch, minor, major = channelBumps(tags, sel.Suffix, sel.Stable)
+		tipFull, tipFromRemote, _ = channelTip(ctx, live.path, remote, sel.Name)
+	}
 	ver := strings.TrimSpace(version)
 	if ver == "" {
-		if pre := preReleaseTagForBranch(curBranch, defBranch); pre != "" {
+		if sel != nil {
+			ver = patch
+		} else if pre := preReleaseTagForBranch(curBranch, defBranch); pre != "" {
 			ver = patch + "-" + pre + ".1"
 		} else {
 			ver = patch
@@ -416,7 +451,9 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action string) (mode
 	}
 
 	headSHA := ""
-	if out, _, err := runCmd(ctx, live.path, "git", "rev-parse", "--short=7", "HEAD"); err == nil {
+	if sel != nil {
+		headSHA = shortSHA(tipFull)
+	} else if out, _, err := runCmd(ctx, live.path, "git", "rev-parse", "--short=7", "HEAD"); err == nil {
 		headSHA = strings.TrimSpace(out)
 	}
 
@@ -429,10 +466,17 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action string) (mode
 	if raw, err := os.ReadFile(filepath.Join(live.path, changelogName)); err == nil {
 		notes = extractChangelogUnreleased(string(raw))
 	}
+	if sel != nil && !sel.Stable {
+		notes = "" // ön-sürüm notları kararlı sürümün CHANGELOG'undan değil, kanalın commit'lerinden gelir
+	}
 	if notes == "" {
-		rng := "HEAD"
+		end := "HEAD"
+		if sel != nil {
+			end = tipFull
+		}
+		rng := end
 		if latestTag != "" {
-			rng = latestTag + "..HEAD"
+			rng = latestTag + ".." + end
 		}
 		if out, _, err := runCmd(ctx, live.path, "git", "log", rng, "--oneline", "-n", "25"); err == nil {
 			notes = strings.TrimSpace(out)
@@ -455,6 +499,14 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action string) (mode
 		Notes:             notes,
 		Config:            cfg,
 		DiscoveredScripts: discoverRepoScripts(live.path),
+		Channels:          channels,
+		StableChannel:     stableCh,
+	}
+	if sel != nil {
+		plan.Channel = sel.Name
+		plan.TipSHA = tipFull
+		plan.Prerelease = !sel.Stable
+		plan.HeadClean = true // kanal ucu çalışma klasöründen bağımsızdır
 	}
 	if snap.Repo.MainCI != nil {
 		plan.MainCIState = snap.Repo.MainCI.State
@@ -470,13 +522,31 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action string) (mode
 	if m.IsTeamMode() {
 		plan.Blockers = append(plan.Blockers, "Team Server modunda release oluşturma kapalıdır")
 	}
-	if !headClean {
+	if !headClean && sel == nil {
 		plan.Blockers = append(plan.Blockers, fmt.Sprintf("Çalışma alanında %d kaydedilmemiş dosya var; önce commit veya temizlik yapın", snap.Repo.DirtyCount))
 	}
 	if headSHA == "" {
 		plan.Blockers = append(plan.Blockers, "Depoda henüz commit yok")
 	}
-	if curBranch != "" && curBranch != defBranch {
+	if sel != nil {
+		if !sel.Stable && !strings.Contains(ver, "-") {
+			plan.Blockers = append(plan.Blockers, fmt.Sprintf("'%s' ön-sürüm kanalıdır; kararlı sürüm (%s) kesilemez. Örn: %s", sel.Name, ver, patch))
+		}
+		if !sel.Stable && act == "release_pr" {
+			plan.Blockers = append(plan.Blockers, "Release PR (CHANGELOG) yalnızca kararlı kanal içindir")
+		}
+		if tipFull == "" {
+			plan.Blockers = append(plan.Blockers, fmt.Sprintf("'%s' kanalının ucu bulunamadı", sel.Name))
+		}
+		if !tipFromRemote {
+			plan.Warnings = append(plan.Warnings, fmt.Sprintf("'%s' kanalı uzakta bulunamadı; yerel dalın ucu kullanılacak", sel.Name))
+		} else if n := channelUnpushed(ctx, live.path, remote, sel.Name); n > 0 {
+			plan.Warnings = append(plan.Warnings, fmt.Sprintf("Yerel '%s' dalında pushlanmamış %d commit var; etiket yalnızca uzaktaki uca (%s) konur.", sel.Name, n, shortSHA(tipFull)))
+		}
+		if !sel.Stable {
+			plan.Warnings = append(plan.Warnings, fmt.Sprintf("Ön-sürüm (%s) '%s' kanalının ucundan oluşturulacak; kararlı kanalı etkilemez. Bu kanalın CI durumu denetlenmedi.", ver, sel.Name))
+		}
+	} else if curBranch != "" && curBranch != defBranch {
 		if !strings.Contains(ver, "-") {
 			pre := preReleaseTagForBranch(curBranch, defBranch)
 			if pre == "" {
@@ -487,16 +557,23 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action string) (mode
 			plan.Warnings = append(plan.Warnings, fmt.Sprintf("Ön-sürüm (%s) '%s' dalından oluşturulacak; Stable kanalını etkilemez.", ver, curBranch))
 		}
 	}
-	if blocker, warn := releaseMainCIGate(act, plan.MainCIState, defBranch); blocker != "" {
-		plan.Blockers = append(plan.Blockers, blocker)
-	} else if warn != "" {
-		plan.Warnings = append(plan.Warnings, warn)
+	// Ana dal CI kapısı yalnızca ana dalı (kararlı kanalı) yayınlarken anlamlıdır.
+	if sel == nil || (sel.Stable && sel.Name == defBranch) {
+		if blocker, warn := releaseMainCIGate(act, plan.MainCIState, defBranch); blocker != "" {
+			plan.Blockers = append(plan.Blockers, blocker)
+		} else if warn != "" {
+			plan.Warnings = append(plan.Warnings, warn)
+		}
 	}
 
+	tagTarget := ""
+	if sel != nil {
+		tagTarget = " " + shortSHA(tipFull)
+	}
 	switch act {
 	case "tag_release":
 		plan.Steps = []string{
-			fmt.Sprintf("git tag -a %s -m \"Release %s\"", ver, ver),
+			fmt.Sprintf("git tag -a %s -m \"Release %s\"%s", ver, ver, tagTarget),
 			fmt.Sprintf("git push origin %s", ver),
 			fmt.Sprintf("gh release create %s (GitHub uzak deposu ve gh varsa)", ver),
 		}
@@ -507,7 +584,17 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action string) (mode
 			fmt.Sprintf("git push -u origin release/%s + gh pr create", ver),
 		}
 	case "run_script":
-		if _, err := resolveRepoScript(live.path, cfg.Script); err != nil {
+		if sel != nil {
+			if strings.TrimSpace(cfg.Script) == "" {
+				plan.Blockers = append(plan.Blockers, ".gitarc.json içinde release.script tanımlı değil")
+			} else if tipFull != "" && !scriptInCommit(ctx, live.path, tipFull, cfg.Script) {
+				plan.Blockers = append(plan.Blockers, fmt.Sprintf("%q betiği '%s' kanalının ucunda yok; betik kanalın ucunda (izole klasörde) koşar. Önce betiği o kanala birleştirin", cfg.Script, sel.Name))
+			} else {
+				plan.Steps = []string{
+					fmt.Sprintf("İzole klasörde (%s ucu %s) GITARC_RELEASE_VERSION=%s GITARC_RELEASE_CHANNEL=%s %s", sel.Name, shortSHA(tipFull), ver, sel.Name, cfg.Script),
+				}
+			}
+		} else if _, err := resolveRepoScript(live.path, cfg.Script); err != nil {
 			plan.Blockers = append(plan.Blockers, err.Error())
 		} else {
 			plan.Steps = []string{
@@ -518,12 +605,16 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action string) (mode
 
 	plan.Ready = len(plan.Blockers) == 0
 	if plan.Ready {
-		plan.Fingerprint = releaseFingerprint(headSHA, ver, act, cfg.Script)
+		fpHead := headSHA
+		if sel != nil {
+			fpHead = sel.Name + "@" + tipFull
+		}
+		plan.Fingerprint = releaseFingerprint(fpHead, ver, act, cfg.Script)
 	}
 	return plan, nil
 }
 
-func (m *Manager) releasePlanSim(version, action string) (model.ReleasePlan, error) {
+func (m *Manager) releasePlanSim(version, action, channel string) (model.ReleasePlan, error) {
 	snap, err := m.Snapshot()
 	if err != nil {
 		return model.ReleasePlan{}, err
@@ -540,7 +631,43 @@ func (m *Manager) releasePlanSim(version, action string) (model.ReleasePlan, err
 	if len(snap.Nodes) > 0 {
 		headSHA = snap.Nodes[len(snap.Nodes)-1].ShortSHA
 	}
+	var simChannels []model.ReleaseChannel
+	stableName := snap.Repo.DefaultBranch
+	if stableName == "" {
+		stableName = "main"
+	}
+	for _, tr := range snap.Repo.Tracks {
+		ch := model.ReleaseChannel{Name: tr.Name, Stable: tr.Name == stableName}
+		if !ch.Stable {
+			ch.Suffix = channelSuffix(tr.Name)
+		}
+		simChannels = append(simChannels, ch)
+	}
+	if len(simChannels) < 2 {
+		simChannels = nil
+	}
+	selChannel := ""
+	prerelease := false
+	if c := strings.TrimSpace(channel); c != "" {
+		for _, ch := range simChannels {
+			if ch.Name == c {
+				selChannel = c
+				prerelease = !ch.Stable
+				if prerelease && strings.TrimSpace(version) == "" {
+					ver = fmt.Sprintf("%s-%s.1", patch, ch.Suffix)
+					patch = ver
+				}
+			}
+		}
+		if selChannel == "" {
+			return model.ReleasePlan{}, fmt.Errorf("bilinmeyen release kanalı: %q", c)
+		}
+	}
 	plan := model.ReleasePlan{
+		Channels:       simChannels,
+		StableChannel:  stableName,
+		Channel:        selChannel,
+		Prerelease:     prerelease,
 		Mode:           "simulation",
 		DefaultBranch:  snap.Repo.DefaultBranch,
 		CurrentBranch:  snap.Repo.DefaultBranch,
@@ -562,19 +689,42 @@ func (m *Manager) releasePlanSim(version, action string) (model.ReleasePlan, err
 	if err := validateReleaseVersion(ver); err != nil {
 		plan.Blockers = append(plan.Blockers, err.Error())
 	}
+	if prerelease && !strings.Contains(ver, "-") {
+		plan.Blockers = append(plan.Blockers, fmt.Sprintf("'%s' ön-sürüm kanalıdır; kararlı sürüm (%s) kesilemez", selChannel, ver))
+	}
 	if act == "run_script" {
 		plan.Blockers = append(plan.Blockers, ".gitarc.json içinde release.script tanımlı değil (demo)")
 	}
 	plan.Ready = len(plan.Blockers) == 0
 	if plan.Ready {
-		plan.Fingerprint = releaseFingerprint(headSHA, ver, act, cfg.Script)
+		plan.Fingerprint = releaseFingerprint(headSHA+"|"+selChannel, ver, act, cfg.Script)
 	}
 	return plan, nil
 }
 
 // ApplyRelease executes the planned release action after verifying the plan fingerprint.
 func (m *Manager) ApplyRelease(version, action, notes, confirm string, paramValues map[string]string) (model.ReleaseResult, error) {
-	plan, err := m.ReleasePlan(version, action)
+	return m.ApplyReleaseChannel(version, action, notes, confirm, "", paramValues)
+}
+
+// ApplyReleaseChannel: kanal modunda önce kanalın uzaktaki ucu tazelenir (eski uca etiket konmasın);
+// uç değiştiyse plan parmak izi tutmaz ve uygulama reddedilir.
+func (m *Manager) ApplyReleaseChannel(version, action, notes, confirm, channel string, paramValues map[string]string) (model.ReleaseResult, error) {
+	if ch := strings.TrimSpace(channel); ch != "" {
+		if live, ok := m.activeLiveRepo(); ok {
+			fctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			remote := "origin"
+			if snap, err := m.Snapshot(); err == nil && strings.TrimSpace(snap.Repo.RemoteName) != "" {
+				remote = strings.TrimSpace(snap.Repo.RemoteName)
+			}
+			err := fetchChannelTip(fctx, live.path, remote, ch)
+			cancel()
+			if err != nil {
+				return model.ReleaseResult{}, err
+			}
+		}
+	}
+	plan, err := m.ReleasePlanChannel(version, action, channel)
 	if err != nil {
 		return model.ReleaseResult{}, err
 	}
@@ -637,7 +787,11 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 	switch plan.Action {
 	case "tag_release":
 		m.addReleaseStep("git tag -a "+plan.Version+" oluşturuluyor", "running")
-		if out, _, err := runCmd(ctx, live.path, "git", "tag", "-a", plan.Version, "-m", "Release "+plan.Version); err != nil {
+		tagArgs := []string{"tag", "-a", plan.Version, "-m", "Release " + plan.Version}
+		if plan.Channel != "" && plan.TipSHA != "" {
+			tagArgs = append(tagArgs, plan.TipSHA) // kanalın ucu; HEAD değil
+		}
+		if out, _, err := runCmd(ctx, live.path, "git", tagArgs...); err != nil {
 			m.recordLog("error", "Release", plan.Version, "Tag oluşturulamadı", strings.TrimSpace(out))
 			return model.ReleaseResult{}, fmt.Errorf("tag oluşturulamadı: %s", strings.TrimSpace(out))
 		}
@@ -660,6 +814,9 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 		if hasGH {
 			m.addReleaseStep("GitHub Release "+plan.Version+" oluşturuluyor", "running")
 			args := []string{"release", "create", plan.Version, "--title", plan.Version, "--notes", notes}
+			if plan.Prerelease || strings.Contains(plan.Version, "-") {
+				args = append(args, "--prerelease", "--latest=false") // ön-sürüm "Latest" olmaz
+			}
 			out, _, err := runGH(ctx, live.path, remoteName, args...)
 			if err != nil {
 				m.recordLog("error", "Release", plan.Version, "GitHub Release açılamadı", strings.TrimSpace(out))
@@ -671,7 +828,7 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 			parsedSteps = append(parsedSteps, "GitHub Release "+plan.Version+" yayınlandı")
 		}
 		m.addReleaseStep("CHANGELOG arşiv PR'ı kontrol ediliyor", "running")
-		if step, line := autoArchiveChangelogPR(ctx, live.path, remoteName, hasOrigin, hasGH, plan); step != "" {
+		if step, line := archiveChangelogUnlessPrerelease(ctx, live.path, remoteName, hasOrigin, hasGH, plan); step != "" {
 			parsedSteps = append(parsedSteps, step)
 			m.addReleaseStep(step, "ok")
 			if line != "" {
@@ -768,17 +925,34 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 		}, nil
 
 	case "run_script":
-		scriptAbs, err := resolveRepoScript(live.path, plan.Config.Script)
+		runDir := live.path
+		if plan.Channel != "" {
+			// Kanal modu: betik kullanıcının klasöründe değil, kanalın ucunda açılan izole (detached) klasörde koşar.
+			m.addReleaseStep("Kanal ucu ("+plan.Channel+" "+shortSHA(plan.TipSHA)+") için izole klasör açılıyor", "running")
+			wt, cleanup, werr := addChannelWorktree(ctx, live.path, plan.TipSHA)
+			if werr != nil {
+				return model.ReleaseResult{}, werr
+			}
+			defer cleanup()
+			runDir = wt
+		}
+		scriptAbs, err := resolveRepoScript(runDir, plan.Config.Script)
 		if err != nil {
 			return model.ReleaseResult{}, err
 		}
 		cmd := exec.CommandContext(ctx, scriptAbs, plan.Version)
-		cmd.Dir = live.path
+		cmd.Dir = runDir
 		env := append(os.Environ(),
 			"GITARC_RELEASE_VERSION="+plan.Version,
 			"GITARC_RELEASE_NOTES="+notes,
 			"GITARC_DEFAULT_BRANCH="+plan.DefaultBranch,
 		)
+		if plan.Channel != "" {
+			env = append(env,
+				"GITARC_RELEASE_CHANNEL="+plan.Channel,
+				"GITARC_RELEASE_PRERELEASE="+strconv.FormatBool(plan.Prerelease),
+			)
+		}
 		// Sadece .gitarc.json içinde beyan edilen güvenli parametre anahtarları iletilir (key allowlist + güvenlik filtresi).
 		for _, p := range plan.Config.Params {
 			if isForbiddenReleaseEnvKey(p.Key) {
@@ -803,7 +977,7 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 		parsedSteps := parseReleaseSteps(outStr)
 		if !isDry {
 			m.addReleaseStep("CHANGELOG arşiv PR'ı hazırlanıyor", "running")
-			if step, line := autoArchiveChangelogPR(ctx, live.path, remoteName, hasOrigin, hasGH, plan); step != "" {
+			if step, line := archiveChangelogUnlessPrerelease(ctx, live.path, remoteName, hasOrigin, hasGH, plan); step != "" {
 				parsedSteps = append(parsedSteps, step)
 				m.addReleaseStep(step, "ok")
 				if line != "" {
@@ -832,6 +1006,15 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 	}
 
 	return model.ReleaseResult{}, fmt.Errorf("desteklenmeyen release eylemi: %q", plan.Action)
+}
+
+// archiveChangelogUnlessPrerelease: CHANGELOG arşiv PR'ı yalnızca kararlı sürümler içindir;
+// ön-sürüm (v1.2.3-beta.1) [Yayımlanmamış] bölümünü tarihlemez.
+func archiveChangelogUnlessPrerelease(ctx context.Context, repoPath, remoteName string, hasOrigin, hasGH bool, plan model.ReleasePlan) (string, string) {
+	if plan.Prerelease || strings.Contains(plan.Version, "-") {
+		return "", ""
+	}
+	return autoArchiveChangelogPR(ctx, repoPath, remoteName, hasOrigin, hasGH, plan)
 }
 
 func isDryRunRelease(params []model.ReleaseParam, values map[string]string) bool {
