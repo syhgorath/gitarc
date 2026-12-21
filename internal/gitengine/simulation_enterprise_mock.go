@@ -552,6 +552,8 @@ autoscaling:
 			BranchProtected:   true,
 			ProtectionSummary: "Korumalı (PR Zorunlu + 2 Onay + Strict CI + Force-Push Kilitli)",
 			AppVersion:        AppVersion,
+			SourceBuild:       IsSourceBuild(),
+			BuildRev:          BuildRevision(),
 		},
 		nodes:    nodes,
 		branches: branches,

@@ -50,6 +50,15 @@ try {
     await expect(visible('#demo-banner'), 'DEMO şeridi görünmüyor');
   });
   await step('tuvalde dallar çizilir', async () => expect(`document.querySelectorAll('#rail-svg .fo-capsule').length > 2`, 'kapsül çizilmedi'));
+  await step('dil düğmesi: EN kipinde t()’den geçmeyen Türkçe ipuçları çevrilir, TR’ye dönünce özgün metin geri gelir', async () => {
+    const start = await b.eval(`document.documentElement.lang`);
+    if (start !== 'en') await click('#btn-lang');
+    await expect(`document.getElementById('btn-queue').title.startsWith('Publish &') && document.getElementById('btn-release').title.startsWith('Release Studio')`, 'EN kipinde üst çubuk ipuçları çevrilmedi');
+    await expect(`!/[çğıöşüÇĞİÖŞÜ]/.test(document.getElementById('btn-add-project').title)`, 'EN kipinde Türkçe ipucu kaldı');
+    await click('#btn-lang');
+    await expect(`document.getElementById('btn-release').title.includes('Stüdyosu')`, 'TR’ye dönünce özgün Türkçe ipucu geri gelmedi');
+    if (start === 'en') await click('#btn-lang');
+  });
   await step('Kokpit Turu açılır, ilerler, kapanır', async () => {
     await click('#btn-start-tour');
     await expect(visible('#tour-card'), 'tur kartı açılmadı');

@@ -27,6 +27,7 @@ export function modeView(repo, offline = false) {
 // görüntüdeki son bilinen değerler). Denetim hiç yapılmadıysa "güncel" DENMEZ: "henüz denetlenmedi".
 export function updateStatusText(repo, res = null) {
   const cur = res?.currentVersion || repo?.appVersion || '';
+  if (res?.sourceBuild || (!res && repo?.sourceBuild)) return `dev${(res?.buildRev || repo?.buildRev) ? ` · ${res?.buildRev || repo.buildRev}` : ''} · ${t('upd.sourceBuild')}`;
   if (res?.checkError) return `Denetlenemedi (ağ/erişim): ${res.checkError}`;
   const latest = res?.latestVersion || repo?.latestVersion || '';
   const avail = res ? Boolean(res.updateAvailable) : Boolean(repo?.updateAvailable);
@@ -46,6 +47,9 @@ export function updateActionModel(res) {
 }
 
 export function versionView(repo) {
+  if (repo.sourceBuild) { // kaynaktan derlenmiş: sürüm numarası gerçeği yansıtmaz → "dev · <sha>", güncelleme önerisi yok
+    return { text: `dev${repo.buildRev ? ` · ${repo.buildRev}` : ''}${repo.teamMode ? ' · TEAM' : ''}`, className: 'btn mono ghost' };
+  }
   const text = `v${repo.appVersion || '0.10.0'}${repo.teamMode ? ' · TEAM' : ''}${repo.updateAvailable ? ' ⬆ Güncelle' : ''}`;
   return { text, className: `btn mono ${repo.updateAvailable ? 'warn' : 'ghost'}` };
 }

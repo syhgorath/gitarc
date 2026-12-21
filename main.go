@@ -224,8 +224,9 @@ func (a *App) root(static http.Handler) http.Handler {
 		// release ikilisindeki gerçek AppVersion değerini doğrudan ilk HTML yanıtına bas.
 		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
 			if raw, err := webFS.ReadFile("web/index.html"); err == nil {
-				body := strings.ReplaceAll(string(raw), ">v0.10.0</button>", ">v"+gitengine.AppVersion+"</button>")
-				body = strings.ReplaceAll(body, "Mevcut sürüm: v0.10.0", "Mevcut sürüm: v"+gitengine.AppVersion)
+				chip := gitengine.VersionChipText() // sürüm derlemesinde "v0.10.17", kaynaktan derlemede "dev · <sha>"
+				body := strings.ReplaceAll(string(raw), ">v0.10.0</button>", ">"+chip+"</button>")
+				body = strings.ReplaceAll(body, "Mevcut sürüm: v0.10.0", "Mevcut sürüm: "+chip)
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				_, _ = w.Write([]byte(body))
 				return
