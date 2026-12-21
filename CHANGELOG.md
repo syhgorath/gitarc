@@ -4,6 +4,9 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+### Eklenenler
+- **MCP prompt `gitarc-i18n-surum-duzeltme`:** `prompts/list` artık yerel bir düzeltme görevi de sunar (İngilizce arayüzde kalan Türkçe metinler, kaynaktan derlemede yanıltıcı `v0.10.0` sürüm çipi, eksik CHANGELOG sürüm başlıkları). Herhangi bir AI aracı `prompts/get` ile alıp ayrı worktree'de uygulayabilir; yalnızca prompt metnidir, hiçbir şeyi kendiliğinden çalıştırmaz (`internal/mcp/prompts_i18n_fix.go`, `TestMCPPromptsListAndGetI18nFix`).
+
 ## [0.10.17] - 2026-12-20
 
 ### Eklenenler
