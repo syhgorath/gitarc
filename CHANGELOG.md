@@ -4,6 +4,8 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+## [0.10.18] - 2026-12-21
+
 ### Düzeltilenler
 - **`.gitignore` artık `.update-backup/` yedek klasörünü yok sayıyor:** kendi kendini güncelleyen ikilinin bıraktığı yedek klasörü `git status`'ta kirli dosya gibi görünmesin.
 - **`.gitignore` artık `.update-backup/` yedek klasörünü yok sayıyor ve `AGENTS.md` / `HANDOVER.md` dokümanları `v0.10.17` mimarisiyle güncellendi:** Self-update yedeği artık çalışma alanında sahte `1 dosya bekliyor` uyarısı üretmez.
