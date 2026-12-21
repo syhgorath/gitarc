@@ -1,0 +1,10 @@
+{
+  "release": {
+    "mode": "run_script",
+    "script": "./scripts/release.sh",
+    "params": [
+      { "key": "REPOSITORY", "label": "twine deposu (pypi | testpypi)", "type": "text", "default": "testpypi" },
+      { "key": "DRY_RUN", "label": "Deneme (yalnızca build + twine check)", "type": "boolean", "default": "true" }
+    ]
+  }
+}

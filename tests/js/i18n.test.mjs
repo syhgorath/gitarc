@@ -18,7 +18,7 @@ test('i18n defaults to en, toggles to tr, persists, and translates KPI/topbar/do
   assert.equal(normalizeLang('de'), 'en');
 
   let changedTo = null;
-  initLang(btn, (lang) => { changedTo = lang; }, { doc, storage });
+  initLang(btn, (lang) => { changedTo = lang; }, { doc, storage, navLang: 'en-US' });
   assert.equal(getLang(), 'en');
   assert.equal(t('topbar.publish'), '🚀 Publish');
   assert.equal(modeLabel({ mode: 'live' }, false), 'Live Git · Active');
@@ -79,4 +79,15 @@ test('interactive How-To tour has matching EN/TR steps and docs/HOW_TO guides cr
   const howTr = fs.readFileSync(new URL('../../docs/HOW_TO.tr.md', import.meta.url), 'utf8');
   assert.match(howEn, /HOW_TO\.tr\.md/);
   assert.match(howTr, /HOW_TO\.md/);
+});
+
+test('initLang: kayıtlı tercih yoksa tarayıcı dilini izler (tr → Türkçe, diğerleri → İngilizce); kayıtlı tercih her zaman kazanır', () => {
+  const mk = (stored) => ({ getItem: () => stored, setItem() {} });
+  const doc = { documentElement: { lang: '' }, querySelectorAll: () => [], getElementById: () => null };
+  assert.equal(initLang(null, null, { doc, storage: mk(null), navLang: 'tr-TR' }), 'tr');
+  assert.equal(initLang(null, null, { doc, storage: mk(null), navLang: 'de-DE' }), 'en');
+  assert.equal(initLang(null, null, { doc, storage: mk(null), navLang: undefined }), 'en');
+  assert.equal(initLang(null, null, { doc, storage: mk('en'), navLang: 'tr-TR' }), 'en');
+  assert.equal(initLang(null, null, { doc, storage: mk('tr'), navLang: 'en-US' }), 'tr');
+  setLang('en', { persist: false, doc, storage: mk(null) });
 });

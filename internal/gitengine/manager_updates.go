@@ -94,6 +94,12 @@ func (m *Manager) CheckForUpdates() (map[string]any, error) {
 		checkError = "GitArc'ın sürüm bilgisi okunamadı: " + err.Error()
 	}
 	avail := checkError == "" && res.Available
+	if IsSourceBuild() {
+		// Kaynaktan derlenmiş ikilinin sürüm numarası (taban "0.10.0") gerçeği yansıtmaz: "güncelleme var" demek yanıltıcı olur
+		// ve imzalı sürüm ikilisiyle yerel derlemeyi sessizce değiştirmek istenmez. Güncelleme: git pull + yeniden derleme.
+		avail = false
+		res.Installable = false
+	}
 	m.mu.Lock()
 	m.latestVer = latest
 	m.updateAvail = avail
@@ -120,6 +126,11 @@ func (m *Manager) CheckForUpdates() (map[string]any, error) {
 	note := res.Note
 	if teamMode && avail {
 		note = "takım sunucusu modunda (-team) otomatik güncelleme kapalı: sunucuyu kendiniz güncelleyin"
+	}
+	if IsSourceBuild() {
+		out["sourceBuild"] = true
+		out["buildRev"] = BuildRevision()
+		note = "Bu ikili kaynaktan derlenmiş (sürüm numarası yok): sürüm karşılaştırması yapılmaz. Güncellemek için: " + updateCmd
 	}
 	if note != "" {
 		out["note"] = note
