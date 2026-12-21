@@ -187,6 +187,14 @@ Uyarı (engellemez): varsayılan daldan farklı daldasınız. Onay için plan **
 - [ ] 120 saniyeyi aşıyorsa bunu biliyor (şimdilik GitArc dışında, CI'da çalıştırılmalı).
 - [ ] Başarıda `0`, hatada sıfırdan farklı kodla çıkıyor.
 
+## 10b. Go dışı örnekler (denendi)
+
+`docs/examples/release/npm/` ve `docs/examples/release/python/` altındaki iki örnek **yalnızca ✔ Bugün (v0)** özelliklerini kullanır. `TestReleaseExamplesRunThroughRealApplyRelease`, bunları gerçek `.gitarc.json` okuyucusundan ve gerçek `ApplyRelease`'ten geçirir (npm/python3/twine yerine sahte komutlarla; ağ yok): deneme modunda yayın komutu çağrılmaz ve etiket oluşmaz, gerçek koşuda yayın komutu çağrılır ve etiket oluşur, `::step::` satırları ayrıştırılır.
+
+Bu deneme sözleşmeye şunu öğretti: sürüm dosyası zaten hedef sürümdeyse `git commit` hata verir ve betik aynı sürümle yeniden çalıştırılamaz. Örnekler artık commit'i yalnızca değişiklik varsa, etiketi yalnızca yoksa atar (bölüm 10'daki idempotent maddesi).
+
+**Denenmedi:** gerçek `npm`/`twine` ve gerçek kayıt defterleri; Windows (betikler `sh` ister). Sözleşmeyi "donduruldu" saymak için bu iki örneğin gerçek bir projede de çalışması beklenmeli.
+
 ## 11. En küçük örnek
 
 `.gitarc.json`:
