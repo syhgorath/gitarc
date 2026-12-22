@@ -195,6 +195,11 @@ const FMT = [
   ['.gitarc.json içinde release.script tanımlı değil', 'release.script is not defined in .gitarc.json'],
   ["%S betiği '%s' kanalının ucunda yok; betik kanalın ucunda (izole klasörde) koşar. Önce betiği o kanala birleştirin", "%S script is missing at the tip of channel '%s'; the script runs at the channel tip (in an isolated folder). Merge the script into that channel first"],
   ['bilinmeyen release kanalı: %S', 'unknown release channel: %S'],
+  ["Yerelde kalan bir dal okundu; GitHub'daki hâli farklı olabilir.", "A local-only branch was read; its GitHub state may differ."],
+  ["İçerik birebir aynı; fark yalnızca commit geçmişinde (örn. karşılıklı birleştirme commit'leri).", "Content is identical; the difference is only in commit history (e.g. mutual merge commits)."],
+  ["Simülasyon: commit listesi ve satır sayıları yok.", "Simulation: no commit list or line counts."],
+  ['dal bulunamadı: %S (ne yerelde ne uzakta; `git fetch` gerekebilir)', 'branch not found: %S (neither local nor remote; `git fetch` may be needed)'],
+  ['simülasyon yalnızca ana dal (%s) ile bir dalı karşılaştırır', 'the simulation only compares the default branch (%s) with another branch'],
   ['%S ucu güncellenemedi; ağı kontrol edin: %s', 'could not refresh %S tip; check the network: %s'],
   ['İzole klasörde (%s ucu %s) GITARC_RELEASE_VERSION=%s GITARC_RELEASE_CHANNEL=%s %s', 'In an isolated folder (%s tip %s) GITARC_RELEASE_VERSION=%s GITARC_RELEASE_CHANNEL=%s %s'],
   ['Kanal ucu (%s %s) için izole klasör açılıyor', 'Opening an isolated folder for the channel tip (%s %s)'],
@@ -227,6 +232,7 @@ const EXACT = new Map(Object.entries({
   'Sürüm, güncelleme ve Team modu': 'Version, updates and Team mode',
   'Birleşmiş Paraboller: birleşmiş tam parabol kemerlerini göster veya gizle': 'Merged arcs: show or hide the fully merged parabolic arcs',
   'Korumasız (Doğrudan push/force-push açık)': 'Unprotected (direct push / force-push allowed)',
+  "İki dal/ray arasındaki farkı gör: hangi commit'ler ve dosyalar farklı (salt okunur)": 'See what differs between two branches/rails: which commits and files (read-only)',
   "Yayınla & Merge Kuyruğu: yerel dalları pushlayıp PR açın, açık PR'ları sırayla main'e birleştirin": 'Publish & Merge Queue: push local branches and open PRs, then merge open PRs into main in order',
   'Release Stüdyosu: SemVer tag, Release PR veya .gitarc.json özel release scripti': 'Release Studio: SemVer tag, Release PR or a custom .gitarc.json release script',
   'Uzakta silinmiş veya birleşmiş dalları temizle': 'Clean up branches that were deleted on the remote or already merged',
@@ -354,6 +360,7 @@ const EXACT = new Map(Object.entries({
   'Birleşmiş PR': 'Merged PR',
   'PR listesi': 'PR list',
   'Koruma': 'Protection',
+  'Karşılaştır': 'Compare',
   'az önce': 'just now',
 
   // --- main CI penceresi ---

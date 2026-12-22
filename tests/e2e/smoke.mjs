@@ -129,6 +129,16 @@ try {
     await click('#queue-close');
     await expect(hidden('#queue-modal'), 'Kuyruk penceresi kapanmadı');
   });
+  await step('Dal karşılaştırma penceresi: iki dal seçilir, fark gösterilir, kapanır', async () => {
+    await click('#btn-compare');
+    await expect(visible('#compare-modal'), 'Karşılaştırma penceresi açılmadı');
+    await expect(`document.querySelectorAll('#compare-base option').length > 1 && document.getElementById('compare-base').value !== document.getElementById('compare-head').value`, 'karşılaştırma dal listesi/varsayılan çift yok');
+    await expect(`document.querySelector('#compare-result .cmp-headline') !== null`, 'karşılaştırma sonucu görünmüyor');
+    await click('#compare-swap');
+    await expect(`document.querySelector('#compare-result .cmp-headline') !== null`, 'yön değişince sonuç kayboldu');
+    await click('#compare-close');
+    await expect(hidden('#compare-modal'), 'Karşılaştırma penceresi kapanmadı');
+  });
   await step('Merge sonrası main CI rozeti: birleşen PR\'ın merge düğümünde çıkar, tıklayınca kart açılır', async () => {
     await expect(`!!document.querySelector('#svg-canvas .svg-mainci-badge, svg .svg-mainci-badge')`, 'birleşme sonrası merge düğümünde main CI rozeti yok');
     await b.realClick('.svg-mainci-badge'); // GERÇEK fare: tuval kaydırma işleyicisi tıklamayı yutmamalı
