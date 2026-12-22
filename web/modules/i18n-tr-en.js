@@ -195,6 +195,7 @@ const FMT = [
   ['.gitarc.json içinde release.script tanımlı değil', 'release.script is not defined in .gitarc.json'],
   ["%S betiği '%s' kanalının ucunda yok; betik kanalın ucunda (izole klasörde) koşar. Önce betiği o kanala birleştirin", "%S script is missing at the tip of channel '%s'; the script runs at the channel tip (in an isolated folder). Merge the script into that channel first"],
   ['bilinmeyen release kanalı: %S', 'unknown release channel: %S'],
+  ['PR #%d GitHub birleştiremiyor: PR %s ile GitHub tarafında çakışıyor (genelde CHANGELOG.md gibi dosyada; yerel `merge=union` kuralını GitHub uygulamaz). "↻ Güncelle & Birleştir" ile ana dalı PR dalının içine yerel olarak birleştirip pushlayın; hiçbir şey değiştirilmedi', 'GitHub cannot merge PR #%d: it conflicts with %s on GitHub (usually in a file like CHANGELOG.md; GitHub does not apply the local `merge=union` rule). Use "↻ Update & merge" to merge the base branch into the PR branch locally and push; nothing was changed'],
   ["Yerelde kalan bir dal okundu; GitHub'daki hâli farklı olabilir.", 'A local-only branch was read; its GitHub state may differ.'],
   ["İçerik birebir aynı; fark yalnızca commit geçmişinde (örn. karşılıklı birleştirme commit'leri).", 'Content is identical; the difference is only in commit history (e.g. mutual merge commits).'],
   ['Simülasyon: commit listesi ve satır sayıları yok.', 'Simulation: no commit list or line counts.'],

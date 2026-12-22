@@ -235,6 +235,9 @@ type PRStatus struct {
 	URL         string    `json:"url,omitempty"`
 	ReviewState string    `json:"reviewState"`  // "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | "MERGED" | "" (belirtilmemiş: inceleme zorunlu değil / henüz karar yok)
 	CI          *CIStatus `json:"ci,omitempty"` // nil = CI durumu bilinmiyor (kontrol yok/henüz raporlanmadı); yeşil/sürüyor uydurulmaz
+	// Mergeable: GitHub'ın kendi hesabı ("MERGEABLE" | "CONFLICTING" | "UNKNOWN" | ""). Boş = bilinmiyor (uydurulmaz). GitHub `merge=union`
+	// gibi yerel birleştirme sürücülerini uygulamaz: yerelde temiz görünen PR burada CONFLICTING olabilir.
+	Mergeable string `json:"mergeable,omitempty"`
 }
 
 // RailTrack summarizes a long-lived environment rail (e.g. main, beta, develop) for the 2.5D multi-rail cockpit.

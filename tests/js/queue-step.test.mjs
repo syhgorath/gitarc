@@ -292,6 +292,16 @@ test('needs-update: only a behind, conflict-free open PR in a repo that REQUIRES
   assert.equal(needsUpdateBeforeMerge(null, strict), false);
 });
 
+test('needs-update: GitHub CONFLICTING makes a behind PR need the update even when the rule is off (union driver is local-only)', () => {
+  const rows = { repo: { strictUpToDate: false } };
+  assert.equal(needsUpdateBeforeMerge(behindPR({ pr: { number: 22, mergeable: 'CONFLICTING' } }), rows), true);
+  assert.equal(needsUpdateBeforeMerge(behindPR({ pr: { number: 22, mergeable: 'CONFLICTING' } }), { repo: {} }), true);
+  assert.equal(needsUpdateBeforeMerge(behindPR({ pr: { number: 22, mergeable: 'MERGEABLE' } }), rows), false);
+  assert.equal(needsUpdateBeforeMerge(behindPR({ pr: { number: 22, mergeable: 'UNKNOWN' } }), rows), false, 'unknown is never treated as a conflict');
+  assert.equal(needsUpdateBeforeMerge(behindPR({ behindMain: 0, pr: { number: 22, mergeable: 'CONFLICTING' } }), rows), false, 'not behind: updating would not help');
+  assert.equal(needsUpdateBeforeMerge(behindPR({ conflict: { hasConflict: true }, pr: { number: 22, mergeable: 'CONFLICTING' } }), rows), false, 'a real local conflict is the Conflict Studio\'s job');
+});
+
 test('card merge button: "Güncelle & Birleştir" when behind under strict protection, the usual labels otherwise', () => {
   const open = behindPR({ hemisphere: 'upper', hasRemote: true });
   assert.match(actionRowHtmlOf(open, { needsUpdate: true }), /Güncelle &amp; Birleştir/);

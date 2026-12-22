@@ -432,6 +432,9 @@ func (m *Manager) mergeBranchLive(live *repoEntry, branchID, strategy string) (m
 			if isPolicyBlockedMergeError(out) {
 				return model.CockpitSnapshot{}, fmt.Errorf("%w: PR #%d şu an birleştirilemiyor: %s dalının koruma kuralı engelliyor (zorunlu CI kontrolü henüz bitmemiş/geçmemiş olabilir). \"⏳ CI Bitince Merge Et\" ile kontroller yeşil olunca otomatik birleşmesini sağlayın; hiçbir şey değiştirilmedi", errMergePolicyBlocked, b.PR.Number, defBranch)
 			}
+			if isNotCleanlyMergeableError(out) {
+				return model.CockpitSnapshot{}, fmt.Errorf("PR #%d GitHub birleştiremiyor: PR %s ile GitHub tarafında çakışıyor (genelde CHANGELOG.md gibi dosyada; yerel `merge=union` kuralını GitHub uygulamaz). \"↻ Güncelle & Birleştir\" ile ana dalı PR dalının içine yerel olarak birleştirip pushlayın; hiçbir şey değiştirilmedi", b.PR.Number, defBranch)
+			}
 			return model.CockpitSnapshot{}, fmt.Errorf("PR #%d merge edilemedi: %s", b.PR.Number, strings.TrimSpace(out))
 		}
 		syncDefaultBranchNonDestructive(ctx, live.path, defBranch)
@@ -825,6 +828,12 @@ var errMergePolicyBlocked = errors.New("koruma kuralı engelliyor")
 // onay...)? Ham metin `--auto` / `--admin` önerir; GitArc'ta doğru yol "CI Bitince Merge Et"tir, `--admin` hiçbir yerde kullanılmaz.
 func isPolicyBlockedMergeError(out string) bool {
 	return strings.Contains(strings.ToLower(out), "base branch policy prohibits the merge")
+}
+
+// isNotCleanlyMergeableError: `gh pr merge` "birleştirme commit'i temiz oluşturulamıyor" (GitHub çakışma görüyor) reddi mi?
+func isNotCleanlyMergeableError(out string) bool {
+	o := strings.ToLower(out)
+	return strings.Contains(o, "is not mergeable") || strings.Contains(o, "cannot be cleanly created")
 }
 
 // isBehindMergeError: `gh pr merge` çıktısı "dal ana dala göre güncel değil" reddi mi? (Ham GitHub/CLI metni kullanıcıya sızdırılmaz.)
