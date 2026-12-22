@@ -329,8 +329,16 @@ func TestMergeBranchLiveBlocksOnFailingCIAndSurfacesGHError(t *testing.T) {
 	mgr2, _ := prSetup(t, gh2, "feat/ghfail")
 	gh2.set("pr_merge", "Pull request is not mergeable", 1)
 	_, err := mgr2.MergeBranch("feat/ghfail", "merge")
-	if err == nil || !strings.Contains(err.Error(), "PR #7 merge edilemedi") || !strings.Contains(err.Error(), "not mergeable") {
-		t.Fatalf("gh merge error not surfaced: %v", err)
+	// GitHub'ın "not mergeable" reddi ham metin yerine eyleme dönük Türkçe mesaja çevrilir ve PR numarasını taşır.
+	if err == nil || !strings.Contains(err.Error(), "PR #7 GitHub birleştiremiyor") || !strings.Contains(err.Error(), "Güncelle & Birleştir") || strings.Contains(err.Error(), "not mergeable") {
+		t.Fatalf("not-mergeable error should be actionable Turkish: %v", err)
+	}
+	// Tanınmayan gh hataları hâlâ numarayla ve ham metinle gösterilir.
+	gh3 := newGHStub(t)
+	mgr3, _ := prSetup(t, gh3, "feat/other")
+	gh3.set("pr_merge", "something unexpected", 1)
+	if _, err := mgr3.MergeBranch("feat/other", "merge"); err == nil || !strings.Contains(err.Error(), "PR #7 merge edilemedi") || !strings.Contains(err.Error(), "something unexpected") {
+		t.Fatalf("unknown gh error not surfaced: %v", err)
 	}
 }
 

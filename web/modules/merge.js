@@ -68,7 +68,8 @@ async function mergeNow(branchId, b, btnEl, { applySnapshot }) {
     } catch (err) {
       showToast(err.message, 'danger');
       // Sunucu "dal main'in gerisinde" diyorsa (kural arayüzce bilinmiyordu: ruleset/okunamadı) çıkmaz sokakta bırakma: aynı planı aç.
-      if (/gerisinde kaldı/.test(err.message || '')) openQueueModal(applySnapshot, { only: branchId, autoPlan: true });
+      // GitHub çakışma görüyorsa (yerel `union` sürücüsü GitHub'da yok) da aynı yol: kuyruk koşusu önce dalı yerelde güncelleyip pushlar.
+      if (/gerisinde kaldı|GitHub birleştiremiyor/.test(err.message || '')) openQueueModal(applySnapshot, { only: branchId, autoPlan: true });
       // Koruma kuralı (bitmemiş zorunlu CI) engelledi: çıkmaz sokak yerine güvenli ön adım — CI bitince birleştiren 1 PR'lık koşu.
       else if (!state.offlineMode && /koruma kuralı engelliyor/.test(err.message || '')) {
         try {
