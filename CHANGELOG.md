@@ -11,6 +11,7 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ### Düzeltilenler
 - **Kuyruk, GitHub'ın birleştiremediği PR'ı güncellemeden denemiyor:** "dal güncel olmalı" kapalıyken geride kalan PR doğrudan birleştirilirken GitHub `merge=union` gibi birleştirme sürücülerini uygulamadığı için `CHANGELOG.md` çakışması "PR birleştirilemedi (not mergeable)" hatasına düşüyordu (yerel plan temiz görünüyordu); artık yalnızca GitHub PR'ı `MERGEABLE` bildirdiğinde güncelleme atlanır, `CONFLICTING`/bilinmiyorsa önce main dalın içine yerel olarak birleştirilip pushlanır.
+- **Dal karşılaştırma penceresinin çakışma çözümünde düşen parçaları geri eklendi:** 🔀 Karşılaştır'ın EN/TR metinleri, görünüm stilleri, çevrimdışı yedek motor yöntemi (`compareBranches`), sunucu mesajı çevirileri ve duman testi adımı `beta`'ya birleşirken kaybolmuştu (pencere ham `cmp.headline` anahtarlarını gösteriyor, iki JS testi düşüyordu).
 - **Merge kuyruğu, "dal güncel olmalı" kuralı kapalıyken dalı gereksiz yere main ile güncellemiyor:** önceden geride kalan her PR için main dalın içine merge edilip pushlanıyor ve CI ikinci kez koşuyordu (9 PR'lık kuyrukta ~8 gereksiz koşu); artık kural kapalıysa (ya da korumasız depoda) CI yeşil PR doğrudan birleştirilir. Kural açıksa ya da okunamadıysa eski güvenli yol (önce güncelle) sürer; çakışma ve kırmızı CI yine engeldir.
 
 ## [0.10.18] - 2026-12-21
