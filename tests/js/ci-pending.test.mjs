@@ -89,6 +89,15 @@ test('updateActionModel: "Güncelle" düğmesi yalnızca sunucu "kurulabilir" de
   assert.equal(cant.showApply, false);
   assert.match(cant.note, /Otomatik kurulamıyor: imza anahtarı tanımlı değil/);
   assert.match(cant.note, /git pull && go build/);
+  // Güncel ama NEDEN var (kararlı kanalın en yenisi kurulu beta'dan eski / beta bilgisi okunamadı): düğme yok, not görünür
+  const older = updateActionModel({ updateAvailable: false, latestVersion: '0.10.18', note: 'stable kanalının en yeni sürümü (v0.10.18), kurulu sürümden (v0.10.19-beta.1) eski; geri sürüme düşülmez' });
+  assert.equal(older.showApply, false);
+  assert.match(older.note, /geri sürüme düşülmez/);
+  const noBeta = updateActionModel({ updateAvailable: false, channelNote: 'beta kanalı bilgisi okunamadı (HTTP 404)' });
+  assert.match(noBeta.note, /beta kanalı bilgisi okunamadı/);
+  const both = updateActionModel({ updateAvailable: true, installable: true, latestVersion: '0.10.19-beta.2', channelNote: 'kanal notu' });
+  assert.equal(both.showApply, true);
+  assert.match(both.note, /kanal notu/);
 });
 
 import { ciSnippetOf } from '../../web/modules/dock.js';

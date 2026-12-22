@@ -240,3 +240,124 @@ func TestAssetNameUsesTheRunningPlatformByDefault(t *testing.T) {
 		t.Fatalf("beklenmeyen ad: %s", n)
 	}
 }
+
+func TestVersionCmpPreReleases(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want int
+	}{
+		{"0.10.19-beta.1", "0.10.19", -1}, // ön-sürüm, aynı çekirdeğin sürümünden eskidir
+		{"0.10.19", "0.10.19-beta.9", 1},
+		{"0.10.19-beta.1", "0.10.18", 1}, // ön-sürüm, bir önceki kararlıdan yenidir
+		{"0.10.19-beta.2", "0.10.19-beta.1", 1},
+		{"0.10.19-beta.10", "0.10.19-beta.9", 1}, // sayı sayı olarak karşılaştırılır (sözlük sırası değil)
+		{"0.10.19-beta.1", "0.10.19-beta.1", 0},
+		{"0.10.19-alpha.5", "0.10.19-beta.1", -1},
+		{"0.10.19-beta", "0.10.19-beta.1", -1}, // daha kısa ön-sürüm daha eskidir
+		{"v0.10.19-rc.1", "0.10.19-beta.7", 1},
+	}
+	for _, c := range cases {
+		if got := VersionCmp(c.a, c.b); got != c.want {
+			t.Errorf("VersionCmp(%q,%q)=%d want %d", c.a, c.b, got, c.want)
+		}
+	}
+	for _, ok := range []string{"0.12.0", "0.12.0-beta.1", "1.0.0-rc.2"} {
+		if !reVer.MatchString(ok) {
+			t.Errorf("%q geçerli olmalı", ok)
+		}
+	}
+	for _, bad := range []string{"0.12.0-", "0.12.0-beta/../x", "0.12.0-beta..1", "0.12", "dev"} {
+		if reVer.MatchString(bad) {
+			t.Errorf("%q geçersiz olmalı (URL/dosya adına gireceği için)", bad)
+		}
+	}
+}
+
+const betaManifestURL = "https://github.com/syhgorath/gitarc/releases/download/beta-latest/latest-beta.json"
+
+func betaWorld(t *testing.T, betaVer string) *world {
+	w := newWorld(t)
+	w.u.Channel = "beta"
+	if betaVer != "" {
+		w.assets[betaManifestURL] = []byte(`{"version":"` + betaVer + `","platforms":{"linux-x86_64":{"url":"x","signature":"y"}}}`)
+	}
+	return w
+}
+
+func TestCheckBetaChannelPicksTheNewestOfStableAndBeta(t *testing.T) {
+	// kararlı 0.11.1; beta 0.12.0-beta.1 daha yeni → beta seçilir
+	w := betaWorld(t, "0.12.0-beta.1")
+	r, err := w.u.Check()
+	if err != nil || !r.Available || r.Latest != "0.12.0-beta.1" || r.Channel != "beta" {
+		t.Fatalf("beta kanalı daha yeni beta'yı bulmalı: %+v %v", r, err)
+	}
+	if r.Installable || !strings.Contains(r.Note, "bulunamadı") {
+		t.Fatalf("CLI ikilisi yoksa kurulamaz ve neden yazılmalı: %+v", r)
+	}
+	// masaüstünde kurulum Tauri'nindir: güncelleme dosyasındaki platform girdisi yeterli
+	w.u.Desktop = true
+	if r, _ := w.u.Check(); !r.Installable {
+		t.Fatalf("masaüstünde platform girdisi varsa kurulabilir olmalı: %+v", r)
+	}
+	delete(w.assets, betaManifestURL)
+	w.assets[betaManifestURL] = []byte(`{"version":"0.12.0-beta.1","platforms":{"darwin-aarch64":{}}}`)
+	if r, _ := w.u.Check(); r.Installable || !strings.Contains(r.Note, "linux-x86_64") {
+		t.Fatalf("platform girdisi yoksa kurulamaz: %+v", r)
+	}
+
+	// beta kararlıdan ESKİ → kararlı seçilir (beta kullanıcısı kararlı çıkınca ona geçer)
+	w = betaWorld(t, "0.11.1-beta.3")
+	if r, _ := w.u.Check(); r.Latest != "0.11.1" || !r.Available || !r.Installable {
+		t.Fatalf("kararlı daha yeniyse o seçilmeli: %+v", r)
+	}
+
+	// kararlı kanal beta dosyasına HİÇ bakmaz
+	w = betaWorld(t, "0.12.0-beta.1")
+	w.u.Channel = "stable"
+	if r, _ := w.u.Check(); r.Latest != "0.11.1" || r.Channel != "stable" {
+		t.Fatalf("kararlı kanal beta'yı görmemeli: %+v", r)
+	}
+	w.u.Channel = ""
+	if r, _ := w.u.Check(); r.Latest != "0.11.1" {
+		t.Fatalf("kanal boşsa kararlı: %+v", r)
+	}
+}
+
+func TestCheckBetaChannelNeverSaysUpToDateSilentlyWhenBetaInfoIsMissing(t *testing.T) {
+	w := betaWorld(t, "") // beta dosyası yok (404)
+	r, err := w.u.Check()
+	if err != nil || r.Latest != "0.11.1" || !strings.Contains(r.ChannelNote, "beta kanalı bilgisi okunamadı") {
+		t.Fatalf("beta okunamazsa kararlıya bakılır ve bu söylenir: %+v %v", r, err)
+	}
+	w.assets[betaManifestURL] = []byte(`{bozuk`)
+	if r, _ := w.u.Check(); r.ChannelNote == "" {
+		t.Fatalf("bozuk beta dosyası da söylenmeli: %+v", r)
+	}
+	w.assets[betaManifestURL] = []byte(`{"version":"../evil","platforms":{}}`)
+	if r, _ := w.u.Check(); r.ChannelNote == "" || r.Latest != "0.11.1" {
+		t.Fatalf("geçersiz sürüm metni kabul edilmemeli: %+v", r)
+	}
+}
+
+func TestCheckDoesNotDowngradeAndExplainsWhy(t *testing.T) {
+	// beta kuruluyken kanal kararlıya çevrilirse: kararlının en yenisi daha ESKİ → güncelleme yok, NEDEN yazılır
+	w := newWorld(t)
+	w.u.Version = "0.12.0-beta.1"
+	w.u.Channel = "stable"
+	r, err := w.u.Check()
+	if err != nil || r.Available || !strings.Contains(r.Note, "eski") || !strings.Contains(r.Note, "geri sürüme düşülmez") {
+		t.Fatalf("beta'dan kararlıya geri düşülmez ve neden yazılmalı: %+v %v", r, err)
+	}
+	// aynı beta kuruluyken beta kanalı: güncel (not yok)
+	wb := betaWorld(t, "0.12.0-beta.1")
+	wb.u.Version = "0.12.0-beta.1"
+	if r, _ := wb.u.Check(); r.Available || r.Note != "" {
+		t.Fatalf("aynı beta'da güncelleme olmamalı: %+v", r)
+	}
+	// beta kuruluyken aynı çekirdeğin kararlısı çıkınca ona güncellenir
+	wc := newWorld(t)
+	wc.u.Version = "0.11.1-beta.4"
+	if r, _ := wc.u.Check(); !r.Available || r.Latest != "0.11.1" {
+		t.Fatalf("beta'dan aynı çekirdeğin kararlısına güncellenmeli: %+v", r)
+	}
+}

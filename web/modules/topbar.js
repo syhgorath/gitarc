@@ -39,9 +39,11 @@ export function updateStatusText(repo, res = null) {
 // "Güncelle" düğmesi ve not: yalnızca sunucu "kurulabilir" (imzalı dosya var, imzacı tanımlı, takım modu değil) derse düğme görünür; aksi halde
 // NEDEN yazılır ve kaynaktan güncelleme komutu önerilir. Denetim hatası/güncel durumda ikisi de boş.
 export function updateActionModel(res) {
-  if (!res || res.checkError || !res.updateAvailable) return { showApply: false, label: '', version: '', note: '' };
+  if (!res || res.checkError) return { showApply: false, label: '', version: '', note: '' };
+  // Güncel/eski: düğme yok ama NEDEN söylenir (örn. kararlı kanalın en yenisi, kurulu beta'dan eski; ya da beta bilgisi okunamadı).
+  if (!res.updateAvailable) return { showApply: false, label: '', version: '', note: [res.note, res.channelNote].filter(Boolean).join(' · ') };
   if (res.installable) {
-    return { showApply: true, label: `⬇️ v${res.latestVersion} sürümüne güncelle`, version: res.latestVersion, note: 'İndirilir, imzası doğrulanır, çalışan ikili değiştirilir (eskisi yedeklenir). Sonra GitArc\'ı yeniden başlatın.' };
+    return { showApply: true, label: `⬇️ v${res.latestVersion} sürümüne güncelle`, version: res.latestVersion, note: `İndirilir, imzası doğrulanır, çalışan ikili değiştirilir (eskisi yedeklenir). Sonra GitArc\'ı yeniden başlatın.${res.channelNote ? ` ${res.channelNote}` : ''}` };
   }
   return { showApply: false, label: '', version: '', note: `Otomatik kurulamıyor: ${res.note || 'bu sürüm için imzalı dosya yok'}. Kaynaktan: ${res.updateCommand || 'git pull --ff-only origin main && go build -o gitarc .'}` };
 }

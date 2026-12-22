@@ -23,7 +23,10 @@ func updateChannelFilePath() (string, error) {
 }
 
 // UpdateChannel returns the persisted update channel ("stable" or "beta"). Defaults to "stable".
-func (m *Manager) UpdateChannel() string {
+func (m *Manager) UpdateChannel() string { return ReadUpdateChannel() }
+
+// ReadUpdateChannel: kalıcı güncelleme kanalı ("stable" | "beta"); okunamazsa "stable". `gitarc update` ile sunucu aynı dosyayı okur.
+func ReadUpdateChannel() string {
 	p, err := updateChannelFilePath()
 	if err != nil {
 		return "stable"
@@ -51,6 +54,9 @@ func (m *Manager) SetUpdateChannel(ch string) (string, error) {
 	if err := os.WriteFile(p, []byte(norm+"\n"), 0o644); err != nil {
 		return "", fmt.Errorf("güncelleme kanalı yazılamadı: %v", err)
 	}
+	m.mu.Lock() // eski kanalın "güncelleme var" bilgisi yeni kanalda yanıltmasın: yeniden denetlenene kadar bilinmiyor
+	m.updateAvail, m.latestVer = false, ""
+	m.mu.Unlock()
 	m.recordLog("ok", "Güncelleme Kanalı", norm, fmt.Sprintf("Güncelleme kanalı '%s' olarak ayarlandı", norm), "")
 	return norm, nil
 }
@@ -72,6 +78,8 @@ func (m *Manager) newUpdater() *selfupdate.Updater {
 	u := &selfupdate.Updater{
 		Repo:    strings.TrimSpace(os.Getenv("GITARC_SELF_REPO")),
 		Version: AppVersion,
+		Channel: ReadUpdateChannel(),
+		Desktop: os.Getenv("GITARC_DESKTOP") == "1",
 	}
 	if os.Getenv("GITARC_UPDATE_OFFLINE") == "1" { // testler/CI: ağa hiç çıkma (denetim "okunamadı" döner)
 		u.Head = func(string) (int, string) { return 0, "" }
@@ -122,6 +130,9 @@ func (m *Manager) CheckForUpdates() (map[string]any, error) {
 	}
 	if res.Asset != "" {
 		out["asset"] = res.Asset
+	}
+	if res.ChannelNote != "" {
+		out["channelNote"] = res.ChannelNote
 	}
 	note := res.Note
 	if teamMode && avail {

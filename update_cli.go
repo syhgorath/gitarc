@@ -25,7 +25,7 @@ func runUpdateCLI(args []string, in io.Reader, out, errOut io.Writer, u *selfupd
 		return 1
 	}
 	if u == nil {
-		u = &selfupdate.Updater{Version: gitengine.AppVersion}
+		u = &selfupdate.Updater{Version: gitengine.AppVersion, Channel: gitengine.ReadUpdateChannel()}
 	}
 	u.Log = func(s string) { fmt.Fprintln(out, s) }
 	fmt.Fprintf(out, "Mevcut sürüm: %s\n🔍 Son sürüm kontrol ediliyor (github.com/%s)...\n", u.Version, repoOf(u))
