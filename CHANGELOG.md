@@ -9,6 +9,9 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 - **CI kontrolünün "Detay" düğmesi artık GitHub'a gitmeden uygulamanın içinde açılıyor:** işin adımları (✅/❌/⏳) ve bittiyse günlüğünün sonu satır içi panelde görünür; masaüstü uygulamasında yeni sekme açan bağlantı çalışmadığı için düğme sessizce hiçbir şey yapmıyordu. Salt okunur (`POST /api/ci/check`, yalnızca sayısal çalıştırma/iş kimlikleriyle `gh run view`); bekleyen/çalışan işte günlük uydurulmaz, "henüz bitmedi" denir; GitHub Actions dışı (üçüncü taraf) kontrollerde bunu açıkça söyler. Bağlantı panelden kopyalanabilir.
 - **MCP'ye release araçları eklendi (`gitarc_release_plan`, `gitarc_release_apply`):** yapay zekâ ajanları artık Release Stüdyosu'nun planını (kanallar, önerilen sürüm, engeller, uyarılar) salt okunur görebilir. Yayınlama (`gitarc_release_apply`: etiket + push + GitHub Release ya da release betiği) geri alınması zor olduğu için varsayılan KAPALIDIR (`GITARC_MCP_ALLOW_RELEASE=1`) ve plan parmak izi ister; kanal seçilebilir (main = kararlı, diğerleri ön-sürüm). MCP araç sayısı 23 → 25.
 
+### Düzeltilenler
+- **Merge kuyruğu, "dal güncel olmalı" kuralı kapalıyken dalı gereksiz yere main ile güncellemiyor:** önceden geride kalan her PR için main dalın içine merge edilip pushlanıyor ve CI ikinci kez koşuyordu (9 PR'lık kuyrukta ~8 gereksiz koşu); artık kural kapalıysa (ya da korumasız depoda) CI yeşil PR doğrudan birleştirilir. Kural açıksa ya da okunamadıysa eski güvenli yol (önce güncelle) sürer; çakışma ve kırmızı CI yine engeldir.
+
 ## [0.10.18] - 2026-12-21
 
 ### Düzeltilenler

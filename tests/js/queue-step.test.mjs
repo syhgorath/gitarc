@@ -353,3 +353,17 @@ test('biten koşu kartı bir GEÇMİŞ kaydı olarak görünür: "Son koşu", sa
   const r = runStatusModel({ status: 'running', items, current: 0, merged: 0 });
   assert.deepEqual([r.when, r.hint], ['', '']);
 });
+
+test('strict-off skips the update (same rule as Go skipUpdate); strict-on or unknown still updates', () => {
+  const eng = loadEngine();
+  const behind = upd('ready', 3);
+  const at = (extra) => eng.queueStepDecide(base, { prState: 'OPEN', ci: 'SUCCESS', update: behind, ...extra });
+  const off = at({ strictKnown: true, strict: false });
+  assert.equal(off.action, 'merge');
+  assert.ok(off.fingerprint);
+  assert.equal(off.behind, 3);
+  assert.equal(eng.queueStepDecide(base, { prState: 'OPEN', ci: 'RUNNING', update: behind, strictKnown: true, strict: false }).action, 'wait');
+  assert.equal(at({ strictKnown: true, strict: true }).action, 'update');
+  assert.equal(at({}).action, 'update');
+  assert.equal(eng.queueStepDecide(base, { prState: 'OPEN', ci: 'SUCCESS', update: upd('conflict', 1), strictKnown: true, strict: false }).action, 'blocked');
+});
