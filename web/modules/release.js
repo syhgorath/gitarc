@@ -23,6 +23,33 @@ export function rollbackTarget(rel, running) {
   return '';
 }
 
+/** Saf: "Yeniden Kes" yalnızca CI'ı DÜŞMÜŞ TASLAK sürümde sunulur (yayınlanmış ya da süren sürümde asla). */
+export function recutTarget(rel, running) {
+  if (running && running.version) return '';
+  if (rel && rel.tag && rel.state === 'DRAFT' && String(rel.ciState || '').toUpperCase() === 'FAILURE') return rel.tag;
+  return '';
+}
+
+/** Saf: sürüm etiketinin kanalı. `-beta.2` → soneki "beta" olan kanal; ön-sürüm eki yoksa kararlı kanal; bilinmiyorsa ''. */
+export function channelForTag(tag, plan) {
+  const channels = Array.isArray(plan?.channels) ? plan.channels : [];
+  if (channels.length < 2) return '';
+  const m = /^v\d+\.\d+\.\d+-([0-9A-Za-z-]+)(?:\.[0-9A-Za-z-]+)*$/.exec(String(tag || ''));
+  if (!m) return plan.stableChannel || '';
+  const hit = channels.find((c) => !c.stable && c.suffix === m[1]);
+  return hit ? hit.name : '';
+}
+
+/** Saf: kesimden önce "hangi commit'ten kesilecek" satırı (kısa SHA + konu; commit zaten etiketliyse onu da söyler). */
+export function releaseCutLine(plan) {
+  if (!plan) return '';
+  const sha = plan.tipSha ? plan.tipSha.slice(0, 7) : (plan.headSha || '');
+  if (!sha) return '';
+  const subject = plan.tipSubject ? ` · ${plan.tipSubject}` : '';
+  const tagged = (plan.tipTags || []).length ? ` (${t('rel.cut.tagged').replace('{tags}', plan.tipTags.join(', '))})` : '';
+  return t('rel.cut.line').replace('{sha}', sha).replace('{subject}', `${subject}${tagged}`);
+}
+
 export function releaseActionLabel(plan) {
   if (!plan) return t('rel.apply.default');
   if (!plan.ready) return t('rel.apply.blocked');
@@ -242,6 +269,9 @@ function renderLatestReleaseBanner(rel) {
   const rollbackBtn = rollbackTarget(rel, null)
     ? `<button type="button" class="btn danger sm" id="rel-live-rollback" data-version="${esc(rel.tag)}" title="${esc(t('rel.rollback.tip'))}">🛑 ${esc(t('rel.rollback.btn'))}</button>`
     : '';
+  const recutBtn = recutTarget(rel, view.running)
+    ? `<button type="button" class="btn warn sm" id="rel-live-recut" data-version="${esc(rel.tag)}" title="${esc(t('rel.recut.tip'))}">♻️ ${esc(t('rel.recut.btn'))}</button>`
+    : '';
   const assets = rel.assets || [];
   const assetsHtml = assets.length > 0
     ? `<details class="rel-assets-details"><summary>📦 Yüklenen paketler (${assets.length})</summary><div class="rel-assets-list">${assets.map((a) => `<code class="rel-asset-chip">${esc(a)}</code>`).join('')}</div></details>`
@@ -255,7 +285,7 @@ function renderLatestReleaseBanner(rel) {
       </div>
       ${pipeHtml}
       ${assetsHtml}
-      ${(rerunBtn || aiBtn || openBtn || rollbackBtn) ? `<div class="rel-live-actions">${rerunBtn}${aiBtn}${openBtn}${rollbackBtn}</div>` : ''}
+      ${(rerunBtn || aiBtn || openBtn || rollbackBtn || recutBtn) ? `<div class="rel-live-actions">${recutBtn}${rerunBtn}${aiBtn}${openBtn}${rollbackBtn}</div>` : ''}
     </div>
   `;
 }
@@ -283,6 +313,7 @@ function wireLiveBannerEvents(scopeEl) {
     }
   });
   scopeEl.querySelector('#rel-live-rollback')?.addEventListener('click', (ev) => rollbackRelease(ev.currentTarget.dataset.version || '', ev.currentTarget));
+  scopeEl.querySelector('#rel-live-recut')?.addEventListener('click', (ev) => recutRelease(ev.currentTarget.dataset.version || '', ev.currentTarget));
   scopeEl.querySelector('#rel-live-rerun')?.addEventListener('click', async (ev) => {
     const btn = ev.currentTarget;
     const url = btn.dataset.url || '';
@@ -346,7 +377,7 @@ function renderPlan(plan) {
           <button type="button" class="btn ghost sm mono" data-bump="${esc(plan.suggestedMajor)}">Major ${esc(plan.suggestedMajor)}</button>
         </div>
       </div>
-      <div class="rel-meta mono">${esc(releaseStatusSummary(plan))}</div>
+      <div class="rel-meta mono">${esc(releaseStatusSummary(plan))}${releaseCutLine(plan) ? `<br>${esc(releaseCutLine(plan))}` : ''}</div>
     </div>
     <div class="rel-modes">
       <label class="rel-mode-choice ${plan.action === 'tag_release' ? 'active' : ''}">
@@ -510,6 +541,57 @@ async function rollbackRelease(version, btnEl) {
       view.lastResult = null;
       await refreshReleasePlan();
       paintResult('ok', `<div><strong>${esc(res.message || '')}</strong></div>`);
+    } catch (err) {
+      showToast(err.message, 'danger');
+      paintResult('danger', esc(err.message));
+    }
+  });
+}
+
+/** "Yeniden Kes": başarısız TASLAĞI geri alır (Durdur & Sil ile aynı plan/parmak izi), sonra AYNI sürümü kanalın güncel ucundan keser.
+ *  Tek onay: neyin silineceği ve nereden yeniden kesileceği birlikte gösterilir. Geri alma yarıda kalırsa kesim BAŞLAMAZ. */
+async function recutRelease(version, btnEl) {
+  if (!version) return;
+  if (state.offlineMode) { showToast(t('rel.rollback.offline'), 'warn'); return; }
+  await runWithBtnBusy(btnEl, '⏳ ...', async () => {
+    try {
+      const channel = channelForTag(version, view.plan);
+      if ((view.plan?.channels || []).length > 1 && !channel) {
+        showToast(t('rel.recut.noChannel'), 'warn');
+        paintResult('danger', esc(t('rel.recut.noChannel')));
+        return;
+      }
+      const rb = await apiCall('/api/release/rollback/plan', 'POST', { version });
+      if (!rb.ready) {
+        const why = (rb.blockers || []).join('; ');
+        showToast(`${t('rel.recut.blocked')}: ${why}`, 'warn');
+        paintResult('danger', `<div><strong>${esc(t('rel.recut.blocked'))}</strong></div><div>${esc(why)}</div>`);
+        return;
+      }
+      let tip = '';
+      try {
+        const pv = await planCall('', view.action, channel);
+        tip = `${(pv.tipSha || pv.headSha || '').slice(0, 7)}${pv.tipSubject ? ` · ${pv.tipSubject}` : ''}`.trim();
+      } catch { /* uç bilgisi yalnızca bilgi içindir */ }
+      const then = t('rel.recut.then').replace('{v}', version).replace('{ch}', channel || (view.plan?.channel || '')).replace('{tip}', tip || '—');
+      const ok = await appConfirm(`${t('rel.recut.intro').replace('{v}', version)}\n\n• ${(rb.actions || []).join('\n• ')}\n\n${then}\n\n${t('rel.rollback.warn')}`, {
+        title: t('rel.recut.title').replace('{v}', version),
+        okLabel: `♻️ ${t('rel.recut.btn')}`,
+      });
+      if (!ok) return;
+      const res = await apiCall('/api/release/rollback', 'POST', { version, confirm: rb.fingerprint });
+      if (res.snapshot && view.onApply) view.onApply(res.snapshot);
+      view.channel = channel || view.channel;
+      view.version = version;
+      view.lastResult = null;
+      await refreshReleasePlan();
+      const plan = view.plan;
+      if (!plan || plan.version !== version || !canApplyRelease(plan)) {
+        const why = (plan?.blockers || []).join('; ') || res.message || '';
+        paintResult('danger', `<div><strong>${esc(t('rel.recut.stopped'))}</strong></div><div>${esc(why)}</div>`);
+        return;
+      }
+      await applyShownRelease(document.getElementById('rel-apply-btn'));
     } catch (err) {
       showToast(err.message, 'danger');
       paintResult('danger', esc(err.message));
