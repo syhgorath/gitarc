@@ -63,6 +63,10 @@ type ReleasePlan struct {
 	// Kesilecek commit: konusu ve (varsa) üstündeki mevcut etiketler. Etiketli bir commit'ten yeni sürüm kesmek hiçbir şey eklemez.
 	TipSubject string   `json:"tipSubject,omitempty"`
 	TipTags    []string `json:"tipTags,omitempty"`
+	// AlreadyCut: sürüm etiketi kesilecek commit'in üstünde (sürüm az önce kesildi). CutNotes, Blockers içinde duran
+	// ama gerçek hata olmayan bu sonucun metinleridir; düğme yine kilitli kalır, arayüz bunları sakin bir bilgi olarak gösterir.
+	AlreadyCut bool     `json:"alreadyCut,omitempty"`
+	CutNotes   []string `json:"cutNotes,omitempty"`
 }
 
 // ReleaseProgressStep represents one live step displayed during Release execution.
