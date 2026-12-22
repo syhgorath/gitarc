@@ -4648,3 +4648,13 @@ body.no-project .loading-hint {
   overflow-y: auto;
   margin: 0;
 }
+
+/* CI kontrolü "Detay": uygulama içi adımlar + günlük */
+.ci-check-detail { margin: 2px 0 8px 22px; padding: 8px; border-left: 2px solid var(--border, #30363d); font-size: 12px; }
+.ckd-head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
+.ckd-note { opacity: 0.75; margin: 4px 0; }
+.ckd-error { color: var(--bad, #f85149); opacity: 1; }
+.ckd-steps { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ckd-step { display: flex; gap: 6px; align-items: baseline; }
+.ckd-name { overflow-wrap: anywhere; }
+.ckd-log { max-height: 260px; overflow: auto; white-space: pre-wrap; margin-top: 6px; }

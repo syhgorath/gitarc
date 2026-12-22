@@ -372,9 +372,10 @@ export function ciCardHtml(b, ctx) {
                   </div>
                   <div class="ci-check-status">
                     <span class="chip ${chipClass} sm mono">${esc(conc || 'COMPLETED')}</span>
-                    ${chk.detailsUrl ? `<a href="${esc(chk.detailsUrl)}" target="_blank" rel="noopener" class="btn ghost sm ci-link-btn" title="GitHub Actions üzerinde incele">🔗 Detay</a>` : ''}
+                    ${chk.detailsUrl ? `<button type="button" class="btn ghost sm ci-link-btn" data-check-url="${esc(chk.detailsUrl)}" data-check-name="${esc(chk.name || '')}" title="Adımları ve günlüğü burada göster">🔍 Detay</button>` : ''}
                   </div>
                 </div>
+                ${chk.detailsUrl ? '<div class="ci-check-detail" hidden></div>' : ''}
               `;
             }).join('')}
           </div>

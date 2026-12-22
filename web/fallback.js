@@ -1158,6 +1158,13 @@
       queueRunStop() {
         throw new Error('bu projede çalışan bir kuyruk koşusu yok');
       },
+      // CI kontrol ayrıntısı: çevrimdışı yedekte gerçek günlük yoktur (Go'daki CheckDetails ile aynı kural: GitHub Actions işi değilse hata).
+      checkDetails(url) {
+        const m = /\/actions\/runs\/([0-9]+)/.exec(String(url || ''));
+        if (!m) throw new Error('bu kontrol bir GitHub Actions işi değil (üçüncü taraf kontrol olabilir); ayrıntısı uygulama içinde gösterilemez');
+        const job = /\/job\/([0-9]+)/.exec(String(url));
+        return { mode: 'fallback', runId: m[1], jobId: job ? job[1] : '', steps: [], notes: ['Çevrimdışı yedek: gerçek CI günlüğü yok.'] };
+      },
       queuePlan(ids) {
         recompute();
         return queuePlanBuild(sim.branches, sim.repo.defaultBranch || 'main', ids, sim.protection ? Boolean(sim.protection.strictUpToDate) : false, sim.resolvedQueuePairs);

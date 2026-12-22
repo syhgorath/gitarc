@@ -322,3 +322,19 @@ func (a *App) handlePruneGone(w http.ResponseWriter, r *http.Request) {
 		"removed":  removed,
 	})
 }
+
+// handleCheckDetails: tek bir CI kontrolünün adımları ve günlüğü (SALT OKUNUR); GitHub'a gitmeden uygulamada gösterilir.
+func (a *App) handleCheckDetails(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		URL string `json:"url"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	res, err := a.mgr.CheckDetails(req.URL)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
