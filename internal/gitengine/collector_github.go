@@ -992,6 +992,7 @@ func fetchMainCI(ctx context.Context, repoPath, defaultBranch string) (*model.Ma
 		res.SHA = head[:7]
 	}
 	hasFailure, hasRunning, hasSuccess, hasUnknown := false, false, false, false
+	expanded := 0
 	for _, r := range runs {
 		if r.HeadSHA != head {
 			continue
@@ -1015,6 +1016,14 @@ func fetchMainCI(ctx context.Context, repoPath, defaultBranch string) (*model.Ma
 			hasUnknown = true
 		}
 		if r.WorkflowName != "" {
+			// Sürmekte olan ya da başarısız koşuda işleri tek tek göster (hangi iş bekliyor/kırık?); alınamazsa koşu satırı kalır.
+			if (st != "completed" || conc != "success") && expanded < mainCIMaxExpandedRuns {
+				if jobs := fetchRunJobChecks(rCtx, repoPath, r); len(jobs) > 0 {
+					expanded++
+					res.Checks = append(res.Checks, jobs...)
+					continue
+				}
+			}
 			res.Checks = append(res.Checks, model.CICheckStep{
 				Name:       r.WorkflowName,
 				Workflow:   r.WorkflowName,
@@ -1077,4 +1086,41 @@ func pendingMainCI(ctx context.Context, repoPath, branch, tip string) *model.Mai
 // için false: bilinmeyen, "açık" sayılmaz.
 func protectionIsStrict(summary string) bool {
 	return strings.Contains(summary, "strict checks: true")
+}
+
+// mainCIMaxExpandedRuns: bir commit için işleri ayrı ayrı okunacak en çok koşu sayısı (her biri bir `gh` çağrısı).
+const mainCIMaxExpandedRuns = 3
+
+// fetchRunJobChecks: bir iş akışı koşusunun işlerini (go ubuntu, macos, web...) kontrol satırlarına çevirir. SALT OKUNUR;
+// okunamazsa nil (çağıran koşu satırını korur; hata yutulur ama sonuç uydurulmaz). Her iş kendi bağlantısını taşır:
+// arayüzdeki "Detay" adımları ve günlüğü uygulama içinde açar.
+func fetchRunJobChecks(ctx context.Context, repoPath string, r ghRunItem) []model.CICheckStep {
+	runID := extractRunIDFromURL(r.URL)
+	if runID == "" {
+		return nil
+	}
+	jctx, cancel := context.WithTimeout(ctx, ghLogTimeout)
+	defer cancel()
+	out, _, err := runGH(jctx, repoPath, "", "run", "view", runID, "--json", "jobs")
+	if err != nil {
+		return nil
+	}
+	var parsed ghRunJobs
+	if json.Unmarshal([]byte(out), &parsed) != nil || len(parsed.Jobs) == 0 {
+		return nil
+	}
+	checks := make([]model.CICheckStep, 0, len(parsed.Jobs))
+	for _, j := range parsed.Jobs {
+		if j.Name == "" {
+			continue
+		}
+		checks = append(checks, model.CICheckStep{
+			Name:       j.Name,
+			Workflow:   r.WorkflowName,
+			Status:     strings.ToUpper(j.Status),
+			Conclusion: strings.ToUpper(j.Conclusion),
+			DetailsURL: j.URL,
+		})
+	}
+	return checks
 }

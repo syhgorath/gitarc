@@ -14,7 +14,11 @@ export function mainCICardHtml(m) {
         const v = CHECK_INSPECTOR_VIEW[classifyCheck(chk)] || CHECK_INSPECTOR_VIEW.neutral;
         const label = chk.name || chk.workflow || 'CI';
         const status = checkConclusion(chk) || chk.status || '';
-        return `<div class="ci-check-row ${esc(v.row)}"><span class="ci-check-icon">${v.icon}</span><span class="ci-check-name">${esc(label)}</span><span class="ci-check-status">${esc(status)}</span></div>`;
+        const detailBtn = chk.detailsUrl && /\/job\/\d+/.test(chk.detailsUrl)
+          ? `<button type="button" class="btn ghost sm ci-link-btn" data-check-url="${esc(chk.detailsUrl)}" data-check-name="${esc(label)}" title="Adımları ve günlüğü burada göster">🔍 Detay</button>`
+          : '';
+        const row = `<div class="ci-check-row ${esc(v.row)}"><span class="ci-check-icon">${v.icon}</span><span class="ci-check-name">${esc(label)}</span><span class="ci-check-status">${esc(status)}${detailBtn}</span></div>`;
+        return detailBtn ? `${row}<div class="ci-check-detail" hidden></div>` : row;
       }).join('')}</div>`
     : '';
   const extractsHtml = Array.isArray(m.extracts) && m.extracts.length > 0
