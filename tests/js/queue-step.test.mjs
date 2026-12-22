@@ -365,5 +365,9 @@ test('strict-off skips the update (same rule as Go skipUpdate); strict-on or unk
   assert.equal(eng.queueStepDecide(base, { prState: 'OPEN', ci: 'RUNNING', update: behind, strictKnown: true, strict: false }).action, 'wait');
   assert.equal(at({ strictKnown: true, strict: true }).action, 'update');
   assert.equal(at({}).action, 'update');
+  // GitHub çakışıyor/bilinmiyor diyorsa (union sürücüsü yalnızca yerelde çalışır) kural kapalı olsa da önce güncelle
+  assert.equal(at({ strictKnown: true, strict: false, ghMergeable: 'CONFLICTING' }).action, 'update');
+  assert.equal(at({ strictKnown: true, strict: false, ghMergeable: 'UNKNOWN' }).action, 'update');
+  assert.equal(at({ strictKnown: true, strict: false, ghMergeable: 'MERGEABLE' }).action, 'merge');
   assert.equal(eng.queueStepDecide(base, { prState: 'OPEN', ci: 'SUCCESS', update: upd('conflict', 1), strictKnown: true, strict: false }).action, 'blocked');
 });
