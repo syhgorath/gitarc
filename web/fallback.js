@@ -1158,23 +1158,12 @@
       queueRunStop() {
         throw new Error('bu projede çalışan bir kuyruk koşusu yok');
       },
-      // Dal karşılaştırma: Go'daki simCompareBranchesLocked ile aynı kurallar (ana dal ↔ dal; commit listesi/satır sayısı yok).
-      compareBranches(base, head) {
-        recompute();
-        const def = sim.repo.defaultBranch || 'main';
-        const out = { mode: 'fallback', base, head, aheadCommits: [], behindCommits: [], files: [], additions: 0, deletions: 0, ahead: 0, behind: 0, identical: false, notes: [] };
-        if (!base || !head) throw new Error('dal adı boş olamaz');
-        if (base !== def && head !== def) throw new Error(`simülasyon yalnızca ana dal (${def}) ile bir dalı karşılaştırır`);
-        const reverse = head === def;
-        const other = reverse ? base : head;
-        const b = sim.branches.find((x) => x.name === other);
-        if (!b) throw new Error(`dal bulunamadı: ${other} (ne yerelde ne uzakta; \`git fetch\` gerekebilir)`);
-        out.ahead = reverse ? (b.behindMain || 0) : (b.aheadMain || 0);
-        out.behind = reverse ? (b.aheadMain || 0) : (b.behindMain || 0);
-        out.files = (b.changedFiles || []).map((p) => ({ path: p, status: 'M', additions: 0, deletions: 0 }));
-        out.identical = out.files.length === 0 && out.ahead === 0 && out.behind === 0;
-        out.notes.push('Simülasyon: commit listesi ve satır sayıları yok.');
-        return out;
+      // CI kontrol ayrıntısı: çevrimdışı yedekte gerçek günlük yoktur (Go'daki CheckDetails ile aynı kural: GitHub Actions işi değilse hata).
+      checkDetails(url) {
+        const m = /\/actions\/runs\/([0-9]+)/.exec(String(url || ''));
+        if (!m) throw new Error('bu kontrol bir GitHub Actions işi değil (üçüncü taraf kontrol olabilir); ayrıntısı uygulama içinde gösterilemez');
+        const job = /\/job\/([0-9]+)/.exec(String(url));
+        return { mode: 'fallback', runId: m[1], jobId: job ? job[1] : '', steps: [], notes: ['Çevrimdışı yedek: gerçek CI günlüğü yok.'] };
       },
       queuePlan(ids) {
         recompute();

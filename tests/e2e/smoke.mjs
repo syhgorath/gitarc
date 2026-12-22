@@ -129,15 +129,15 @@ try {
     await click('#queue-close');
     await expect(hidden('#queue-modal'), 'Kuyruk penceresi kapanmadı');
   });
-  await step('Dal karşılaştırma penceresi: iki dal seçilir, fark gösterilir, kapanır', async () => {
-    await click('#btn-compare');
-    await expect(visible('#compare-modal'), 'Karşılaştırma penceresi açılmadı');
-    await expect(`document.querySelectorAll('#compare-base option').length > 1 && document.getElementById('compare-base').value !== document.getElementById('compare-head').value`, 'karşılaştırma dal listesi/varsayılan çift yok');
-    await expect(`document.querySelector('#compare-result .cmp-headline') !== null`, 'karşılaştırma sonucu görünmüyor');
-    await click('#compare-swap');
-    await expect(`document.querySelector('#compare-result .cmp-headline') !== null`, 'yön değişince sonuç kayboldu');
-    await click('#compare-close');
-    await expect(hidden('#compare-modal'), 'Karşılaştırma penceresi kapanmadı');
+  await step('CI kontrolü "Detay": GitHub\'a gitmez, uygulama içinde panel açılır ve kapanır', async () => {
+    await b.eval(`(async()=>{const m=await import('/modules/state.js'); const app=await import('/app.js'); const t=m.state.snapshot.branches.find((x)=>x.pr&&x.pr.ci); t.pr.ci.checks=[{name:'go (ubuntu)',status:'COMPLETED',conclusion:'SUCCESS',detailsUrl:'https://github.com/o/r/actions/runs/1/job/2'}]; app.selectBranch(t.id);})()`);
+    await expect(`document.querySelector('.ci-link-btn[data-check-url]') !== null && document.querySelector('.ci-checks-list a[target="_blank"]') === null`, 'Detay düğmesi yok ya da hâlâ dışarı açılan bağlantı');
+    await click('.ci-link-btn[data-check-url]');
+    await expect(`(() => { const p = document.querySelector('.ci-check-detail'); return p && !p.hidden && p.textContent.trim().length > 0; })()`, 'Detay paneli açılmadı');
+    await expect(`['done', 'error'].includes(document.querySelector('.ci-check-detail').dataset.state)`, 'Detay yüklemesi bitmedi');
+    await click('.ci-link-btn[data-check-url]');
+    await expect(`document.querySelector('.ci-check-detail').hidden === true`, 'Detay paneli kapanmadı');
+    await b.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`); // denetçiyi kapat: sonraki adımlar temiz tuvalle başlasın
   });
   await step('Merge sonrası main CI rozeti: birleşen PR\'ın merge düğümünde çıkar, tıklayınca kart açılır', async () => {
     await expect(`!!document.querySelector('#svg-canvas .svg-mainci-badge, svg .svg-mainci-badge')`, 'birleşme sonrası merge düğümünde main CI rozeti yok');

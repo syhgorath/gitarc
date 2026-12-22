@@ -107,7 +107,10 @@ test('ciCardHtml: failing CI shows findings, repro and the local-run/copy button
   assert.ok(ids(ciCardHtml(b, { isLive: false, localRunOut: '' })).includes('act-fix-ci'));
   assert.match(live, /Patlayan Adım: test/);
   assert.match(live, /\$ go test -run TestX/);
-  assert.match(live, /href="https:\/\/x\/y\?a=1&amp;b=2"/);
+  // "Detay" artık GitHub'a gitmeyen bir bağlantı değil, uygulama içinde açılan düğme (URL kaçışlı veri özniteliğinde).
+  assert.match(live, /data-check-url="https:\/\/x\/y\?a=1&amp;b=2"/);
+  assert.doesNotMatch(live, /target="_blank"/);
+  assert.match(live, /<div class="ci-check-detail" hidden><\/div>/);
   assert.doesNotMatch(live, /<img/);
   // per-check icons from the single classifier: fail ❌, ok ✅, pending 🟡, skipped ⚪
   for (const icon of ['❌', '✅', '🟡', '⚪']) assert.ok(live.includes(`ci-check-icon">${icon}<`), icon);

@@ -4649,26 +4649,12 @@ body.no-project .loading-hint {
   margin: 0;
 }
 
-/* Dal / ray karşılaştırma penceresi */
-.cmp-pickers { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
-.cmp-pickers select { flex: 1; min-width: 0; }
-.cmp-headline { font-weight: 600; margin-bottom: 8px; line-height: 1.4; }
-.cmp-headline.cmp-same { color: var(--ok, #3fb950); }
-.cmp-note { font-size: 12px; opacity: 0.8; margin-bottom: 6px; }
-.cmp-note.cmp-error { color: var(--bad, #f85149); opacity: 1; }
-.cmp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0; }
-.cmp-col-title { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.75; }
-.cmp-commits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.cmp-commit { display: flex; gap: 6px; align-items: baseline; font-size: 12px; }
-.cmp-sha { opacity: 0.7; }
-.cmp-subject { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.cmp-when { opacity: 0.55; white-space: nowrap; }
-.cmp-empty { font-size: 12px; opacity: 0.6; }
-.cmp-file { display: flex; gap: 8px; align-items: baseline; font-size: 12px; padding: 2px 0; }
-.cmp-path { flex: 1; min-width: 0; overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
-.cmp-status { width: 16px; text-align: center; font-weight: 700; }
-.cmp-st-A { color: var(--ok, #3fb950); }
-.cmp-st-D { color: var(--bad, #f85149); }
-.cmp-add { color: var(--ok, #3fb950); }
-.cmp-del { color: var(--bad, #f85149); }
-@media (max-width: 640px) { .cmp-cols { grid-template-columns: 1fr; } }
+/* CI kontrolü "Detay": uygulama içi adımlar + günlük */
+.ci-check-detail { margin: 2px 0 8px 22px; padding: 8px; border-left: 2px solid var(--border, #30363d); font-size: 12px; }
+.ckd-head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
+.ckd-note { opacity: 0.75; margin: 4px 0; }
+.ckd-error { color: var(--bad, #f85149); opacity: 1; }
+.ckd-steps { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ckd-step { display: flex; gap: 6px; align-items: baseline; }
+.ckd-name { overflow-wrap: anywhere; }
+.ckd-log { max-height: 260px; overflow: auto; white-space: pre-wrap; margin-top: 6px; }

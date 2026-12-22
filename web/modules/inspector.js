@@ -16,6 +16,7 @@ import {
   changedFilesCardHtml, prEditCardHtml, prDetailCardHtml, amendCardHtml, suggestedCmdCardHtml,
   mergedFilesCardHtml, mergedFilesRowsHtml,
 } from './inspector-cards.js';
+import { toggleCheckDetail } from './check-detail.js';
 import { updateStudioPanels } from './studio.js';
 import { wireProposalActions } from './proposal.js';
 import { mainCICardModel } from './syncsteps.js';
@@ -173,6 +174,8 @@ function wireBranchControls(b, v, callbacks) {
       showToast('Pano izni verilemedi; logu seçip kopyalayabilirsiniz', 'warn');
     }
   });
+
+  document.querySelectorAll('[data-check-url]').forEach((btn) => btn.addEventListener('click', () => toggleCheckDetail(btn)));
 
   document.getElementById('act-ci-ai')?.addEventListener('click', async () => {
     const prompt = buildCIFailurePrompt({ kind: 'ci_failure', branchId: b.id, branchName: b.name, url: b.pr?.ci?.url || '' }, b, state.snapshot?.repo);
