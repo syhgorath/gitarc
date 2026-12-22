@@ -24,6 +24,7 @@ import { startCockpitTour, closeTour, nextTourStep, prevTourStep, refreshTourLan
 import { openMCPConnectModal, closeMCPConnectModal, buildMCPConfigText } from './modules/mcp-modal.js';
 import { openDiffViewer, closeDiffViewer, initDiffViewerListeners } from './modules/diff-viewer.js';
 import { refreshProtectionPlan, applyShownProtection } from './modules/protection.js';
+import { openCompareModal, closeCompareModal, swapCompare, runCompare } from './modules/compare.js';
 import { openQueueModal, closeQueueModal, switchQueueTab, refreshQueuePlan } from './modules/queue.js';
 import { openReleaseModal, closeReleaseModal, refreshReleaseLiveBanner, renderReleasePipelineHtml } from './modules/release.js';
 import { mergeBranch } from './modules/merge.js';
@@ -676,6 +677,10 @@ async function bootstrap() {
   document.getElementById('btn-release')?.addEventListener('click', () => openReleaseModal(applySnapshot));
   ['release-close', 'release-close-btn'].forEach((id) => document.getElementById(id)?.addEventListener('click', closeReleaseModal));
   el.btnQueue?.addEventListener('click', () => openQueueModal(applySnapshot));
+  document.getElementById('btn-compare')?.addEventListener('click', () => openCompareModal());
+  document.getElementById('compare-close')?.addEventListener('click', closeCompareModal);
+  document.getElementById('compare-swap')?.addEventListener('click', swapCompare);
+  ['compare-base', 'compare-head'].forEach((id) => document.getElementById(id)?.addEventListener('change', runCompare));
   el.queueTabPublish?.addEventListener('click', () => switchQueueTab('publish'));
   el.queueTabMerge?.addEventListener('click', () => switchQueueTab('merge'));
   ['queue-close', 'queue-close-btn'].forEach((id) => document.getElementById(id)?.addEventListener('click', closeQueueModal));
@@ -709,6 +714,7 @@ async function bootstrap() {
       if (el.addProjectModal && !el.addProjectModal.hidden) closeAddProjectModal();
       if (el.mcpModal && !el.mcpModal.hidden) closeMCPConnectModal();
       if (el['queue-modal'] && !el['queue-modal'].hidden) closeQueueModal();
+      if (!document.getElementById('compare-modal')?.hidden) closeCompareModal();
       if (el['release-modal'] && !el['release-modal'].hidden) closeReleaseModal();
       if (el.logsModal && !el.logsModal.hidden) el.logsModal.hidden = true;
       if (el.tourCard && !el.tourCard.hidden) closeTour();
