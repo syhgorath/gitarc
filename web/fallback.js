@@ -469,7 +469,7 @@
       if (out.ci === 'FAILURE') return block('CI başarısız; kuyruk durur, önce testleri düzeltin');
       const fp = (action) => protFingerprint(`${action}:${out.branch}`, { head: up.headSha || up.ahead, base: up.baseSha || up.behind, ci: out.ci });
       // "Dal güncel olmalı" kuralı KAPALIYSA (bilinen) güncelleme zorunlu değil: CI'ı boşuna yeniden koşturur (Go'daki skipUpdate ile aynı).
-      const skipUpdate = up.status === 'ready' && Boolean(input.strictKnown) && !input.strict;
+      const skipUpdate = up.status === 'ready' && Boolean(input.strictKnown) && !input.strict && (!input.ghMergeable || input.ghMergeable === 'MERGEABLE');
       if (up.status === 'ready' && !skipUpdate) {
         return { ...out, action: 'update', reason: `main'in ${up.behind} yeni commit'i dalın içine merge edilip uzak PR dalına push edilir; CI yeniden başlar`, fingerprint: fp('update') };
       }
@@ -1171,6 +1171,24 @@
         if (!m) throw new Error('bu kontrol bir GitHub Actions işi değil (üçüncü taraf kontrol olabilir); ayrıntısı uygulama içinde gösterilemez');
         const job = /\/job\/([0-9]+)/.exec(String(url));
         return { mode: 'fallback', runId: m[1], jobId: job ? job[1] : '', steps: [], notes: ['Çevrimdışı yedek: gerçek CI günlüğü yok.'] };
+      },
+      // Dal karşılaştırma: Go'daki simCompareBranchesLocked ile aynı kurallar (ana dal ↔ dal; commit listesi/satır sayısı yok).
+      compareBranches(base, head) {
+        recompute();
+        const def = sim.repo.defaultBranch || 'main';
+        const out = { mode: 'fallback', base, head, aheadCommits: [], behindCommits: [], files: [], additions: 0, deletions: 0, ahead: 0, behind: 0, identical: false, notes: [] };
+        if (!base || !head) throw new Error('dal adı boş olamaz');
+        if (base !== def && head !== def) throw new Error(`simülasyon yalnızca ana dal (${def}) ile bir dalı karşılaştırır`);
+        const reverse = head === def;
+        const other = reverse ? base : head;
+        const b = sim.branches.find((x) => x.name === other);
+        if (!b) throw new Error(`dal bulunamadı: ${other} (ne yerelde ne uzakta; \`git fetch\` gerekebilir)`);
+        out.ahead = reverse ? (b.behindMain || 0) : (b.aheadMain || 0);
+        out.behind = reverse ? (b.aheadMain || 0) : (b.behindMain || 0);
+        out.files = (b.changedFiles || []).map((p) => ({ path: p, status: 'M', additions: 0, deletions: 0 }));
+        out.identical = out.files.length === 0 && out.ahead === 0 && out.behind === 0;
+        out.notes.push('Simülasyon: commit listesi ve satır sayıları yok.');
+        return out;
       },
       queuePlan(ids) {
         recompute();

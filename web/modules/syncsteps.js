@@ -144,9 +144,11 @@ export function queueRunBadge(snap, b) {
 // Geride kalan PR korumalı depoda DOĞRUDAN birleşemez ("dal güncel olmalı" açıksa). Bu durumda "Merge" yerine "Güncelle & Birleştir"
 // (tek onaylı 1 PR'lık kuyruk koşusu) sunulur. Kural bilinmiyorsa (ruleset/okunamadı) sunulmaz: gerçek bir retle karşılaşılırsa
 // açıklayıcı hata gösterilir ve aynı plan açılır. Çakışma ayrı bir durumdur (Çakışma Stüdyosu).
+// İKİNCİ neden: GitHub PR'ı birleştiremiyorsa (mergeable=CONFLICTING; GitHub `merge=union` gibi yerel sürücüleri uygulamaz, örn. CHANGELOG.md)
+// düz "Merge" reddedilir; kural kapalı olsa da önce güncelle. Yerel olarak GERÇEK çakışma varsa yine Çakışma Stüdyosu (bu fonksiyon false).
 export function needsUpdateBeforeMerge(b, snap) {
-  return Boolean(b && b.state === 'open' && b.pr && b.pr.number > 0 && (b.behindMain || 0) > 0
-    && snap?.repo?.strictUpToDate && !(b.conflict && b.conflict.hasConflict));
+  const base = Boolean(b && b.state === 'open' && b.pr && b.pr.number > 0 && (b.behindMain || 0) > 0 && !(b.conflict && b.conflict.hasConflict));
+  return base && (Boolean(snap?.repo?.strictUpToDate) || b.pr.mergeable === 'CONFLICTING');
 }
 
 // Proje değiştirirken BİLGİ: bu projede KUYRUK KOŞUSU sürüyorsa (RepoMeta.queueRun yalnızca çalışan koşuda vardır) başka projeye geçmek koşuyu

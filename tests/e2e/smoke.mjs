@@ -139,10 +139,25 @@ try {
     await expect(`document.querySelector('.ci-check-detail').hidden === true`, 'Detay paneli kapanmadı');
     await b.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`); // denetçiyi kapat: sonraki adımlar temiz tuvalle başlasın
   });
+  await step('Dal karşılaştırma penceresi: iki dal seçilir, fark gösterilir, kapanır', async () => {
+    await click('#btn-compare');
+    await expect(visible('#compare-modal'), 'Karşılaştırma penceresi açılmadı');
+    await expect(`document.querySelectorAll('#compare-base option').length > 1 && document.getElementById('compare-base').value !== document.getElementById('compare-head').value`, 'karşılaştırma dal listesi/varsayılan çift yok');
+    await expect(`document.querySelector('#compare-result .cmp-headline') !== null`, 'karşılaştırma sonucu görünmüyor');
+    await click('#compare-swap');
+    await expect(`document.querySelector('#compare-result .cmp-headline') !== null`, 'yön değişince sonuç kayboldu');
+    await click('#compare-close');
+    await expect(hidden('#compare-modal'), 'Karşılaştırma penceresi kapanmadı');
+  });
   await step('Merge sonrası main CI rozeti: birleşen PR\'ın merge düğümünde çıkar, tıklayınca kart açılır', async () => {
     await expect(`!!document.querySelector('#svg-canvas .svg-mainci-badge, svg .svg-mainci-badge')`, 'birleşme sonrası merge düğümünde main CI rozeti yok');
     await b.realClick('.svg-mainci-badge'); // GERÇEK fare: tuval kaydırma işleyicisi tıklamayı yutmamalı
     await expect(`!!document.querySelector('.mainci-card') && document.querySelector('.mainci-card').textContent.includes('main CI')`, 'rozete tıklayınca main CI kartı açılmadı');
+    // main CI kartı da işleri tek tek gösterir ve her işin "Detay"ı uygulama içinde açılır (sunucu iş listesini canlı depoda doldurur; burada elle konur)
+    await b.eval(`(async()=>{const m=await import('/modules/state.js'); const ins=await import('/modules/inspector.js'); m.state.snapshot.repo.mainCI.checks=[{name:'go (macos)',status:'QUEUED',conclusion:'',detailsUrl:'https://github.com/o/r/actions/runs/1/job/2'}]; ins.renderInspector({});})()`);
+    await expect(`document.querySelector('.mainci-card .ci-link-btn[data-check-url]') !== null`, 'main CI kartında iş satırı için Detay düğmesi yok');
+    await click('.mainci-card .ci-link-btn[data-check-url]');
+    await expect(`(() => { const p = document.querySelector('.mainci-card .ci-check-detail'); return p && !p.hidden && p.textContent.trim().length > 0; })()`, 'main CI iş Detay paneli açılmadı');
   });
   await step('Çalışan kuyruk koşusu: PR kartında "kuyrukta/işleniyor" rozeti çıkar, durdurunca kalkar', async () => {
     const refresh = `(async () => { const api = await import('/modules/api.js'); const app = await import('/app.js'); app.applySnapshot(await api.apiCall('/api/snapshot')); return true; })()`;
