@@ -468,11 +468,18 @@
       if (input.review === 'REVIEW_REQUIRED') return block('inceleme onayı gerekli');
       if (out.ci === 'FAILURE') return block('CI başarısız; kuyruk durur, önce testleri düzeltin');
       const fp = (action) => protFingerprint(`${action}:${out.branch}`, { head: up.headSha || up.ahead, base: up.baseSha || up.behind, ci: out.ci });
-      if (up.status === 'ready') {
+      // "Dal güncel olmalı" kuralı KAPALIYSA (bilinen) güncelleme zorunlu değil: CI'ı boşuna yeniden koşturur (Go'daki skipUpdate ile aynı).
+      const skipUpdate = up.status === 'ready' && Boolean(input.strictKnown) && !input.strict;
+      if (up.status === 'ready' && !skipUpdate) {
         return { ...out, action: 'update', reason: `main'in ${up.behind} yeni commit'i dalın içine merge edilip uzak PR dalına push edilir; CI yeniden başlar`, fingerprint: fp('update') };
       }
-      if (up.status !== 'up_to_date') return block(`dal durumu belirlenemedi: ${up.reason}`);
-      if (out.ci === 'SUCCESS') return { ...out, action: 'merge', reason: 'dal main\'e göre güncel ve CI yeşil; PR birleştirilebilir (merge commit)', fingerprint: fp('merge') };
+      if (up.status !== 'up_to_date' && !skipUpdate) return block(`dal durumu belirlenemedi: ${up.reason}`);
+      if (out.ci === 'SUCCESS') {
+        const reason = skipUpdate
+          ? `dal main'in ${up.behind} commit'i gerisinde ama "dal güncel olmalı" kuralı kapalı: güncellenmeden birleştirilir (CI boşuna yeniden koşmaz); CI yeşil`
+          : 'dal main\'e göre güncel ve CI yeşil; PR birleştirilebilir (merge commit)';
+        return { ...out, action: 'merge', reason, fingerprint: fp('merge') };
+      }
       if (out.ci === 'RUNNING') return { ...out, action: 'wait', reason: 'CI sürüyor; bitince bu adım yeniden planlanır' };
       return { ...out, action: 'wait', reason: 'CI durumu bilinmiyor (kontrol yok ya da henüz başlamadı); yeşil varsayılmaz' };
     }
@@ -484,7 +491,7 @@
       if (!plan.pr) return { ...plan, baseRef: up.baseRef, behind: up.behind, action: 'blocked', reason: 'bu dalın açık bir PR\'ı yok', ci: 'UNKNOWN' };
       const st = b.pr && b.pr.ci ? b.pr.ci.state : '';
       const ci = st === 'SUCCESS' || st === 'FAILURE' ? st : (st ? 'RUNNING' : 'UNKNOWN');
-      const res = queueStepDecide(plan, { prState: 'OPEN', ci, update: up });
+      const res = queueStepDecide(plan, { prState: 'OPEN', ci, update: up, strictKnown: Boolean(sim.protection), strict: Boolean(sim.protection && sim.protection.strictUpToDate) });
       res.notes = ['Simülasyon: inceleme durumu değerlendirilmez.'];
       return res;
     }
