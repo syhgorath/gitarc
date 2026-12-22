@@ -252,3 +252,88 @@ func TestFetchMainCIFetchesChecksAndFailedLog(t *testing.T) {
 		t.Fatalf("expected condensed rawLog to contain TestMainBroken, got %q", got.RawLog)
 	}
 }
+
+func runNum(sha, status, conclusion, wf string, id int) string {
+	return fmt.Sprintf(`{"status":%q,"conclusion":%q,"headSha":%q,"workflowName":%q,"url":"https://github.com/acme/demo/actions/runs/%d","displayTitle":"Merge pull request #7","updatedAt":"2026-11-19T10:00:00Z"}`, status, conclusion, sha, wf, id)
+}
+
+const mainJobsJSON = `{"jobs":[
+ {"databaseId":11,"name":"go (ubuntu)","status":"completed","conclusion":"success","url":"https://github.com/acme/demo/actions/runs/4242/job/11","steps":[]},
+ {"databaseId":12,"name":"go (macos)","status":"queued","conclusion":"","url":"https://github.com/acme/demo/actions/runs/4242/job/12","steps":[]},
+ {"databaseId":13,"name":"web","status":"completed","conclusion":"success","url":"https://github.com/acme/demo/actions/runs/4242/job/13","steps":[]}]}`
+
+// main CI sürerken kart, workflow'u tek satır değil İŞLERİ tek tek göstermeli (hangi iş bekliyor?); her iş kendi bağlantısını taşır.
+func TestMainCIShowsEachJobWhileRunning(t *testing.T) {
+	stub := newGHStub(t)
+	dir, _ := newGitHubLikeRepo(t)
+	tip := originTip(t, dir)
+	stub.set("run_list", runsJSON(runNum(tip, "in_progress", "", "ci", 4242)), 0)
+	stub.set("run_view", mainJobsJSON, 0)
+	got, err := fetchMainCI(context.Background(), dir, "main")
+	if err != nil || got == nil {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if got.State != "RUNNING" || len(got.Checks) != 3 {
+		t.Fatalf("3 iş satırı bekleniyordu: %+v", got)
+	}
+	byName := map[string]model.CICheckStep{}
+	for _, c := range got.Checks {
+		byName[c.Name] = c
+	}
+	mac := byName["go (macos)"]
+	if mac.Status != "QUEUED" || mac.Conclusion != "" || !strings.HasSuffix(mac.DetailsURL, "/job/12") {
+		t.Fatalf("bekleyen iş doğru taşınmalı (sonuç uydurulmaz): %+v", mac)
+	}
+	if byName["go (ubuntu)"].Conclusion != "SUCCESS" {
+		t.Fatalf("biten iş sonucu: %+v", byName["go (ubuntu)"])
+	}
+}
+
+// Yeşil biten koşu için iş listesi gerekmez: fazladan gh çağrısı yapılmaz, koşu satırı kalır.
+func TestMainCIDoesNotFetchJobsForGreenRun(t *testing.T) {
+	stub := newGHStub(t)
+	dir, _ := newGitHubLikeRepo(t)
+	tip := originTip(t, dir)
+	stub.set("run_list", runsJSON(runNum(tip, "completed", "success", "ci", 4242)), 0)
+	stub.set("run_view", mainJobsJSON, 0)
+	got, _ := fetchMainCI(context.Background(), dir, "main")
+	if got == nil || got.State != "SUCCESS" || len(got.Checks) != 1 || got.Checks[0].Name != "ci" {
+		t.Fatalf("yeşil koşuda tek koşu satırı beklenirdi: %+v", got)
+	}
+	if stub.called("run view") {
+		t.Fatalf("yeşil koşu için iş listesi istenmemeli: %v", stub.calls())
+	}
+}
+
+// İş listesi okunamazsa koşu satırı korunur (veri kaybolmaz, uydurma da yok); en çok mainCIMaxExpandedRuns koşu açılır.
+func TestMainCIFallsBackToRunRowAndCapsJobCalls(t *testing.T) {
+	stub := newGHStub(t)
+	dir, _ := newGitHubLikeRepo(t)
+	tip := originTip(t, dir)
+	stub.set("run_list", runsJSON(runNum(tip, "in_progress", "", "ci", 4242)), 0)
+	stub.set("run_view", "boom", 1)
+	got, _ := fetchMainCI(context.Background(), dir, "main")
+	if got == nil || len(got.Checks) != 1 || got.Checks[0].Name != "ci" || got.Checks[0].Status != "IN_PROGRESS" {
+		t.Fatalf("iş listesi okunamayınca koşu satırı kalmalı: %+v", got)
+	}
+
+	stub2 := newGHStub(t)
+	dir2, _ := newGitHubLikeRepo(t)
+	tip2 := originTip(t, dir2)
+	var items []string
+	for i := 0; i < mainCIMaxExpandedRuns+2; i++ {
+		items = append(items, runNum(tip2, "in_progress", "", fmt.Sprintf("wf%d", i), 5000+i))
+	}
+	stub2.set("run_list", runsJSON(items...), 0)
+	stub2.set("run_view", mainJobsJSON, 0)
+	fetchMainCI(context.Background(), dir2, "main")
+	n := 0
+	for _, c := range stub2.calls() {
+		if strings.HasPrefix(c, "run view") {
+			n++
+		}
+	}
+	if n != mainCIMaxExpandedRuns {
+		t.Fatalf("en çok %d `gh run view` çağrısı beklenirdi, %d yapıldı", mainCIMaxExpandedRuns, n)
+	}
+}

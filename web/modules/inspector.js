@@ -226,6 +226,7 @@ export function renderInspector(callbacks = {}) {
       if (el.canvasInspectorTitle) el.canvasInspectorTitle.textContent = `Commit ${node.shortSha}`;
 
       el.detail.innerHTML = nodeInspectorHtml(node, mainCICardModel(snap, node));
+      el.detail.querySelectorAll('[data-check-url]').forEach((btn) => btn.addEventListener('click', () => toggleCheckDetail(btn)));
       document.getElementById('act-mainci-open')?.addEventListener('click', (ev) => {
         const url = ev.currentTarget.dataset.url;
         if (url && url.startsWith('https://')) window.open(url, '_blank', 'noopener');
