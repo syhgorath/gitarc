@@ -330,3 +330,54 @@ func TestReleasePlanBlocksCommitThatAlreadyCarriesATag(t *testing.T) {
 		t.Fatalf("tipSubject = %q", beta.TipSubject)
 	}
 }
+
+func TestReleaseAlreadyCutPure(t *testing.T) {
+	msg := "'v1.0.1' etiketi zaten mevcut"
+	if ok, notes := releaseAlreadyCut("", []string{"v1.0.1"}, "v1.0.1"); ok || notes != nil {
+		t.Fatalf("etiket yoksa 'kesildi' denmemeli: %v %v", ok, notes)
+	}
+	if ok, _ := releaseAlreadyCut(msg, []string{"v1.0.0"}, "v1.0.1"); ok {
+		t.Fatal("etiket başka commit'teyse (ucu taşımıyorsa) gerçek bir çakışmadır, 'kesildi' denmemeli")
+	}
+	if ok, _ := releaseAlreadyCut(msg, nil, "v1.0.1"); ok {
+		t.Fatal("uçta etiket yoksa 'kesildi' denmemeli")
+	}
+	ok, notes := releaseAlreadyCut(msg, []string{"v1.0.0", "v1.0.1"}, "v1.0.1")
+	if !ok || len(notes) != 1 || notes[0] != msg {
+		t.Fatalf("etiket uçtaysa 'kesildi' + açıklama beklenir: %v %v", ok, notes)
+	}
+}
+
+// Kesimden hemen sonra plan yenilenince sürüm etiketi kesilecek commit'in üstündedir: düğme kilitli kalır (çifte kesim yok)
+// ama plan bunu "kesildi" olarak işaretler; başka bir sürüm adı ise işaretlenmez.
+func TestReleasePlanMarksJustCutVersionAsAlreadyCut(t *testing.T) {
+	isoHome(t)
+	newGHStub(t)
+	dir, _, _ := newChannelRepo(t)
+	mgr := switchLive(t, dir)
+
+	cut, err := mgr.ReleasePlanChannel("v0.1.0", "tag_release", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cut.Ready || !cut.AlreadyCut || len(cut.CutNotes) != 1 || !strings.Contains(cut.CutNotes[0], "zaten mevcut") {
+		t.Fatalf("kesilmiş sürüm işaretlenmeli ve kilitli kalmalı: ready=%v alreadyCut=%v notes=%v", cut.Ready, cut.AlreadyCut, cut.CutNotes)
+	}
+	inBlockers := false
+	for _, b := range cut.Blockers {
+		if b == cut.CutNotes[0] {
+			inBlockers = true
+		}
+	}
+	if !inBlockers {
+		t.Fatalf("not hâlâ engeller arasında olmalı (sunucu kilidi): %v", cut.Blockers)
+	}
+
+	other, err := mgr.ReleasePlanChannel("v0.1.1", "tag_release", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other.AlreadyCut || len(other.CutNotes) != 0 {
+		t.Fatalf("etiketi olmayan sürüm 'kesildi' sayılmamalı: %+v", other.CutNotes)
+	}
+}

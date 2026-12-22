@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { canApplyRelease, releaseActionLabel, releaseStatusSummary, collectScriptParamValues, channelPickerModel } from '../../web/modules/release.js';
+import { canApplyRelease, releaseActionLabel, releaseStatusSummary, collectScriptParamValues, channelPickerModel, releaseBlockerView } from '../../web/modules/release.js';
 
 function loadFallback() {
   const ctx = { window: {}, console, Date, Math, Set, Map, Array, Object, Number, String, Boolean, JSON, RegExp, Error };
@@ -123,4 +123,19 @@ test('releaseCutLine says which commit will be cut and warns when it is already 
   assert.match(line, /Merge pull request #258/);
   assert.doesNotMatch(line, /1234567/, 'short SHA only');
   assert.match(releaseCutLine({ headSha: 'abc1234', tipTags: ['v0.10.18'] }), /abc1234.*v0\.10\.18/);
+});
+
+test('releaseBlockerView: az önce kesilen sürümün engeli bilgi olur, gerçek engel hata kalır', () => {
+  const note = "'v0.10.19-beta.2' etiketi zaten mevcut";
+  const real = 'Team Server modunda release oluşturma kapalıdır';
+  const cutOnly = { ready: false, alreadyCut: true, cutNotes: [note], blockers: [note], version: 'v0.10.19-beta.2' };
+  assert.deepEqual(releaseBlockerView(cutOnly), { blockers: [], notes: [note] });
+  assert.match(releaseActionLabel(cutOnly), /Already cut/);
+  const mixed = { ...cutOnly, blockers: [note, real] };
+  assert.deepEqual(releaseBlockerView(mixed), { blockers: [real], notes: [note] });
+  assert.match(releaseActionLabel(mixed), /Resolve Blockers/);
+  // alreadyCut yoksa (etiket başka commit'te) hiçbir şey yumuşatılmaz.
+  const conflict = { ready: false, blockers: [note], cutNotes: [note] };
+  assert.deepEqual(releaseBlockerView(conflict), { blockers: [note], notes: [] });
+  assert.deepEqual(releaseBlockerView(null), { blockers: [], notes: [] });
 });
