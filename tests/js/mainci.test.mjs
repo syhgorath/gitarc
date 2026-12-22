@@ -103,3 +103,19 @@ test('canvas panning must never capture the pointer on the main CI badge (real c
   assert.equal(isPanExemptTarget(t('.something-else')), false, 'empty canvas still pans');
   assert.equal(isPanExemptTarget(null), false);
 });
+
+test('main CI card lists each job and offers in-app Detay only for real job links', async () => {
+  const { mainCICardHtml } = await import('../../web/modules/inspector-cards.js');
+  const html = mainCICardHtml({
+    text: 'testler koşuyor', tone: 'warn', rows: [], note: '', url: '', extracts: [],
+    checks: [
+      { name: 'go (ubuntu)', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: 'https://github.com/o/r/actions/runs/9/job/11' },
+      { name: 'go (macos)', status: 'QUEUED', conclusion: '', detailsUrl: 'https://github.com/o/r/actions/runs/9/job/12' },
+      { name: 'CodeQL', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: 'https://github.com/o/r/actions/runs/10' },
+    ],
+  });
+  assert.equal((html.match(/data-check-url=/g) || []).length, 2); // yalnızca /job/<id> bağlantıları
+  assert.equal((html.match(/class="ci-check-detail" hidden/g) || []).length, 2);
+  assert.match(html, /go \(macos\)/);
+  assert.doesNotMatch(html, /target="_blank"/);
+});

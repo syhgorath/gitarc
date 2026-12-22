@@ -72,9 +72,9 @@ try {
   await step('MCP penceresi açılır ve kapanır', async () => {
     await click('#btn-mcp-connect');
     await expect(visible('#mcp-connect-modal'), 'MCP penceresi açılmadı');
-    await expect(`document.getElementById('mcp-connect-modal').textContent.includes('gitarc_protection_apply') && document.getElementById('mcp-connect-modal').textContent.includes('gitarc_capabilities') && /(Tools|Araçlar) \\(23\\)/.test(document.getElementById('mcp-connect-modal').textContent) && /(OFF by default|varsayılan KAPALI)/.test(document.getElementById('mcp-connect-modal').textContent)`, 'MCP penceresi koruma araçlarını/23 araç sayısını/kapalı grubu göstermiyor');
+    await expect(`document.getElementById('mcp-connect-modal').textContent.includes('gitarc_protection_apply') && document.getElementById('mcp-connect-modal').textContent.includes('gitarc_capabilities') && /(Tools|Araçlar) \\(25\\)/.test(document.getElementById('mcp-connect-modal').textContent) && /(OFF by default|varsayılan KAPALI)/.test(document.getElementById('mcp-connect-modal').textContent)`, 'MCP penceresi koruma araçlarını/25 araç sayısını/kapalı grubu göstermiyor');
     // Kapalı araç onay kutuları: varsayılan hiçbiri işaretli değil (env yok); işaretleyince yapılandırmaya env girer, kaldırınca çıkar.
-    await expect(`document.querySelectorAll('#mcp-gated input[type=checkbox]').length === 5 && ![...document.querySelectorAll('#mcp-gated input')].some((i) => i.checked) && !document.getElementById('mcp-config-snippet').textContent.includes('"env"')`, 'MCP kapalı araç listesi/varsayılan env yok kuralı bozuk');
+    await expect(`document.querySelectorAll('#mcp-gated input[type=checkbox]').length === 6 && ![...document.querySelectorAll('#mcp-gated input')].some((i) => i.checked) && !document.getElementById('mcp-config-snippet').textContent.includes('"env"')`, 'MCP kapalı araç listesi/varsayılan env yok kuralı bozuk');
     await click('#mcp-gated input[type=checkbox]');
     await expect(`document.getElementById('mcp-config-snippet').textContent.includes('GITARC_MCP_ALLOW_QUEUE_RUN')`, 'işaretlenen aracın env değeri yapılandırmaya girmedi');
     await click('#mcp-gated input[type=checkbox]');
@@ -129,10 +129,60 @@ try {
     await click('#queue-close');
     await expect(hidden('#queue-modal'), 'Kuyruk penceresi kapanmadı');
   });
+  await step('CI kontrolü "Detay": GitHub\'a gitmez, uygulama içinde panel açılır ve kapanır', async () => {
+    await b.eval(`(async()=>{const m=await import('/modules/state.js'); const app=await import('/app.js'); const t=m.state.snapshot.branches.find((x)=>x.pr&&x.pr.ci); t.pr.ci.checks=[{name:'go (ubuntu)',status:'COMPLETED',conclusion:'SUCCESS',detailsUrl:'https://github.com/o/r/actions/runs/1/job/2'}]; app.selectBranch(t.id);})()`);
+    await expect(`document.querySelector('.ci-link-btn[data-check-url]') !== null && document.querySelector('.ci-checks-list a[target="_blank"]') === null`, 'Detay düğmesi yok ya da hâlâ dışarı açılan bağlantı');
+    await click('.ci-link-btn[data-check-url]');
+    await expect(`(() => { const p = document.querySelector('.ci-check-detail'); return p && !p.hidden && p.textContent.trim().length > 0; })()`, 'Detay paneli açılmadı');
+    await expect(`['done', 'error'].includes(document.querySelector('.ci-check-detail').dataset.state)`, 'Detay yüklemesi bitmedi');
+    await click('.ci-link-btn[data-check-url]');
+    await expect(`document.querySelector('.ci-check-detail').hidden === true`, 'Detay paneli kapanmadı');
+    await b.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`); // denetçiyi kapat: sonraki adımlar temiz tuvalle başlasın
+  });
+  await step('Dal karşılaştırma penceresi: iki dal seçilir, fark gösterilir, kapanır', async () => {
+    await click('#btn-compare');
+    await expect(visible('#compare-modal'), 'Karşılaştırma penceresi açılmadı');
+    await expect(`document.querySelectorAll('#compare-base option').length > 1 && document.getElementById('compare-base').value !== document.getElementById('compare-head').value`, 'karşılaştırma dal listesi/varsayılan çift yok');
+    await expect(`document.querySelector('#compare-result .cmp-headline') !== null`, 'karşılaştırma sonucu görünmüyor');
+    await click('#compare-swap');
+    await expect(`document.querySelector('#compare-result .cmp-headline') !== null`, 'yön değişince sonuç kayboldu');
+    await click('#compare-close');
+    await expect(hidden('#compare-modal'), 'Karşılaştırma penceresi kapanmadı');
+  });
+  await step('Release Stüdyosu: TASLAK sürümde "Durdur & Sil" görünür, tıklayınca plan istenir (yayınlanmışta görünmez)', async () => {
+    await click('#btn-release');
+    await expect(visible('#release-modal'), 'Release penceresi açılmadı');
+    await expect(`!!document.getElementById('rel-live-banner-slot')`, 'Release banner yuvası yok');
+    await b.eval(`(async()=>{const m=await import('/modules/state.js'); const r=await import('/modules/release.js'); m.state.snapshot.repo.latestRelease={tag:'v9.9.9',state:'DRAFT',ciState:'RUNNING',checks:[],assets:[]}; r.refreshReleaseLiveBanner();})()`);
+    await expect(`!!document.getElementById('rel-live-rollback')`, 'taslak sürümde Durdur & Sil düğmesi yok');
+    await click('#rel-live-rollback');
+    await expect(`(() => { const r = document.getElementById('rel-result'); return r && !r.hidden && r.textContent.trim().length > 0; })()`, 'geri alma planı sonucu görünmedi (simülasyonda engel metni beklenir)');
+    await b.eval(`(async()=>{const m=await import('/modules/state.js'); const r=await import('/modules/release.js'); m.state.snapshot.repo.latestRelease={tag:'v0.10.18',state:'PUBLISHED',ciState:'SUCCESS',checks:[],assets:[]}; r.refreshReleaseLiveBanner();})()`);
+    await expect(`!document.getElementById('rel-live-rollback')`, 'yayınlanmış sürümde Durdur & Sil görünmemeli');
+    await b.eval(`(async()=>{const r=await import('/modules/release.js'); r.closeReleaseModal();})()`);
+  });
+  await step('Release Stüdyosu: CI\'ı düşmüş TASLAKTA "Yeniden Kes" görünür, tıklayınca geri alma planı istenir (yayınlanmış/yeşil taslakta görünmez)', async () => {
+    await click('#btn-release');
+    await expect(visible('#release-modal'), 'Release penceresi açılmadı');
+    await b.eval(`(async()=>{const m=await import('/modules/state.js'); const r=await import('/modules/release.js'); m.state.snapshot.repo.latestRelease={tag:'v9.9.9-beta.1',state:'DRAFT',ciState:'SUCCESS',checks:[],assets:[]}; r.refreshReleaseLiveBanner();})()`);
+    await expect(`!document.getElementById('rel-live-recut')`, 'CI düşmemiş taslakta Yeniden Kes görünmemeli');
+    await b.eval(`(async()=>{const m=await import('/modules/state.js'); const r=await import('/modules/release.js'); m.state.snapshot.repo.latestRelease={tag:'v9.9.9-beta.1',state:'DRAFT',ciState:'FAILURE',checks:[],assets:[]}; r.refreshReleaseLiveBanner();})()`);
+    await expect(`!!document.getElementById('rel-live-recut')`, 'CI\'ı düşmüş taslakta Yeniden Kes düğmesi yok');
+    await click('#rel-live-recut');
+    await expect(`(() => { const r = document.getElementById('rel-result'); return r && !r.hidden && r.textContent.trim().length > 0; })()`, 'yeniden kesme planı sonucu görünmedi (simülasyonda engel metni beklenir)');
+    await b.eval(`(async()=>{const m=await import('/modules/state.js'); const r=await import('/modules/release.js'); m.state.snapshot.repo.latestRelease={tag:'v0.10.18',state:'PUBLISHED',ciState:'FAILURE',checks:[],assets:[]}; r.refreshReleaseLiveBanner();})()`);
+    await expect(`!document.getElementById('rel-live-recut')`, 'yayınlanmış sürümde Yeniden Kes görünmemeli');
+    await b.eval(`(async()=>{const r=await import('/modules/release.js'); r.closeReleaseModal();})()`);
+  });
   await step('Merge sonrası main CI rozeti: birleşen PR\'ın merge düğümünde çıkar, tıklayınca kart açılır', async () => {
     await expect(`!!document.querySelector('#svg-canvas .svg-mainci-badge, svg .svg-mainci-badge')`, 'birleşme sonrası merge düğümünde main CI rozeti yok');
     await b.realClick('.svg-mainci-badge'); // GERÇEK fare: tuval kaydırma işleyicisi tıklamayı yutmamalı
     await expect(`!!document.querySelector('.mainci-card') && document.querySelector('.mainci-card').textContent.includes('main CI')`, 'rozete tıklayınca main CI kartı açılmadı');
+    // main CI kartı da işleri tek tek gösterir ve her işin "Detay"ı uygulama içinde açılır (sunucu iş listesini canlı depoda doldurur; burada elle konur)
+    await b.eval(`(async()=>{const m=await import('/modules/state.js'); const ins=await import('/modules/inspector.js'); m.state.snapshot.repo.mainCI.checks=[{name:'go (macos)',status:'QUEUED',conclusion:'',detailsUrl:'https://github.com/o/r/actions/runs/1/job/2'}]; ins.renderInspector({});})()`);
+    await expect(`document.querySelector('.mainci-card .ci-link-btn[data-check-url]') !== null`, 'main CI kartında iş satırı için Detay düğmesi yok');
+    await click('.mainci-card .ci-link-btn[data-check-url]');
+    await expect(`(() => { const p = document.querySelector('.mainci-card .ci-check-detail'); return p && !p.hidden && p.textContent.trim().length > 0; })()`, 'main CI iş Detay paneli açılmadı');
   });
   await step('Çalışan kuyruk koşusu: PR kartında "kuyrukta/işleniyor" rozeti çıkar, durdurunca kalkar', async () => {
     const refresh = `(async () => { const api = await import('/modules/api.js'); const app = await import('/app.js'); app.applySnapshot(await api.apiCall('/api/snapshot')); return true; })()`;
@@ -228,6 +278,13 @@ try {
     await click('#btn-run-update-check');
     await expect(`document.getElementById('sec-update-status').textContent.includes('Denetlenemedi')`, 'ulaşılamayan sürüm kaynağı "denetlenemedi" demedi');
     await expect(hidden('#btn-apply-update'), 'denetlenemediyse "Güncelle" düğmesi GÖRÜNMEMELİ');
+    // Kanal değişince yeni kanal HEMEN denetlenir (eski kanalın durumu yanıltmasın): durum metnini boşaltıp denetimin yeniden yazmasını bekle
+    await b.eval(`document.getElementById('sec-update-status').textContent = 'eski-durum'`);
+    await click('#sec-channel-beta');
+    await expect(`document.getElementById('sec-channel-beta').getAttribute('aria-checked') === 'true'`, 'Beta kanalı seçilmedi');
+    await expect(`document.getElementById('sec-update-status').textContent.includes('Denetlenemedi')`, 'kanal değişince yeni kanal denetlenmedi');
+    await click('#sec-channel-stable');
+    await expect(`document.getElementById('sec-channel-stable').getAttribute('aria-checked') === 'true'`, 'Stable kanalına geri dönülemedi');
     await click('#sec-close');
     await expect(hidden('#security-update-modal'), 'pencere kapanmadı');
   });

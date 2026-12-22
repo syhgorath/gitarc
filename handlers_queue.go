@@ -180,3 +180,20 @@ func (a *App) handlePublishRun(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, res)
 }
+
+// handleBranchCompare: iki dalın (ray) SALT OKUNUR karşılaştırması: hangi commit'ler ve hangi içerik farklı.
+func (a *App) handleBranchCompare(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Base string `json:"base"`
+		Head string `json:"head"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	res, err := a.mgr.CompareBranches(req.Base, req.Head)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}

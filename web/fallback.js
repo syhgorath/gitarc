@@ -468,11 +468,18 @@
       if (input.review === 'REVIEW_REQUIRED') return block('inceleme onayı gerekli');
       if (out.ci === 'FAILURE') return block('CI başarısız; kuyruk durur, önce testleri düzeltin');
       const fp = (action) => protFingerprint(`${action}:${out.branch}`, { head: up.headSha || up.ahead, base: up.baseSha || up.behind, ci: out.ci });
-      if (up.status === 'ready') {
+      // "Dal güncel olmalı" kuralı KAPALIYSA (bilinen) güncelleme zorunlu değil: CI'ı boşuna yeniden koşturur (Go'daki skipUpdate ile aynı).
+      const skipUpdate = up.status === 'ready' && Boolean(input.strictKnown) && !input.strict && (!input.ghMergeable || input.ghMergeable === 'MERGEABLE');
+      if (up.status === 'ready' && !skipUpdate) {
         return { ...out, action: 'update', reason: `main'in ${up.behind} yeni commit'i dalın içine merge edilip uzak PR dalına push edilir; CI yeniden başlar`, fingerprint: fp('update') };
       }
-      if (up.status !== 'up_to_date') return block(`dal durumu belirlenemedi: ${up.reason}`);
-      if (out.ci === 'SUCCESS') return { ...out, action: 'merge', reason: 'dal main\'e göre güncel ve CI yeşil; PR birleştirilebilir (merge commit)', fingerprint: fp('merge') };
+      if (up.status !== 'up_to_date' && !skipUpdate) return block(`dal durumu belirlenemedi: ${up.reason}`);
+      if (out.ci === 'SUCCESS') {
+        const reason = skipUpdate
+          ? `dal main'in ${up.behind} commit'i gerisinde ama "dal güncel olmalı" kuralı kapalı: güncellenmeden birleştirilir (CI boşuna yeniden koşmaz); CI yeşil`
+          : 'dal main\'e göre güncel ve CI yeşil; PR birleştirilebilir (merge commit)';
+        return { ...out, action: 'merge', reason, fingerprint: fp('merge') };
+      }
       if (out.ci === 'RUNNING') return { ...out, action: 'wait', reason: 'CI sürüyor; bitince bu adım yeniden planlanır' };
       return { ...out, action: 'wait', reason: 'CI durumu bilinmiyor (kontrol yok ya da henüz başlamadı); yeşil varsayılmaz' };
     }
@@ -484,7 +491,7 @@
       if (!plan.pr) return { ...plan, baseRef: up.baseRef, behind: up.behind, action: 'blocked', reason: 'bu dalın açık bir PR\'ı yok', ci: 'UNKNOWN' };
       const st = b.pr && b.pr.ci ? b.pr.ci.state : '';
       const ci = st === 'SUCCESS' || st === 'FAILURE' ? st : (st ? 'RUNNING' : 'UNKNOWN');
-      const res = queueStepDecide(plan, { prState: 'OPEN', ci, update: up });
+      const res = queueStepDecide(plan, { prState: 'OPEN', ci, update: up, strictKnown: Boolean(sim.protection), strict: Boolean(sim.protection && sim.protection.strictUpToDate) });
       res.notes = ['Simülasyon: inceleme durumu değerlendirilmez.'];
       return res;
     }
@@ -1158,6 +1165,37 @@
       queueRunStop() {
         throw new Error('bu projede çalışan bir kuyruk koşusu yok');
       },
+      // CI kontrol ayrıntısı: çevrimdışı yedekte gerçek günlük yoktur (Go'daki CheckDetails ile aynı kural: GitHub Actions işi değilse hata).
+      checkDetails(url) {
+        const m = /\/actions\/runs\/([0-9]+)/.exec(String(url || ''));
+        if (!m) throw new Error('bu kontrol bir GitHub Actions işi değil (üçüncü taraf kontrol olabilir); ayrıntısı uygulama içinde gösterilemez');
+        const job = /\/job\/([0-9]+)/.exec(String(url));
+        return { mode: 'fallback', runId: m[1], jobId: job ? job[1] : '', steps: [], notes: ['Çevrimdışı yedek: gerçek CI günlüğü yok.'] };
+      },
+      // Dal karşılaştırma: Go'daki simCompareBranchesLocked ile aynı kurallar (ana dal ↔ dal; commit listesi/satır sayısı yok).
+      compareBranches(base, head) {
+        recompute();
+        const def = sim.repo.defaultBranch || 'main';
+        const out = { mode: 'fallback', base, head, aheadCommits: [], behindCommits: [], files: [], additions: 0, deletions: 0, ahead: 0, behind: 0, identical: false, notes: [] };
+        if (!base || !head) throw new Error('dal adı boş olamaz');
+        if (base !== def && head !== def) throw new Error(`simülasyon yalnızca ana dal (${def}) ile bir dalı karşılaştırır`);
+        const reverse = head === def;
+        const other = reverse ? base : head;
+        const b = sim.branches.find((x) => x.name === other);
+        if (!b) throw new Error(`dal bulunamadı: ${other} (ne yerelde ne uzakta; \`git fetch\` gerekebilir)`);
+        out.ahead = reverse ? (b.behindMain || 0) : (b.aheadMain || 0);
+        out.behind = reverse ? (b.aheadMain || 0) : (b.behindMain || 0);
+        out.files = (b.changedFiles || []).map((p) => ({ path: p, status: 'M', additions: 0, deletions: 0 }));
+        out.identical = out.files.length === 0 && out.ahead === 0 && out.behind === 0;
+        out.notes.push('Simülasyon: commit listesi ve satır sayıları yok.');
+        return out;
+      },
+      // Release geri alma (Durdur & Sil): çevrimdışı yedekte gerçek release yoktur (Go'daki simülasyonla aynı kural: engel döner).
+      releaseRollbackPlan(version) {
+        const v = String(version || '').trim();
+        if (!/^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/.test(v)) throw new Error(`geçersiz sürüm etiketi: ${v} (örn. v1.2.3)`);
+        return { mode: 'fallback', version: v, ready: false, blockers: ['simülasyonda geri alınacak gerçek bir release yok'], actions: [] };
+      },
       queuePlan(ids) {
         recompute();
         return queuePlanBuild(sim.branches, sim.repo.defaultBranch || 'main', ids, sim.protection ? Boolean(sim.protection.strictUpToDate) : false, sim.resolvedQueuePairs);
@@ -1177,6 +1215,7 @@
           updateAvailable: false,
           updateCommand: 'git pull --ff-only origin main && go build -o gitarc .',
           teamMode: Boolean(sim.repo.teamMode),
+          channel: sim._updateChannel || 'stable',
           checkError: 'çevrimdışı demo: sürüm denetlenemez', // demo "güncel" demez
         };
       },

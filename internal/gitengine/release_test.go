@@ -20,6 +20,12 @@ func TestReleasePlanAndTagApply(t *testing.T) {
 	run("add", "CHANGELOG.md")
 	run("commit", "-m", "docs: changelog")
 	run("tag", "-a", "v0.1.0", "-m", "v0.1.0")
+	// Etiketli commit'ten yeni sürüm kesilemez (releaseAlreadyTaggedBlocker): etiketten sonra yeni bir değişiklik gelir.
+	if err := os.WriteFile(filepath.Join(dir, "yeni.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "yeni.txt")
+	run("commit", "-m", "feat: etiketten sonra yeni iş")
 	run("push", "-u", "origin", "main", "--tags")
 
 	mgr := switchLive(t, dir)
@@ -268,5 +274,59 @@ func TestPreReleaseSuggestionOnBetaBranch(t *testing.T) {
 	}
 	if !foundWarn {
 		t.Fatalf("expected stable-tag-on-beta warning, got warnings: %+v", stablePlan.Warnings)
+	}
+}
+
+func TestReleaseAlreadyTaggedBlockerPure(t *testing.T) {
+	if got := releaseAlreadyTaggedBlocker("abc1234", nil, "v1.0.1"); got != "" {
+		t.Fatalf("etiketsiz commit engellenmemeli: %q", got)
+	}
+	// Aynı adlı etiket "zaten mevcut" engeliyle raporlanır; burada ikinci kez sayılmaz.
+	if got := releaseAlreadyTaggedBlocker("abc1234", []string{"v1.0.1"}, "v1.0.1"); got != "" {
+		t.Fatalf("aynı ad çifte engel üretmemeli: %q", got)
+	}
+	got := releaseAlreadyTaggedBlocker("abc1234", []string{"v1.0.0", "v1.0.0-beta.2"}, "v1.0.1")
+	if !strings.Contains(got, "abc1234") || !strings.Contains(got, "v1.0.0, v1.0.0-beta.2") {
+		t.Fatalf("engel commit ve etiketleri söylemeli: %q", got)
+	}
+}
+
+// Yanlış kesim dersi: kararlı kanalın ucu zaten bir sürüm etiketini taşıyorsa (v0.10.19, v0.10.18'in commit'inden) plan ENGELLER;
+// yeni değişikliği olan beta ucu ise hazırdır ve kesilecek commit'in konusunu gösterir.
+func TestReleasePlanBlocksCommitThatAlreadyCarriesATag(t *testing.T) {
+	isoHome(t)
+	newGHStub(t)
+	dir, _, _ := newChannelRepo(t)
+	mgr := switchLive(t, dir)
+
+	stable, err := mgr.ReleasePlanChannel("v0.1.1", "tag_release", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stable.Ready {
+		t.Fatalf("v0.1.0 etiketli main ucundan yeni sürüm kesilememeli: %+v", stable)
+	}
+	if len(stable.TipTags) != 1 || stable.TipTags[0] != "v0.1.0" {
+		t.Fatalf("tipTags = %v", stable.TipTags)
+	}
+	found := false
+	for _, b := range stable.Blockers {
+		if strings.Contains(b, "zaten v0.1.0 etiketli") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("etiketli commit engeli yok: %v", stable.Blockers)
+	}
+
+	beta, err := mgr.ReleasePlanChannel("v0.1.1-beta.1", "tag_release", "beta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !beta.Ready || len(beta.TipTags) != 0 {
+		t.Fatalf("yeni commit'li beta ucu hazır olmalı: ready=%v tags=%v blockers=%v", beta.Ready, beta.TipTags, beta.Blockers)
+	}
+	if beta.TipSubject != "feat: beta betiği" {
+		t.Fatalf("tipSubject = %q", beta.TipSubject)
 	}
 }

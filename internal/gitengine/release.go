@@ -519,6 +519,21 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action, channel stri
 			plan.Blockers = append(plan.Blockers, fmt.Sprintf("'%s' etiketi zaten mevcut", ver))
 		}
 	}
+	cutRef := "HEAD"
+	if sel != nil {
+		cutRef = tipFull
+	}
+	if cutRef != "" {
+		plan.TipSubject, plan.TipTags = releaseCutCommitInfo(ctx, live.path, cutRef)
+		if blocker := releaseAlreadyTaggedBlocker(headSHA, plan.TipTags, ver); blocker != "" {
+			plan.Blockers = append(plan.Blockers, blocker)
+		}
+	}
+	if sel == nil {
+		if _, _, err := runCmd(ctx, live.path, "git", "symbolic-ref", "-q", "HEAD"); err != nil {
+			plan.Warnings = append(plan.Warnings, "Çalışma klasörü hiçbir dalda değil (detached HEAD); sürüm eski bir commit'ten kesilebilir. Bir kanal (main/beta) seçmeniz önerilir.")
+		}
+	}
 	if m.IsTeamMode() {
 		plan.Blockers = append(plan.Blockers, "Team Server modunda release oluşturma kapalıdır")
 	}
@@ -612,6 +627,36 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action, channel stri
 		plan.Fingerprint = releaseFingerprint(fpHead, ver, act, cfg.Script)
 	}
 	return plan, nil
+}
+
+// releaseCutCommitInfo: kesilecek commit'in konusu ve üstündeki etiketler (sıralı). Okunamazsa boş döner; plan bundan dolayı düşmez.
+func releaseCutCommitInfo(ctx context.Context, repoPath, ref string) (subject string, tags []string) {
+	if out, _, err := runCmd(ctx, repoPath, "git", "log", "-1", "--format=%s", ref); err == nil {
+		subject = strings.TrimSpace(out)
+	}
+	if out, _, err := runCmd(ctx, repoPath, "git", "tag", "--points-at", ref, "--sort=refname"); err == nil {
+		for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+			if l = strings.TrimSpace(l); l != "" {
+				tags = append(tags, l)
+			}
+		}
+	}
+	return subject, tags
+}
+
+// releaseAlreadyTaggedBlocker: kesilecek commit zaten BAŞKA bir sürüm etiketini taşıyorsa yeni sürüm öncekiyle birebir aynı olur
+// (örn. eski bir commit'te kalmış çalışma klasöründen kararlı sürüm kesmek). Saf; aynı adlı etiket başka bir engelle ("zaten mevcut") raporlanır.
+func releaseAlreadyTaggedBlocker(shortHead string, tags []string, version string) string {
+	var others []string
+	for _, tg := range tags {
+		if tg != version {
+			others = append(others, tg)
+		}
+	}
+	if len(others) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Kesilecek commit (%s) zaten %s etiketli; yeni sürüm öncekiyle birebir aynı olur. Önce yeni değişiklikleri o kanala birleştirin ya da doğru kanalı seçin", shortHead, strings.Join(others, ", "))
 }
 
 func (m *Manager) releasePlanSim(version, action, channel string) (model.ReleasePlan, error) {
@@ -744,7 +789,9 @@ func (m *Manager) ApplyReleaseChannel(version, action, notes, confirm, channel s
 	}
 	// Simulation mode
 	isDry := isDryRunRelease(plan.Config.Params, paramValues)
-	m.beginReleaseProgress(plan.Version, plan.Action, isDry)
+	if err := m.tryBeginReleaseProgress(plan.Version, plan.Action, isDry); err != nil {
+		return model.ReleaseResult{}, err
+	}
 	m.addReleaseStep("Demo plan doğrulandı", "ok")
 	m.addReleaseStep(plan.Version+" simüle edildi", "ok")
 	m.finishReleaseProgress(nil)
@@ -767,7 +814,10 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 	defer cancel()
 
 	isDry := plan.Action == "run_script" && isDryRunRelease(plan.Config.Params, paramValues)
-	m.beginReleaseProgress(plan.Version, plan.Action, isDry)
+	if err := m.tryBeginReleaseProgress(plan.Version, plan.Action, isDry); err != nil {
+		return model.ReleaseResult{}, err
+	}
+	m.setReleaseCancel(cancel) // "Durdur & Sil" betiği/işlemi bu bağlamdan durdurur
 	defer func() {
 		m.finishReleaseProgress(retErr)
 	}()

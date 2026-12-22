@@ -44,6 +44,13 @@ type queueStepInput struct {
 	CI        string // SUCCESS | FAILURE | RUNNING | UNKNOWN
 	Review    string
 	Update    model.BranchUpdatePlan
+	// StrictKnown/Strict: "dal güncel olmalı" kuralının durumu. Kural KAPALIYSA (bilinen) dalı main'e göre güncellemek zorunlu
+	// değildir; güncelleme yalnızca CI'ı boşuna yeniden koşturur. Bilinmiyorsa (okunamadı) güvenli yol: güncelle.
+	StrictKnown bool
+	Strict      bool
+	// GHMergeable: GitHub'ın PR için hesabı. Güncellemeyi atlamak yalnızca "" (GitHub yok: simülasyon) ya da MERGEABLE iken
+	// güvenlidir; CONFLICTING/UNKNOWN iken yerel plan temiz görünse de önce güncelle (yerel birleştirme sürücüleriyle çözülür).
+	GHMergeable string
 }
 
 // decideQueueStep: saf karar mantığı (testlenebilir). plan.Mode/Branch/PR dolu gelir.
@@ -77,19 +84,30 @@ func decideQueueStep(plan model.QueueStepPlan, in queueStepInput) model.QueueSte
 	case plan.CI == "FAILURE":
 		return block("CI başarısız; kuyruk durur, önce testleri düzeltin")
 	}
+	skipUpdate := false
 	if up.Status == "ready" {
-		plan.Action = "update"
-		plan.Reason = fmt.Sprintf("main'in %d yeni commit'i dalın içine merge edilip uzak PR dalına push edilir; CI yeniden başlar", up.Behind)
-		plan.Fingerprint = queueStepFingerprint("update", plan.Branch, up.HeadSHA, up.BaseSHA, "")
-		return plan
+		if in.StrictKnown && !in.Strict && (in.GHMergeable == "" || in.GHMergeable == "MERGEABLE") {
+			skipUpdate = true
+		} else {
+			plan.Action = "update"
+			plan.Reason = fmt.Sprintf("main'in %d yeni commit'i dalın içine merge edilip uzak PR dalına push edilir; CI yeniden başlar", up.Behind)
+			if in.StrictKnown && !in.Strict && in.GHMergeable != "" {
+				plan.Reason += fmt.Sprintf(" (GitHub bu PR'ı olduğu gibi birleştiremiyor: mergeable=%s)", in.GHMergeable)
+			}
+			plan.Fingerprint = queueStepFingerprint("update", plan.Branch, up.HeadSHA, up.BaseSHA, "")
+			return plan
+		}
 	}
-	if up.Status != "up_to_date" {
+	if up.Status != "up_to_date" && !skipUpdate {
 		return block("dal durumu belirlenemedi: " + up.Reason)
 	}
 	switch plan.CI {
 	case "SUCCESS":
 		plan.Action = "merge"
 		plan.Reason = "dal main'e göre güncel ve CI yeşil; PR birleştirilebilir (merge commit)"
+		if skipUpdate {
+			plan.Reason = fmt.Sprintf("dal main'in %d commit'i gerisinde ama \"dal güncel olmalı\" kuralı kapalı: güncellenmeden birleştirilir (CI boşuna yeniden koşmaz); CI yeşil", up.Behind)
+		}
 		plan.Fingerprint = queueStepFingerprint("merge", plan.Branch, up.HeadSHA, up.BaseSHA, plan.CI)
 	case "RUNNING":
 		plan.Action, plan.Reason = "wait", "CI sürüyor; bitince bu adım yeniden planlanır"
@@ -149,6 +167,9 @@ type ghPRStepView struct {
 	HeadRefOid        string          `json:"headRefOid"`
 	ReviewDecision    string          `json:"reviewDecision"`
 	StatusCheckRollup []ghRollupCheck `json:"statusCheckRollup"`
+	// Mergeable: GitHub'ın kendi hesabı (MERGEABLE | CONFLICTING | UNKNOWN). GitHub `merge=union` gibi git birleştirme sürücülerini
+	// UYGULAMAZ: yerelde temiz görünen birleşme GitHub'da çakışan olabilir (örn. CHANGELOG.md).
+	Mergeable string `json:"mergeable"`
 }
 
 // readPRStepView: PR'ın GÜNCEL durumunu `gh pr view` ile okur (önbelleksiz). ok=false: okunamadı.
@@ -157,7 +178,7 @@ func readPRStepView(ctx context.Context, repoPath string, pr int) (ghPRStepView,
 	if _, err := exec.LookPath("gh"); err != nil {
 		return v, false
 	}
-	out, _, err := runGH(ctx, repoPath, "", "pr", "view", fmt.Sprint(pr), "--json", "state,isDraft,headRefOid,reviewDecision,statusCheckRollup")
+	out, _, err := runGH(ctx, repoPath, "", "pr", "view", fmt.Sprint(pr), "--json", "state,isDraft,headRefOid,reviewDecision,statusCheckRollup,mergeable")
 	if err != nil || json.Unmarshal([]byte(strings.TrimSpace(out)), &v) != nil {
 		return v, false
 	}
@@ -222,10 +243,18 @@ func buildLiveQueueStepPlan(ctx context.Context, repoPath, defBranch, remoteName
 		plan.BaseRef = up.BaseRef
 		return plan
 	}
-	return decideQueueStep(plan, queueStepInput{
+	in := queueStepInput{
 		PRState: strings.ToUpper(view.State), Draft: view.IsDraft, GHHeadSHA: view.HeadRefOid,
 		CI: rollupCIState(view.StatusCheckRollup), Review: strings.ToUpper(view.ReviewDecision), Update: up,
-	})
+	}
+	in.GHMergeable = strings.ToUpper(strings.TrimSpace(view.Mergeable))
+	if in.GHMergeable == "" {
+		in.GHMergeable = "UNKNOWN" // GitHub söylemediyse atlama: güvenli yol güncellemektir
+	}
+	if up.Status == "ready" { // koruma yalnızca güncelleme kararı için gerekir (gereksiz gh çağrısı yok)
+		in.Strict, in.StrictKnown = liveStrictUpToDate(ctx, repoPath, defBranch)
+	}
+	return decideQueueStep(plan, in)
 }
 
 func checkQueueStepApplicable(plan model.QueueStepPlan, confirm string) error {
@@ -341,7 +370,11 @@ func simQueueStepPlanLocked(ws *simWorkspace, branchID string) (model.QueueStepP
 		}
 	}
 	// Simülasyondaki PR'lar inceleme durumunu sabit taşır (gerçek inceleme akışı yok): inceleme engeli uygulanmaz.
-	plan = decideQueueStep(plan, queueStepInput{PRState: "OPEN", CI: ci, Update: up})
+	in := queueStepInput{PRState: "OPEN", CI: ci, Update: up}
+	if ws.protection != nil { // açık bir koruma tanımı yoksa bilinmiyor sayılır (demo davranışı: güncelle)
+		in.StrictKnown, in.Strict = true, ws.protection.StrictUpToDate
+	}
+	plan = decideQueueStep(plan, in)
 	plan.Notes = append(plan.Notes, "Simülasyon: inceleme durumu değerlendirilmez.")
 	return plan, nil
 }
@@ -469,4 +502,20 @@ func shortSHA(s string) string {
 		return s[:7]
 	}
 	return s
+}
+
+// liveStrictUpToDate: ana dalın "dal güncel olmalı" kuralı. known=false: koruma okunamadı (güvenli yol: dalı güncelle).
+// Koruma yoksa ("none") kural da yoktur → known=true, strict=false.
+func liveStrictUpToDate(ctx context.Context, repoPath, defBranch string) (strict, known bool) {
+	if defBranch == "" {
+		defBranch = "main"
+	}
+	read, state := readLiveProtection(ctx, repoPath, defBranch)
+	switch state {
+	case "active":
+		return read.settings.StrictUpToDate, true
+	case "none":
+		return false, true
+	}
+	return false, false
 }

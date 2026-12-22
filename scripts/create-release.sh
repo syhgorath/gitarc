@@ -61,7 +61,8 @@ fi
 DIST_DIR="dist/$VERSION"
 rm -rf "$DIST_DIR"
 mkdir -p "$DIST_DIR"
-BIN_PREFIX="$(basename "$(pwd)" | tr '[:upper:]' '[:lower:]')"
+# Dosya adı ÇALIŞMA KLASÖRÜNÜN adından türetilmez: kanal sürümleri izole bir klasörde (gitarc-release-channel-<id>) koşar ve adı dosyalara sızardı.
+BIN_PREFIX="${GITARC_BIN_PREFIX:-gitarc}"
 
 if [ -f "go.mod" ]; then
   for target in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64; do

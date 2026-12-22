@@ -16,6 +16,7 @@ import {
   changedFilesCardHtml, prEditCardHtml, prDetailCardHtml, amendCardHtml, suggestedCmdCardHtml,
   mergedFilesCardHtml, mergedFilesRowsHtml,
 } from './inspector-cards.js';
+import { toggleCheckDetail } from './check-detail.js';
 import { updateStudioPanels } from './studio.js';
 import { wireProposalActions } from './proposal.js';
 import { mainCICardModel } from './syncsteps.js';
@@ -174,6 +175,8 @@ function wireBranchControls(b, v, callbacks) {
     }
   });
 
+  document.querySelectorAll('[data-check-url]').forEach((btn) => btn.addEventListener('click', () => toggleCheckDetail(btn)));
+
   document.getElementById('act-ci-ai')?.addEventListener('click', async () => {
     const prompt = buildCIFailurePrompt({ kind: 'ci_failure', branchId: b.id, branchName: b.name, url: b.pr?.ci?.url || '' }, b, state.snapshot?.repo);
     try {
@@ -223,6 +226,7 @@ export function renderInspector(callbacks = {}) {
       if (el.canvasInspectorTitle) el.canvasInspectorTitle.textContent = `Commit ${node.shortSha}`;
 
       el.detail.innerHTML = nodeInspectorHtml(node, mainCICardModel(snap, node));
+      el.detail.querySelectorAll('[data-check-url]').forEach((btn) => btn.addEventListener('click', () => toggleCheckDetail(btn)));
       document.getElementById('act-mainci-open')?.addEventListener('click', (ev) => {
         const url = ev.currentTarget.dataset.url;
         if (url && url.startsWith('https://')) window.open(url, '_blank', 'noopener');

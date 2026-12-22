@@ -24,9 +24,9 @@ test('ikili yolu bilinmiyorsa yer tutucu kullanılır', () => {
   assert.equal(buildMCPConfig({ repoPath: '/r' }).mcpServers.gitarc.command, '/path/to/gitarc');
 });
 
-test('kapalı araç listesi sunucudaki beş ortam değişkeniyle birebir', () => {
+test('kapalı araç listesi sunucudaki altı ortam değişkeniyle birebir', () => {
   assert.deepEqual(MCP_GATED_TOOLS.map((t) => t.env).sort(), [
-    'GITARC_MCP_ALLOW_PROTECTION', 'GITARC_MCP_ALLOW_QUEUE', 'GITARC_MCP_ALLOW_QUEUE_RUN', 'GITARC_MCP_ALLOW_RESOLVE', 'GITARC_MCP_ALLOW_UPDATE',
+    'GITARC_MCP_ALLOW_PROTECTION', 'GITARC_MCP_ALLOW_QUEUE', 'GITARC_MCP_ALLOW_QUEUE_RUN', 'GITARC_MCP_ALLOW_RELEASE', 'GITARC_MCP_ALLOW_RESOLVE', 'GITARC_MCP_ALLOW_UPDATE',
   ]);
 });
 

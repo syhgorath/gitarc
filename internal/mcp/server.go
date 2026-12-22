@@ -318,7 +318,7 @@ func listTools() []toolDefinition {
 			},
 		},
 	}
-	return append(append(append(base, conflictToolDefs()...), protectionToolDefs()...), queueToolDefs()...)
+	return append(append(append(append(base, conflictToolDefs()...), protectionToolDefs()...), queueToolDefs()...), releaseToolDefs()...)
 }
 
 func callTool(params toolCallParams, mgr *gitengine.Manager) toolResult {
@@ -327,6 +327,9 @@ func callTool(params toolCallParams, mgr *gitengine.Manager) toolResult {
 		return errResult("Açık bir Git deposu yok: `gitarc -mcp -repo <depo-yolu>` ile bir depo klasörü verin")
 	}
 	if res, ok := callProtectionTool(params.Name, params.Arguments, mgr); ok {
+		return res
+	}
+	if res, ok := callReleaseTool(params.Name, params.Arguments, mgr); ok {
 		return res
 	}
 	if res, ok := callConflictTool(params.Name, params.Arguments, mgr); ok {
@@ -971,6 +974,7 @@ func mcpServerInstructions() string {
 - Açık Parabol & Sistem Sağlığı: gitarc_status -> openArcsHealth tüm açık dalların/PR'ların temiz, çakışan, CI kırık ve CI koşan dağılımını verir.
 - Özyinelemeli Merge Kuyruğu & Zero-Touch Çakışma Stüdyosu: gitarc_queue_plan, gitarc_conflict_plan ve izole worktree çözümü çalışma ağacına dokunmadan çalışır.
 - 4 Adımlı Canlı Release Takibi: Release PR -> main CI -> Tag Actions -> Yayın/Hazır durumu (repo.mainCI, repo.latestRelease).
+- Release Planı ve Yayını: gitarc_release_plan (salt okunur; kanallar main/beta/staging, önerilen sürüm, engeller, fingerprint) ve gitarc_release_apply (varsayılan KAPALI: GITARC_MCP_ALLOW_RELEASE=1 + plan fingerprint'i). Kararlı kanal düz sürüm, diğer kanallar ön-sürüm (v1.2.3-beta.1) üretir.
 - MCP Prompts (Yerleşik Skill'ler): prompts/list ve prompts/get ile ci-fix ve gitarc-workflow talimatları tüm AI araçlarına (Claude, Gemini, Cursor, Codex) kurulum gerektirmeden sunulur.
 - Güvenlik Kapıları: Uzağa yazan araçlar varsayılan KAPALI (GITARC_MCP_ALLOW_* gerekir) ve parmak izi onayı zorunludur. Güncel özellik ve kapı listesi için gitarc_capabilities çağırın.`)
 }
@@ -1107,6 +1111,7 @@ func buildCapabilitiesPayload(snap model.CockpitSnapshot) map[string]any {
 			"updateBranch":    os.Getenv("GITARC_MCP_ALLOW_UPDATE") == "1",
 			"queueStep":       os.Getenv("GITARC_MCP_ALLOW_QUEUE") == "1",
 			"queueRun":        os.Getenv("GITARC_MCP_ALLOW_QUEUE_RUN") == "1",
+			"releaseApply":    os.Getenv("GITARC_MCP_ALLOW_RELEASE") == "1",
 		},
 	}
 }

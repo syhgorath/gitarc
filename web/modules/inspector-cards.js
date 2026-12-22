@@ -14,7 +14,11 @@ export function mainCICardHtml(m) {
         const v = CHECK_INSPECTOR_VIEW[classifyCheck(chk)] || CHECK_INSPECTOR_VIEW.neutral;
         const label = chk.name || chk.workflow || 'CI';
         const status = checkConclusion(chk) || chk.status || '';
-        return `<div class="ci-check-row ${esc(v.row)}"><span class="ci-check-icon">${v.icon}</span><span class="ci-check-name">${esc(label)}</span><span class="ci-check-status">${esc(status)}</span></div>`;
+        const detailBtn = chk.detailsUrl && /\/job\/\d+/.test(chk.detailsUrl)
+          ? `<button type="button" class="btn ghost sm ci-link-btn" data-check-url="${esc(chk.detailsUrl)}" data-check-name="${esc(label)}" title="Adımları ve günlüğü burada göster">🔍 Detay</button>`
+          : '';
+        const row = `<div class="ci-check-row ${esc(v.row)}"><span class="ci-check-icon">${v.icon}</span><span class="ci-check-name">${esc(label)}</span><span class="ci-check-status">${esc(status)}${detailBtn}</span></div>`;
+        return detailBtn ? `${row}<div class="ci-check-detail" hidden></div>` : row;
       }).join('')}</div>`
     : '';
   const extractsHtml = Array.isArray(m.extracts) && m.extracts.length > 0
@@ -372,9 +376,10 @@ export function ciCardHtml(b, ctx) {
                   </div>
                   <div class="ci-check-status">
                     <span class="chip ${chipClass} sm mono">${esc(conc || 'COMPLETED')}</span>
-                    ${chk.detailsUrl ? `<a href="${esc(chk.detailsUrl)}" target="_blank" rel="noopener" class="btn ghost sm ci-link-btn" title="GitHub Actions üzerinde incele">🔗 Detay</a>` : ''}
+                    ${chk.detailsUrl ? `<button type="button" class="btn ghost sm ci-link-btn" data-check-url="${esc(chk.detailsUrl)}" data-check-name="${esc(chk.name || '')}" title="Adımları ve günlüğü burada göster">🔍 Detay</button>` : ''}
                   </div>
                 </div>
+                ${chk.detailsUrl ? '<div class="ci-check-detail" hidden></div>' : ''}
               `;
             }).join('')}
           </div>

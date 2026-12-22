@@ -63,8 +63,8 @@ func TestMCPServeStdioTools(t *testing.T) {
 	if err := json.Unmarshal([]byte(lines[1]), &r2); err != nil {
 		t.Fatal(err)
 	}
-	if len(r2.Result.Tools) != 23 {
-		t.Fatalf("expected 23 MCP tools, got %d", len(r2.Result.Tools))
+	if len(r2.Result.Tools) != 25 {
+		t.Fatalf("expected 25 MCP tools, got %d", len(r2.Result.Tools))
 	}
 
 	// Verify gitarc_status includes activeContext, openPRs, and openArcsHealth for AI assistance

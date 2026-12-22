@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { msiVersionFor } from './msi-version.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const desktopDir = path.resolve(__dirname, '..');
@@ -28,10 +29,16 @@ const configOverride = {};
 const relVer = (process.env.GITARC_RELEASE_VERSION || '').trim().replace(/^v/, '');
 if (relVer) {
   configOverride.version = relVer;
+  // Ön-sürüm (örn. 0.10.19-beta.1): Windows MSI yalnızca sayısal sürüm kabul eder; uygulama sürümü korunur, yalnızca MSI sürümü verilir.
+  const msiVer = msiVersionFor(relVer);
+  if (msiVer) {
+    configOverride.bundle = { ...(configOverride.bundle || {}), windows: { wix: { version: msiVer } } };
+    console.log(`[run-tauri-build] Pre-release ${relVer}: MSI version ${msiVer}`);
+  }
 }
 if (!env.TAURI_SIGNING_PRIVATE_KEY) {
   console.log('[run-tauri-build] No TAURI_SIGNING_PRIVATE_KEY found; building without signed updater artifacts.');
-  configOverride.bundle = { createUpdaterArtifacts: false };
+  configOverride.bundle = { ...(configOverride.bundle || {}), createUpdaterArtifacts: false };
 }
 let tmpConfigPath = '';
 if (Object.keys(configOverride).length > 0) {

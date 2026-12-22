@@ -292,6 +292,16 @@ test('needs-update: only a behind, conflict-free open PR in a repo that REQUIRES
   assert.equal(needsUpdateBeforeMerge(null, strict), false);
 });
 
+test('needs-update: GitHub CONFLICTING makes a behind PR need the update even when the rule is off (union driver is local-only)', () => {
+  const rows = { repo: { strictUpToDate: false } };
+  assert.equal(needsUpdateBeforeMerge(behindPR({ pr: { number: 22, mergeable: 'CONFLICTING' } }), rows), true);
+  assert.equal(needsUpdateBeforeMerge(behindPR({ pr: { number: 22, mergeable: 'CONFLICTING' } }), { repo: {} }), true);
+  assert.equal(needsUpdateBeforeMerge(behindPR({ pr: { number: 22, mergeable: 'MERGEABLE' } }), rows), false);
+  assert.equal(needsUpdateBeforeMerge(behindPR({ pr: { number: 22, mergeable: 'UNKNOWN' } }), rows), false, 'unknown is never treated as a conflict');
+  assert.equal(needsUpdateBeforeMerge(behindPR({ behindMain: 0, pr: { number: 22, mergeable: 'CONFLICTING' } }), rows), false, 'not behind: updating would not help');
+  assert.equal(needsUpdateBeforeMerge(behindPR({ conflict: { hasConflict: true }, pr: { number: 22, mergeable: 'CONFLICTING' } }), rows), false, 'a real local conflict is the Conflict Studio\'s job');
+});
+
 test('card merge button: "Güncelle & Birleştir" when behind under strict protection, the usual labels otherwise', () => {
   const open = behindPR({ hemisphere: 'upper', hasRemote: true });
   assert.match(actionRowHtmlOf(open, { needsUpdate: true }), /Güncelle &amp; Birleştir/);
@@ -352,4 +362,22 @@ test('biten koşu kartı bir GEÇMİŞ kaydı olarak görünür: "Son koşu", sa
   assert.equal(runStatusModel({ status: 'completed', items, finishedAt: '2026-11-22T14:56:25+03:00' }).hint, '', 'başarıyla biten koşuda ipucu gerekmez');
   const r = runStatusModel({ status: 'running', items, current: 0, merged: 0 });
   assert.deepEqual([r.when, r.hint], ['', '']);
+});
+
+test('strict-off skips the update (same rule as Go skipUpdate); strict-on or unknown still updates', () => {
+  const eng = loadEngine();
+  const behind = upd('ready', 3);
+  const at = (extra) => eng.queueStepDecide(base, { prState: 'OPEN', ci: 'SUCCESS', update: behind, ...extra });
+  const off = at({ strictKnown: true, strict: false });
+  assert.equal(off.action, 'merge');
+  assert.ok(off.fingerprint);
+  assert.equal(off.behind, 3);
+  assert.equal(eng.queueStepDecide(base, { prState: 'OPEN', ci: 'RUNNING', update: behind, strictKnown: true, strict: false }).action, 'wait');
+  assert.equal(at({ strictKnown: true, strict: true }).action, 'update');
+  assert.equal(at({}).action, 'update');
+  // GitHub çakışıyor/bilinmiyor diyorsa (union sürücüsü yalnızca yerelde çalışır) kural kapalı olsa da önce güncelle
+  assert.equal(at({ strictKnown: true, strict: false, ghMergeable: 'CONFLICTING' }).action, 'update');
+  assert.equal(at({ strictKnown: true, strict: false, ghMergeable: 'UNKNOWN' }).action, 'update');
+  assert.equal(at({ strictKnown: true, strict: false, ghMergeable: 'MERGEABLE' }).action, 'merge');
+  assert.equal(eng.queueStepDecide(base, { prState: 'OPEN', ci: 'SUCCESS', update: upd('conflict', 1), strictKnown: true, strict: false }).action, 'blocked');
 });

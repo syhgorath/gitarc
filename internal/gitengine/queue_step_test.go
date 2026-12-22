@@ -101,8 +101,12 @@ func newStepWorld(t *testing.T) *stepWorld {
 }
 
 func (w *stepWorld) view(state, headBranch, rollup, review string) {
-	w.gh.set("pr_view", fmt.Sprintf(`{"state":%q,"isDraft":false,"headRefOid":%q,"reviewDecision":%q,"statusCheckRollup":%s}`,
-		state, w.remoteTip(headBranch), review, rollup), 0)
+	w.viewMergeable(state, headBranch, rollup, review, "MERGEABLE")
+}
+
+func (w *stepWorld) viewMergeable(state, headBranch, rollup, review, mergeable string) {
+	w.gh.set("pr_view", fmt.Sprintf(`{"state":%q,"isDraft":false,"headRefOid":%q,"reviewDecision":%q,"statusCheckRollup":%s,"mergeable":%q}`,
+		state, w.remoteTip(headBranch), review, rollup, mergeable), 0)
 }
 
 const rollGreen = `[{"name":"test","status":"COMPLETED","conclusion":"SUCCESS"}]`
@@ -340,5 +344,88 @@ func TestQueueStepUpdateFingerprintIgnoresCIButMergeDoesNot(t *testing.T) {
 	up.Status = "up_to_date"
 	if fp("SUCCESS") == "" || fp("SUCCESS") == queueStepFingerprint("merge", "x", "h", "b", "UNKNOWN") {
 		t.Fatal("merge parmak izi CI'a bağlı kalmalı")
+	}
+}
+
+// "Dal güncel olmalı" kuralı KAPALIYKEN geride kalan dal güncellenmez (güncelleme CI'ı boşuna yeniden koşturur); kural AÇIKSA
+// ya da OKUNAMADIYSA güvenli yol: önce güncelle. Çakışma her durumda engeldir.
+func TestDecideQueueStepSkipsUpdateOnlyWhenStrictIsKnownOff(t *testing.T) {
+	plan := model.QueueStepPlan{Mode: "live", Branch: "feat/x", PR: 1}
+	behind := model.BranchUpdatePlan{Status: "ready", Behind: 3, HeadSHA: "h1", BaseSHA: "b1", BaseRef: "origin/main"}
+	cases := []struct {
+		name   string
+		in     queueStepInput
+		action string
+	}{
+		{"kural kapalı, CI yeşil → doğrudan birleştir", queueStepInput{CI: "SUCCESS", Update: behind, StrictKnown: true, Strict: false}, "merge"},
+		{"kural kapalı, CI sürüyor → bekle (güncelleme yok)", queueStepInput{CI: "RUNNING", Update: behind, StrictKnown: true, Strict: false}, "wait"},
+		{"kural kapalı, CI bilinmiyor → bekle (yeşil varsayılmaz)", queueStepInput{CI: "UNKNOWN", Update: behind, StrictKnown: true, Strict: false}, "wait"},
+		{"kural kapalı ama GitHub CONFLICTING (union sürücüsü yalnızca yerelde çalışır) → güncelle", queueStepInput{CI: "SUCCESS", Update: behind, StrictKnown: true, Strict: false, GHMergeable: "CONFLICTING"}, "update"},
+		{"kural kapalı ama GitHub UNKNOWN → güncelle", queueStepInput{CI: "SUCCESS", Update: behind, StrictKnown: true, Strict: false, GHMergeable: "UNKNOWN"}, "update"},
+		{"kural kapalı, GitHub MERGEABLE → doğrudan birleştir", queueStepInput{CI: "SUCCESS", Update: behind, StrictKnown: true, Strict: false, GHMergeable: "MERGEABLE"}, "merge"},
+		{"kural açık → güncelle", queueStepInput{CI: "SUCCESS", Update: behind, StrictKnown: true, Strict: true}, "update"},
+		{"kural okunamadı → güncelle", queueStepInput{CI: "SUCCESS", Update: behind}, "update"},
+		{"kural kapalı ama çakışma → engel", queueStepInput{CI: "SUCCESS", StrictKnown: true, Update: model.BranchUpdatePlan{Status: "conflict", ConflictFiles: []string{"a"}}}, "blocked"},
+		{"kural kapalı ama CI kırmızı → engel", queueStepInput{CI: "FAILURE", Update: behind, StrictKnown: true}, "blocked"},
+	}
+	for _, c := range cases {
+		got := decideQueueStep(plan, c.in)
+		if got.Action != c.action {
+			t.Errorf("%s: eylem %q beklenirdi, %q geldi (%s)", c.name, c.action, got.Action, got.Reason)
+		}
+	}
+	m := decideQueueStep(plan, cases[0].in)
+	if m.Fingerprint == "" || m.Behind != 3 || !strings.Contains(m.Reason, "güncel olmalı") {
+		t.Fatalf("merge planı parmak izi, geride sayısı ve açıklama taşımalı: %+v", m)
+	}
+}
+
+// Canlı: korumada strict=false ise geride kalan, CI'ı yeşil dal güncellenmeden birleştirilir (uzak dal ucu DEĞİŞMEZ);
+// strict=true ise aynı durumda önce güncellenir.
+func TestQueueStepLiveSkipsUpdateWhenStrictOff(t *testing.T) {
+	for _, strict := range []bool{false, true} {
+		w := newStepWorld(t)
+		w.gh.set("api_protection_get", fmt.Sprintf(`{"required_status_checks":{"strict":%v,"contexts":[]},"required_pull_request_reviews":{}}`, strict), 0)
+		w.pushToOrigin("main", "main-yeni.txt", "m\n")
+		mgr := switchLive(t, w.dir)
+		waitPR(t, mgr, "feat/x")
+		w.view("OPEN", "feat/x", rollGreen, "")
+		tip := w.remoteTip("feat/x")
+		p, err := mgr.QueueStepPlan("feat/x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "merge"
+		if strict {
+			want = "update"
+		}
+		if p.Action != want {
+			t.Fatalf("strict=%v: %q beklenirdi: %+v", strict, want, p)
+		}
+		if !strict {
+			if _, err := mgr.QueueStepApply("feat/x", p.Fingerprint); err != nil {
+				t.Fatalf("güncellemesiz merge: %v", err)
+			}
+			if !w.gh.called("pr merge 1", "--match-head-commit "+tip) {
+				t.Fatalf("merge, DEĞİŞMEMİŞ dal ucuyla çağrılmalı: %v", w.gh.calls())
+			}
+		}
+	}
+}
+
+// Gerçek olay (#251): yerelde `merge=union` ile temiz görünen birleşme GitHub'da CHANGELOG.md çakışması sayılır. Kural kapalı olsa
+// bile PR'ı GitHub birleştiremiyorsa kuyruk önce güncellemeli (yerel sürücüyle çözülür, push edilir), "birleştirilemedi"ye düşmemeli.
+func TestQueueStepLiveUpdatesWhenGitHubSaysConflictingEvenIfStrictOff(t *testing.T) {
+	w := newStepWorld(t)
+	w.gh.set("api_protection_get", `{"required_status_checks":{"strict":false,"contexts":[]},"required_pull_request_reviews":{}}`, 0)
+	w.pushToOrigin("main", "main-yeni.txt", "m\n")
+	mgr := switchLive(t, w.dir)
+	waitPR(t, mgr, "feat/x")
+	for _, c := range []struct{ mergeable, want string }{{"CONFLICTING", "update"}, {"UNKNOWN", "update"}, {"", "update"}, {"MERGEABLE", "merge"}} {
+		w.viewMergeable("OPEN", "feat/x", rollGreen, "", c.mergeable)
+		p, err := mgr.QueueStepPlan("feat/x")
+		if err != nil || p.Action != c.want {
+			t.Fatalf("mergeable=%q: %q beklenirdi: %+v %v", c.mergeable, c.want, p, err)
+		}
 	}
 }
