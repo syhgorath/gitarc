@@ -222,3 +222,36 @@ func (a *App) handleCreateChannel(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, snap)
 }
+
+// handleReleaseRollbackPlan: "Durdur & Sil" planı (SALT OKUNUR): etiket, taslak sürüm ve süren koşular.
+func (a *App) handleReleaseRollbackPlan(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Version string `json:"version"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	plan, err := a.mgr.ReleaseRollbackPlan(req.Version)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, plan)
+}
+
+// handleReleaseRollback: planı uygular (süren koşuları durdurur; taslak sürüm ve etiketi siler). Yalnızca planın parmak iziyle (confirm).
+func (a *App) handleReleaseRollback(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Version string `json:"version"`
+		Confirm string `json:"confirm"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	res, err := a.mgr.ReleaseRollback(req.Version, req.Confirm)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}

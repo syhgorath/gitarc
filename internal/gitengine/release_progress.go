@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"os/exec"
 	"strings"
@@ -42,16 +43,49 @@ func (m *Manager) ReleaseProgress() model.ReleaseProgress {
 	return cp
 }
 
-func (m *Manager) beginReleaseProgress(version, action string, dryRun bool) {
+// releaseCancels: çalışan release'in iptal işlevi (proje başına). releaseProgMu ile korunur.
+var releaseCancels = map[string]context.CancelFunc{}
+
+// tryBeginReleaseProgress: aynı projede bir release zaten çalışıyorsa ikincisini REDDEDER (modalı kapatıp yeniden açınca düğmeye
+// tekrar basılabiliyordu: iki betik aynı anda etiket/sürüm üretebilirdi). Başarılıysa ilerleme kaydı sıfırdan başlar.
+func (m *Manager) tryBeginReleaseProgress(version, action string, dryRun bool) error {
 	key := m.releaseProgressKey()
 	releaseProgMu.Lock()
+	defer releaseProgMu.Unlock()
+	if p := releaseProgState[key]; p != nil && p.Running {
+		return fmt.Errorf("bir release zaten çalışıyor (%s); bitmesini bekleyin ya da \"Durdur & Sil\" ile geri alın", p.Version)
+	}
 	releaseProgState[key] = &model.ReleaseProgress{
 		Running: true,
 		Version: version,
 		Action:  action,
 		DryRun:  dryRun,
 	}
+	return nil
+}
+
+// setReleaseCancel: çalışan release'in iptal işlevini kaydeder (finishReleaseProgress siler).
+func (m *Manager) setReleaseCancel(cancel context.CancelFunc) {
+	key := m.releaseProgressKey()
+	releaseProgMu.Lock()
+	releaseCancels[key] = cancel
 	releaseProgMu.Unlock()
+}
+
+// cancelRunningRelease: çalışan release betiğini/işlemini iptal eder (bağlam iptali betik sürecini sonlandırır). Çalışan yoksa false.
+func (m *Manager) cancelRunningRelease() (version string, was bool) {
+	key := m.releaseProgressKey()
+	releaseProgMu.Lock()
+	p := releaseProgState[key]
+	cancel := releaseCancels[key]
+	releaseProgMu.Unlock()
+	if p == nil || !p.Running {
+		return "", false
+	}
+	if cancel != nil {
+		cancel()
+	}
+	return p.Version, true
 }
 
 func (m *Manager) addReleaseStep(text, state string) {
@@ -119,6 +153,7 @@ func (m *Manager) appendReleaseLogLine(line string) {
 func (m *Manager) finishReleaseProgress(err error) {
 	key := m.releaseProgressKey()
 	releaseProgMu.Lock()
+	delete(releaseCancels, key)
 	p := releaseProgState[key]
 	if p != nil {
 		p.Running = false

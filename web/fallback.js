@@ -1190,6 +1190,12 @@
         out.notes.push('Simülasyon: commit listesi ve satır sayıları yok.');
         return out;
       },
+      // Release geri alma (Durdur & Sil): çevrimdışı yedekte gerçek release yoktur (Go'daki simülasyonla aynı kural: engel döner).
+      releaseRollbackPlan(version) {
+        const v = String(version || '').trim();
+        if (!/^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/.test(v)) throw new Error(`geçersiz sürüm etiketi: ${v} (örn. v1.2.3)`);
+        return { mode: 'fallback', version: v, ready: false, blockers: ['simülasyonda geri alınacak gerçek bir release yok'], actions: [] };
+      },
       queuePlan(ids) {
         recompute();
         return queuePlanBuild(sim.branches, sim.repo.defaultBranch || 'main', ids, sim.protection ? Boolean(sim.protection.strictUpToDate) : false, sim.resolvedQueuePairs);

@@ -74,3 +74,22 @@ test('çevrimdışı yedek motor kanal bilmez (Go sim motoruyla aynı): kanal is
   assert.throws(() => eng.releasePlan('', 'tag_release', 'beta'), /bilinmeyen release kanalı/);
   assert.equal(eng.releasePlan('', 'tag_release', '').ready, true);
 });
+
+
+test('apply button is locked while a release runs, and only a ready plan can apply otherwise', async () => {
+  const { releaseApplyEnabled } = await import('../../web/modules/release.js');
+  const ready = { ready: true, fingerprint: 'fp' };
+  assert.equal(releaseApplyEnabled(ready, null), true);
+  assert.equal(releaseApplyEnabled(ready, { version: 'v1.0.0' }), false, 'a running release locks the button (modal reopened)');
+  assert.equal(releaseApplyEnabled({ ready: false, fingerprint: 'fp' }, null), false);
+  assert.equal(releaseApplyEnabled(null, null), false);
+});
+
+test('"Stop & delete" is offered only for a running release or a DRAFT release, never a published one', async () => {
+  const { rollbackTarget } = await import('../../web/modules/release.js');
+  assert.equal(rollbackTarget({ tag: 'v0.10.19', state: 'DRAFT' }, null), 'v0.10.19');
+  assert.equal(rollbackTarget({ tag: 'v0.10.18', state: 'PUBLISHED' }, null), '', 'published releases are never rolled back');
+  assert.equal(rollbackTarget({ tag: 'v0.10.18', state: '' }, null), '');
+  assert.equal(rollbackTarget(null, { version: 'v1.2.3' }), 'v1.2.3', 'a running release can be stopped');
+  assert.equal(rollbackTarget(null, null), '');
+});

@@ -744,7 +744,9 @@ func (m *Manager) ApplyReleaseChannel(version, action, notes, confirm, channel s
 	}
 	// Simulation mode
 	isDry := isDryRunRelease(plan.Config.Params, paramValues)
-	m.beginReleaseProgress(plan.Version, plan.Action, isDry)
+	if err := m.tryBeginReleaseProgress(plan.Version, plan.Action, isDry); err != nil {
+		return model.ReleaseResult{}, err
+	}
 	m.addReleaseStep("Demo plan doğrulandı", "ok")
 	m.addReleaseStep(plan.Version+" simüle edildi", "ok")
 	m.finishReleaseProgress(nil)
@@ -767,7 +769,10 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 	defer cancel()
 
 	isDry := plan.Action == "run_script" && isDryRunRelease(plan.Config.Params, paramValues)
-	m.beginReleaseProgress(plan.Version, plan.Action, isDry)
+	if err := m.tryBeginReleaseProgress(plan.Version, plan.Action, isDry); err != nil {
+		return model.ReleaseResult{}, err
+	}
+	m.setReleaseCancel(cancel) // "Durdur & Sil" betiği/işlemi bu bağlamdan durdurur
 	defer func() {
 		m.finishReleaseProgress(retErr)
 	}()
