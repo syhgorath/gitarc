@@ -36,9 +36,17 @@ export function compareHeadline(c) {
   if (c.identical) return t('cmp.sameContent');
   const files = (c.files || []).length;
   return t('cmp.headline')
-    .replace('{head}', c.head).replace('{ahead}', String(c.ahead || 0))
-    .replace('{base}', c.base).replace('{behind}', String(c.behind || 0))
-    .replace('{files}', String(files)).replace('{adds}', String(c.additions || 0)).replace('{dels}', String(c.deletions || 0));
+    .replaceAll('{head}', c.head).replaceAll('{ahead}', String(c.ahead || 0))
+    .replaceAll('{base}', c.base).replaceAll('{behind}', String(c.behind || 0))
+    .replaceAll('{files}', String(files)).replaceAll('{adds}', String(c.additions || 0)).replaceAll('{dels}', String(c.deletions || 0));
+}
+
+/** Saf: iki "yalnızca şurada" sütunu, seçicilerle AYNI sırada: sol = base (soldaki seçici), sağ = head (sağdaki seçici). */
+export function compareColumns(c) {
+  return [
+    { branch: c.base, commits: c.behindCommits || [], total: c.behind || 0 },
+    { branch: c.head, commits: c.aheadCommits || [], total: c.ahead || 0 },
+  ];
 }
 
 function node(tag, cls, text) {
@@ -75,8 +83,7 @@ export function renderCompare(c) {
   out.appendChild(node('div', 'cmp-headline' + (c.identical ? ' cmp-same' : ''), compareHeadline(c)));
   (c.notes || []).forEach((n) => out.appendChild(node('div', 'cmp-note', n)));
   const cols = node('div', 'cmp-cols');
-  cols.appendChild(commitList(t('cmp.onlyIn').replace('{b}', c.head), c.aheadCommits || [], c.ahead || 0));
-  cols.appendChild(commitList(t('cmp.onlyIn').replace('{b}', c.base), c.behindCommits || [], c.behind || 0));
+  compareColumns(c).forEach((col) => cols.appendChild(commitList(t('cmp.onlyIn').replace('{b}', col.branch), col.commits, col.total)));
   out.appendChild(cols);
   const files = c.files || [];
   const fbox = node('div', 'cmp-files');

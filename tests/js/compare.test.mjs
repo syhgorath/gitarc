@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const { compareBranchNames, defaultComparePair, compareHeadline } = await import('../../web/modules/compare.js');
+const { compareBranchNames, defaultComparePair, compareHeadline, compareColumns } = await import('../../web/modules/compare.js');
 
 function loadEngine() {
   const ctx = { window: {}, console };
@@ -54,4 +54,20 @@ test('offline engine compares default branch with a branch in both directions an
   assert.ok(fwd.files.length > 0 && fwd.files.every((f) => f.status === 'M'));
   assert.throws(() => eng.compareBranches(b.name, b.name));
   assert.throws(() => eng.compareBranches(def, 'yok-boyle-dal'));
+});
+
+test('headline replaces EVERY placeholder (each appears twice) and reads left-to-right like the selectors', () => {
+  const h = compareHeadline({ base: 'beta', head: 'main', ahead: 0, behind: 32, additions: 85, deletions: 3416, files: new Array(70).fill({ path: 'x' }) });
+  assert.doesNotMatch(h, /[{}]/, `unreplaced placeholder left: ${h}`);
+  assert.ok(h.indexOf('beta') < h.indexOf('main'), 'base (left selector) is mentioned first');
+  assert.match(h, /32/);
+});
+
+test('commit columns follow the selector order: left = base-only, right = head-only', () => {
+  const cols = compareColumns({ base: 'beta', head: 'main', ahead: 0, aheadCommits: [], behind: 2, behindCommits: [{ shortSha: 'a' }, { shortSha: 'b' }] });
+  assert.equal(cols[0].branch, 'beta');
+  assert.equal(cols[0].total, 2);
+  assert.equal(cols[0].commits.length, 2);
+  assert.equal(cols[1].branch, 'main');
+  assert.equal(cols[1].total, 0);
 });
