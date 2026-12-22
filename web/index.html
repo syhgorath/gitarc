@@ -40,6 +40,7 @@
         <button type="button" class="btn ghost" id="btn-main-ci" hidden title="Merge sonrası omurga testleri">main CI</button>
         <button type="button" class="btn ghost" id="btn-protect-branch" data-i18n="topbar.protection" title="GitHub main dal koruma ve güvenlik durumu">🛡️ Koruma</button>
         <span class="toolbar-sep" aria-hidden="true"></span>
+        <button type="button" class="btn ghost" id="btn-compare" data-i18n="topbar.compare" title="İki dal/ray arasındaki farkı gör: hangi commit'ler ve dosyalar farklı (salt okunur)">🔀 Karşılaştır</button>
         <button type="button" class="btn ghost" id="btn-queue" title="Yayınla &amp; Merge Kuyruğu: yerel dalları pushlayıp PR açın, açık PR'ları sırayla main'e birleştirin"><span data-i18n="topbar.queue">🚦 Kuyruk</span> <span class="badge-count" id="queue-total-count" hidden>0</span></button>
         <button type="button" class="btn ghost" id="btn-release" data-i18n="topbar.release" title="Release Stüdyosu: SemVer tag, Release PR veya .gitarc.json özel release scripti">🏷️ Release</button>
         <button type="button" class="btn ghost" id="btn-prune-gone" title="Uzakta silinmiş veya birleşmiş dalları temizle"><span data-i18n="topbar.prune">🧹 Temizle</span> <span class="badge-count" id="prune-count">0</span></button>
@@ -432,6 +433,24 @@
             <button type="button" class="btn primary" id="mcp-copy-json" data-i18n="modal.mcp.copyBtn">📋 Copy configuration</button>
             <button type="button" class="btn ghost" id="mcp-close-btn" data-i18n="common.close">Close</button>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: DAL / RAY KARŞILAŞTIRMA (salt okunur) -->
+    <div class="modal-backdrop" id="compare-modal" hidden>
+      <div class="modal-card modal-lg" role="dialog" aria-modal="true" aria-labelledby="compare-modal-title">
+        <div class="modal-head">
+          <h3 id="compare-modal-title"><span class="modal-dot"></span><span data-i18n="modal.compare.title">🔀 Compare branches</span></h3>
+          <button type="button" class="icon-close" id="compare-close" aria-label="Close">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="cmp-pickers">
+            <select id="compare-base" aria-label="Base"></select>
+            <button type="button" class="btn ghost sm" id="compare-swap" title="Swap" aria-label="Swap">⇄</button>
+            <select id="compare-head" aria-label="Compare"></select>
+          </div>
+          <div id="compare-result" class="cmp-result"></div>
         </div>
       </div>
     </div>

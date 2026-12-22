@@ -235,6 +235,7 @@ const EXACT = new Map(Object.entries({
   'Sürüm, güncelleme ve Team modu': 'Version, updates and Team mode',
   'Birleşmiş Paraboller: birleşmiş tam parabol kemerlerini göster veya gizle': 'Merged arcs: show or hide the fully merged parabolic arcs',
   'Korumasız (Doğrudan push/force-push açık)': 'Unprotected (direct push / force-push allowed)',
+  "İki dal/ray arasındaki farkı gör: hangi commit'ler ve dosyalar farklı (salt okunur)": 'See what differs between two branches/rails: which commits and files (read-only)',
   "Yayınla & Merge Kuyruğu: yerel dalları pushlayıp PR açın, açık PR'ları sırayla main'e birleştirin": 'Publish & Merge Queue: push local branches and open PRs, then merge open PRs into main in order',
   'Release Stüdyosu: SemVer tag, Release PR veya .gitarc.json özel release scripti': 'Release Studio: SemVer tag, Release PR or a custom .gitarc.json release script',
   'Uzakta silinmiş veya birleşmiş dalları temizle': 'Clean up branches that were deleted on the remote or already merged',
@@ -362,6 +363,7 @@ const EXACT = new Map(Object.entries({
   'Birleşmiş PR': 'Merged PR',
   'PR listesi': 'PR list',
   'Koruma': 'Protection',
+  'Karşılaştır': 'Compare',
   'az önce': 'just now',
 
   // --- main CI penceresi ---
