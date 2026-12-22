@@ -469,7 +469,7 @@
       if (out.ci === 'FAILURE') return block('CI başarısız; kuyruk durur, önce testleri düzeltin');
       const fp = (action) => protFingerprint(`${action}:${out.branch}`, { head: up.headSha || up.ahead, base: up.baseSha || up.behind, ci: out.ci });
       // "Dal güncel olmalı" kuralı KAPALIYSA (bilinen) güncelleme zorunlu değil: CI'ı boşuna yeniden koşturur (Go'daki skipUpdate ile aynı).
-      const skipUpdate = up.status === 'ready' && Boolean(input.strictKnown) && !input.strict;
+      const skipUpdate = up.status === 'ready' && Boolean(input.strictKnown) && !input.strict && (!input.ghMergeable || input.ghMergeable === 'MERGEABLE');
       if (up.status === 'ready' && !skipUpdate) {
         return { ...out, action: 'update', reason: `main'in ${up.behind} yeni commit'i dalın içine merge edilip uzak PR dalına push edilir; CI yeniden başlar`, fingerprint: fp('update') };
       }

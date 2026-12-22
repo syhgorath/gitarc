@@ -48,6 +48,9 @@ type queueStepInput struct {
 	// değildir; güncelleme yalnızca CI'ı boşuna yeniden koşturur. Bilinmiyorsa (okunamadı) güvenli yol: güncelle.
 	StrictKnown bool
 	Strict      bool
+	// GHMergeable: GitHub'ın PR için hesabı. Güncellemeyi atlamak yalnızca "" (GitHub yok: simülasyon) ya da MERGEABLE iken
+	// güvenlidir; CONFLICTING/UNKNOWN iken yerel plan temiz görünse de önce güncelle (yerel birleştirme sürücüleriyle çözülür).
+	GHMergeable string
 }
 
 // decideQueueStep: saf karar mantığı (testlenebilir). plan.Mode/Branch/PR dolu gelir.
@@ -83,11 +86,14 @@ func decideQueueStep(plan model.QueueStepPlan, in queueStepInput) model.QueueSte
 	}
 	skipUpdate := false
 	if up.Status == "ready" {
-		if in.StrictKnown && !in.Strict {
+		if in.StrictKnown && !in.Strict && (in.GHMergeable == "" || in.GHMergeable == "MERGEABLE") {
 			skipUpdate = true
 		} else {
 			plan.Action = "update"
 			plan.Reason = fmt.Sprintf("main'in %d yeni commit'i dalın içine merge edilip uzak PR dalına push edilir; CI yeniden başlar", up.Behind)
+			if in.StrictKnown && !in.Strict && in.GHMergeable != "" {
+				plan.Reason += fmt.Sprintf(" (GitHub bu PR'ı olduğu gibi birleştiremiyor: mergeable=%s)", in.GHMergeable)
+			}
 			plan.Fingerprint = queueStepFingerprint("update", plan.Branch, up.HeadSHA, up.BaseSHA, "")
 			return plan
 		}
@@ -161,6 +167,9 @@ type ghPRStepView struct {
 	HeadRefOid        string          `json:"headRefOid"`
 	ReviewDecision    string          `json:"reviewDecision"`
 	StatusCheckRollup []ghRollupCheck `json:"statusCheckRollup"`
+	// Mergeable: GitHub'ın kendi hesabı (MERGEABLE | CONFLICTING | UNKNOWN). GitHub `merge=union` gibi git birleştirme sürücülerini
+	// UYGULAMAZ: yerelde temiz görünen birleşme GitHub'da çakışan olabilir (örn. CHANGELOG.md).
+	Mergeable string `json:"mergeable"`
 }
 
 // readPRStepView: PR'ın GÜNCEL durumunu `gh pr view` ile okur (önbelleksiz). ok=false: okunamadı.
@@ -169,7 +178,7 @@ func readPRStepView(ctx context.Context, repoPath string, pr int) (ghPRStepView,
 	if _, err := exec.LookPath("gh"); err != nil {
 		return v, false
 	}
-	out, _, err := runGH(ctx, repoPath, "", "pr", "view", fmt.Sprint(pr), "--json", "state,isDraft,headRefOid,reviewDecision,statusCheckRollup")
+	out, _, err := runGH(ctx, repoPath, "", "pr", "view", fmt.Sprint(pr), "--json", "state,isDraft,headRefOid,reviewDecision,statusCheckRollup,mergeable")
 	if err != nil || json.Unmarshal([]byte(strings.TrimSpace(out)), &v) != nil {
 		return v, false
 	}
@@ -237,6 +246,10 @@ func buildLiveQueueStepPlan(ctx context.Context, repoPath, defBranch, remoteName
 	in := queueStepInput{
 		PRState: strings.ToUpper(view.State), Draft: view.IsDraft, GHHeadSHA: view.HeadRefOid,
 		CI: rollupCIState(view.StatusCheckRollup), Review: strings.ToUpper(view.ReviewDecision), Update: up,
+	}
+	in.GHMergeable = strings.ToUpper(strings.TrimSpace(view.Mergeable))
+	if in.GHMergeable == "" {
+		in.GHMergeable = "UNKNOWN" // GitHub söylemediyse atlama: güvenli yol güncellemektir
 	}
 	if up.Status == "ready" { // koruma yalnızca güncelleme kararı için gerekir (gereksiz gh çağrısı yok)
 		in.Strict, in.StrictKnown = liveStrictUpToDate(ctx, repoPath, defBranch)
