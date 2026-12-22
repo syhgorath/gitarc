@@ -93,3 +93,34 @@ test('"Stop & delete" is offered only for a running release or a DRAFT release, 
   assert.equal(rollbackTarget(null, { version: 'v1.2.3' }), 'v1.2.3', 'a running release can be stopped');
   assert.equal(rollbackTarget(null, null), '');
 });
+
+test('"Re-cut" is offered only for a DRAFT whose CI FAILED, never for a published, running or healthy draft', async () => {
+  const { recutTarget } = await import('../../web/modules/release.js');
+  assert.equal(recutTarget({ tag: 'v0.10.19-beta.1', state: 'DRAFT', ciState: 'FAILURE' }, null), 'v0.10.19-beta.1');
+  assert.equal(recutTarget({ tag: 'v0.10.19-beta.1', state: 'DRAFT', ciState: 'RUNNING' }, null), '', 'a running CI is not failed yet');
+  assert.equal(recutTarget({ tag: 'v0.10.19-beta.1', state: 'DRAFT', ciState: 'SUCCESS' }, null), '');
+  assert.equal(recutTarget({ tag: 'v0.10.18', state: 'PUBLISHED', ciState: 'FAILURE' }, null), '', 'published releases are never re-cut');
+  assert.equal(recutTarget({ tag: 'v0.10.19-beta.1', state: 'DRAFT', ciState: 'FAILURE' }, { version: 'v0.10.19-beta.1' }), '', 'not while a release is running');
+  assert.equal(recutTarget(null, null), '');
+});
+
+test('channelForTag maps a pre-release tag to its channel, a plain tag to the stable channel', async () => {
+  const { channelForTag } = await import('../../web/modules/release.js');
+  const plan = { stableChannel: 'main', channels: [{ name: 'main', stable: true }, { name: 'beta', suffix: 'beta' }, { name: 'next', suffix: 'next' }] };
+  assert.equal(channelForTag('v0.10.19-beta.1', plan), 'beta');
+  assert.equal(channelForTag('v1.0.0-next.12', plan), 'next');
+  assert.equal(channelForTag('v0.10.19', plan), 'main');
+  assert.equal(channelForTag('v0.10.19-rc.1', plan), '', 'unknown suffix: do not guess a channel');
+  assert.equal(channelForTag('v0.10.19-beta.1', { channels: [{ name: 'main', stable: true }] }), '', 'single channel: legacy flow');
+});
+
+test('releaseCutLine says which commit will be cut and warns when it is already tagged', async () => {
+  const { releaseCutLine } = await import('../../web/modules/release.js');
+  assert.equal(releaseCutLine(null), '');
+  assert.equal(releaseCutLine({}), '');
+  const line = releaseCutLine({ tipSha: '322f69a1234567', tipSubject: 'Merge pull request #258' });
+  assert.match(line, /322f69a/);
+  assert.match(line, /Merge pull request #258/);
+  assert.doesNotMatch(line, /1234567/, 'short SHA only');
+  assert.match(releaseCutLine({ headSha: 'abc1234', tipTags: ['v0.10.18'] }), /abc1234.*v0\.10\.18/);
+});

@@ -188,6 +188,8 @@ const FMT = [
   ["'%s' ön-sürüm kanalıdır; kararlı sürüm (%s) kesilemez. Örn: %s", "'%s' is a pre-release channel; a stable version (%s) cannot be cut from it. E.g. %s"],
   ["'%s' ön-sürüm kanalıdır; kararlı sürüm (%s) kesilemez", "'%s' is a pre-release channel; a stable version (%s) cannot be cut from it"],
   ['Release PR (CHANGELOG) yalnızca kararlı kanal içindir', 'Release PR (CHANGELOG) is for the stable channel only'],
+  ['Kesilecek commit (%s) zaten %s etiketli; yeni sürüm öncekiyle birebir aynı olur. Önce yeni değişiklikleri o kanala birleştirin ya da doğru kanalı seçin', 'The commit to be cut (%s) is already tagged %s; the new release would be identical to it. Merge the new changes into that channel first, or pick the right channel'],
+  ["Çalışma klasörü hiçbir dalda değil (detached HEAD); sürüm eski bir commit'ten kesilebilir. Bir kanal (main/beta) seçmeniz önerilir.", 'The working folder is not on any branch (detached HEAD); the release could be cut from an old commit. Picking a channel (main/beta) is recommended.'],
   ["'%s' kanalının ucu bulunamadı", "The tip of channel '%s' was not found"],
   ["'%s' kanalı uzakta bulunamadı; yerel dalın ucu kullanılacak", "Channel '%s' was not found on the remote; the local branch tip will be used"],
   ["Yerel '%s' dalında pushlanmamış %d commit var; etiket yalnızca uzaktaki uca (%s) konur.", "Local branch '%s' has %d unpushed commit(s); the tag is placed on the remote tip (%s) only."],

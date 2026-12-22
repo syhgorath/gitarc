@@ -161,6 +161,19 @@ try {
     await expect(`!document.getElementById('rel-live-rollback')`, 'yayınlanmış sürümde Durdur & Sil görünmemeli');
     await b.eval(`(async()=>{const r=await import('/modules/release.js'); r.closeReleaseModal();})()`);
   });
+  await step('Release Stüdyosu: CI\'ı düşmüş TASLAKTA "Yeniden Kes" görünür, tıklayınca geri alma planı istenir (yayınlanmış/yeşil taslakta görünmez)', async () => {
+    await click('#btn-release');
+    await expect(visible('#release-modal'), 'Release penceresi açılmadı');
+    await b.eval(`(async()=>{const m=await import('/modules/state.js'); const r=await import('/modules/release.js'); m.state.snapshot.repo.latestRelease={tag:'v9.9.9-beta.1',state:'DRAFT',ciState:'SUCCESS',checks:[],assets:[]}; r.refreshReleaseLiveBanner();})()`);
+    await expect(`!document.getElementById('rel-live-recut')`, 'CI düşmemiş taslakta Yeniden Kes görünmemeli');
+    await b.eval(`(async()=>{const m=await import('/modules/state.js'); const r=await import('/modules/release.js'); m.state.snapshot.repo.latestRelease={tag:'v9.9.9-beta.1',state:'DRAFT',ciState:'FAILURE',checks:[],assets:[]}; r.refreshReleaseLiveBanner();})()`);
+    await expect(`!!document.getElementById('rel-live-recut')`, 'CI\'ı düşmüş taslakta Yeniden Kes düğmesi yok');
+    await click('#rel-live-recut');
+    await expect(`(() => { const r = document.getElementById('rel-result'); return r && !r.hidden && r.textContent.trim().length > 0; })()`, 'yeniden kesme planı sonucu görünmedi (simülasyonda engel metni beklenir)');
+    await b.eval(`(async()=>{const m=await import('/modules/state.js'); const r=await import('/modules/release.js'); m.state.snapshot.repo.latestRelease={tag:'v0.10.18',state:'PUBLISHED',ciState:'FAILURE',checks:[],assets:[]}; r.refreshReleaseLiveBanner();})()`);
+    await expect(`!document.getElementById('rel-live-recut')`, 'yayınlanmış sürümde Yeniden Kes görünmemeli');
+    await b.eval(`(async()=>{const r=await import('/modules/release.js'); r.closeReleaseModal();})()`);
+  });
   await step('Merge sonrası main CI rozeti: birleşen PR\'ın merge düğümünde çıkar, tıklayınca kart açılır', async () => {
     await expect(`!!document.querySelector('#svg-canvas .svg-mainci-badge, svg .svg-mainci-badge')`, 'birleşme sonrası merge düğümünde main CI rozeti yok');
     await b.realClick('.svg-mainci-badge'); // GERÇEK fare: tuval kaydırma işleyicisi tıklamayı yutmamalı

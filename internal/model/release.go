@@ -60,6 +60,9 @@ type ReleasePlan struct {
 	Channel       string           `json:"channel,omitempty"`
 	TipSHA        string           `json:"tipSha,omitempty"`
 	Prerelease    bool             `json:"prerelease,omitempty"`
+	// Kesilecek commit: konusu ve (varsa) üstündeki mevcut etiketler. Etiketli bir commit'ten yeni sürüm kesmek hiçbir şey eklemez.
+	TipSubject string   `json:"tipSubject,omitempty"`
+	TipTags    []string `json:"tipTags,omitempty"`
 }
 
 // ReleaseProgressStep represents one live step displayed during Release execution.
