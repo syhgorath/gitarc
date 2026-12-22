@@ -587,3 +587,21 @@ func TestSettleBackgroundWaitsForBusyBackgroundWork(t *testing.T) {
 		t.Fatal("iş bitince dönmeli")
 	}
 }
+
+// Kanal değişince eski kanalın "güncelleme var" bilgisi yeni kanalda yanıltmasın: yeniden denetlenene kadar bilinmiyor.
+func TestSetUpdateChannelClearsStaleUpdateState(t *testing.T) {
+	isoHome(t)
+	mgr := NewManager("")
+	mgr.mu.Lock()
+	mgr.updateAvail, mgr.latestVer = true, "99.0.0"
+	mgr.mu.Unlock()
+	if ch, err := mgr.SetUpdateChannel("beta"); err != nil || ch != "beta" || mgr.UpdateChannel() != "beta" || ReadUpdateChannel() != "beta" {
+		t.Fatalf("kanal beta olmalı: %q %v", ch, err)
+	}
+	mgr.mu.Lock()
+	avail, latest := mgr.updateAvail, mgr.latestVer
+	mgr.mu.Unlock()
+	if avail || latest != "" {
+		t.Fatalf("kanal değişince eski güncelleme bilgisi temizlenmeli: %v %q", avail, latest)
+	}
+}

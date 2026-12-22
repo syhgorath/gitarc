@@ -278,6 +278,13 @@ try {
     await click('#btn-run-update-check');
     await expect(`document.getElementById('sec-update-status').textContent.includes('Denetlenemedi')`, 'ulaşılamayan sürüm kaynağı "denetlenemedi" demedi');
     await expect(hidden('#btn-apply-update'), 'denetlenemediyse "Güncelle" düğmesi GÖRÜNMEMELİ');
+    // Kanal değişince yeni kanal HEMEN denetlenir (eski kanalın durumu yanıltmasın): durum metnini boşaltıp denetimin yeniden yazmasını bekle
+    await b.eval(`document.getElementById('sec-update-status').textContent = 'eski-durum'`);
+    await click('#sec-channel-beta');
+    await expect(`document.getElementById('sec-channel-beta').getAttribute('aria-checked') === 'true'`, 'Beta kanalı seçilmedi');
+    await expect(`document.getElementById('sec-update-status').textContent.includes('Denetlenemedi')`, 'kanal değişince yeni kanal denetlenmedi');
+    await click('#sec-channel-stable');
+    await expect(`document.getElementById('sec-channel-stable').getAttribute('aria-checked') === 'true'`, 'Stable kanalına geri dönülemedi');
     await click('#sec-close');
     await expect(hidden('#security-update-modal'), 'pencere kapanmadı');
   });

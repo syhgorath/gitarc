@@ -604,6 +604,7 @@ async function bootstrap() {
           : await apiCall('/api/system/update-channel', 'POST', { channel: ch });
         applyUpdateChannelUI(res?.channel || ch);
         showToast(ch === 'beta' ? '✓ Güncelleme kanalı: Beta (ön-sürümler)' : '✓ Güncelleme kanalı: Stable (kararlı)', 'ok');
+        el.btnRunUpdateCheck?.click(); // yeni kanalın en yeni sürümünü hemen denetle: eski kanalın "güncelle" düğmesi/durumu yanıltmasın
       } catch (err) {
         showToast(`Kanal değiştirilemedi: ${err.message}`, 'danger');
       }
@@ -624,7 +625,7 @@ async function bootstrap() {
         renderTopbar(getActionCallbacks());
       }
       if (el.secUpdateStatus) el.secUpdateStatus.textContent = updateStatusText(state.snapshot?.repo, res);
-      showToast(res.checkError ? 'Sürüm denetlenemedi' : (res.updateAvailable ? `⬆ Yeni sürüm: v${res.latestVersion}` : '✓ GitArc güncel'), res.checkError ? 'danger' : 'ok');
+      showToast(res.checkError ? 'Sürüm denetlenemedi' : (res.updateAvailable ? `⬆ Yeni sürüm: v${res.latestVersion}` : (res.note ? 'Bu kanalda daha yeni sürüm yok' : '✓ GitArc güncel')), res.checkError ? 'danger' : 'ok');
       renderUpdateAction(res);
     } catch (err) {
       showToast(`Sürüm denetlenemedi: ${err.message}`, 'danger');

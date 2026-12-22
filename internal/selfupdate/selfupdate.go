@@ -2,6 +2,7 @@ package selfupdate
 
 import (
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -33,28 +34,75 @@ var embeddedSigners string
 func EmbeddedSigners() []Signer { return ParseAllowedSigners(embeddedSigners) }
 
 var (
-	reVer = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+	// reVer: X.Y.Z ya da ön-sürüm X.Y.Z-beta.1 (yalnızca URL/dosya adında güvenli karakterler).
+	reVer = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$`)
 	reTag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 )
 
-// VersionCmp: -1 (a<b), 0, 1 (a>b); "X.Y.Z" biçimi.
+// VersionCmp: -1 (a<b), 0, 1 (a>b). SemVer: "X.Y.Z" ya da ön-sürümlü "X.Y.Z-beta.1"; aynı çekirdekte ön-sürüm, sürümden ESKİDİR
+// (0.10.19-beta.1 < 0.10.19), ön-sürümler kendi aralarında tanımlayıcı tanımlayıcı karşılaştırılır (sayılar sayı, metinler sözlük sırası).
 func VersionCmp(a, b string) int {
 	pa, pb := splitVer(a), splitVer(b)
 	for i := 0; i < 3; i++ {
-		if pa[i] != pb[i] {
-			if pa[i] < pb[i] {
+		if pa.core[i] != pb.core[i] {
+			if pa.core[i] < pb.core[i] {
 				return -1
 			}
 			return 1
 		}
 	}
+	switch {
+	case pa.pre == "" && pb.pre == "":
+		return 0
+	case pa.pre == "":
+		return 1
+	case pb.pre == "":
+		return -1
+	}
+	ia, ib := strings.Split(pa.pre, "."), strings.Split(pb.pre, ".")
+	for i := 0; i < len(ia) && i < len(ib); i++ {
+		na, ea := strconv.Atoi(ia[i])
+		nb, eb := strconv.Atoi(ib[i])
+		switch {
+		case ea == nil && eb == nil:
+			if na != nb {
+				if na < nb {
+					return -1
+				}
+				return 1
+			}
+		case ea == nil: // sayısal tanımlayıcı metinsel olandan küçüktür
+			return -1
+		case eb == nil:
+			return 1
+		default:
+			if c := strings.Compare(ia[i], ib[i]); c != 0 {
+				return c
+			}
+		}
+	}
+	switch {
+	case len(ia) < len(ib):
+		return -1
+	case len(ia) > len(ib):
+		return 1
+	}
 	return 0
 }
 
-func splitVer(v string) [3]int {
-	var out [3]int
-	for i, p := range strings.SplitN(strings.TrimPrefix(strings.TrimSpace(v), "v"), ".", 3) {
-		out[i], _ = strconv.Atoi(p)
+type parsedVer struct {
+	core [3]int
+	pre  string
+}
+
+func splitVer(v string) parsedVer {
+	var out parsedVer
+	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+	if i := strings.Index(v, "-"); i >= 0 {
+		v, out.pre = v[:i], v[i+1:]
+	}
+	for i, p := range strings.SplitN(v, ".", 3) {
+		out.core[i], _ = strconv.Atoi(p)
 	}
 	return out
 }
@@ -133,6 +181,12 @@ type Updater struct {
 	Head         func(url string) (status int, location string) // nil = ağ
 	RunVersion   func(path string) (string, error)              // yeni ikilinin bildirdiği sürüm; nil = `path version`
 	Log          func(msg string)                               // ilerleme (isteğe bağlı)
+	// Channel: "beta" ise Check, kararlı sürümün yanında beta kanalının güncelleme dosyasına (latest-beta.json) da bakar ve en yenisini
+	// seçer; "" / "stable" yalnızca yayınlanmış kararlı sürüme bakar.
+	Channel string
+	// Desktop: masaüstü (Tauri) kabuğu içinde çalışıyor; kurulumu Tauri'nin imzalı güncelleyicisi yapar, bu yüzden beta için "kurulabilir"
+	// kararı Go ikilisinin dosyasına değil güncelleme dosyasındaki platform girdisine bakar.
+	Desktop bool
 }
 
 func (u *Updater) logf(f string, a ...any) {
@@ -201,15 +255,75 @@ type CheckResult struct {
 	Installable bool   `json:"installable"`
 	Asset       string `json:"asset,omitempty"`
 	Note        string `json:"note,omitempty"` // yüklenemiyorsa nedeni
+	Channel     string `json:"channel,omitempty"`
+	// ChannelNote: beta kanalı bilgisi okunamadıysa (yalnızca kararlıya bakıldı) bunu söyler; sessizce "güncel" denmez.
+	ChannelNote string `json:"channelNote,omitempty"`
+}
+
+const maxManifest = 256 << 10
+
+// betaManifest: beta kanalının güncelleme dosyası (latest-beta.json): sürüm + platform girdileri.
+type betaManifest struct {
+	Version   string                     `json:"version"`
+	Platforms map[string]json.RawMessage `json:"platforms"`
+}
+
+func (u *Updater) betaManifest() (*betaManifest, error) {
+	dl := u.Download
+	if dl == nil {
+		dl = HTTPSDownload
+	}
+	tmp, err := os.CreateTemp("", "gitarc-latest-beta-*.json")
+	if err != nil {
+		return nil, err
+	}
+	path := tmp.Name()
+	tmp.Close()
+	defer os.Remove(path)
+	if err := dl("https://github.com/"+u.repo()+"/releases/download/beta-latest/latest-beta.json", path, maxManifest); err != nil {
+		return nil, err
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var m betaManifest
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return nil, fmt.Errorf("latest-beta.json okunamadı: %w", err)
+	}
+	m.Version = strings.TrimPrefix(strings.TrimSpace(m.Version), "v")
+	if !reVer.MatchString(m.Version) {
+		return nil, fmt.Errorf("latest-beta.json sürümü geçersiz (%q)", m.Version)
+	}
+	return &m, nil
+}
+
+// tauriPlatform: GOOS/GOARCH → Tauri güncelleme dosyasındaki platform anahtarı.
+func tauriPlatform(goos, arch string) string {
+	a := map[string]string{"arm64": "aarch64", "amd64": "x86_64"}[arch]
+	if a == "" {
+		a = arch
+	}
+	return goos + "-" + a
 }
 
 // Check: salt okunur denetim. Ağ yoksa/yayınlanmış sürüm yoksa hata döner (arayüz "denetlenemedi" der, asla "güncel" demez).
+// Beta kanalında kararlı sürüm ile beta güncelleme dosyasındaki sürümden EN YENİSİ seçilir (beta henüz yoksa kararlı + ChannelNote).
 func (u *Updater) Check() (CheckResult, error) {
-	res := CheckResult{Current: u.Version}
+	res := CheckResult{Current: u.Version, Channel: "stable"}
 	if !reVer.MatchString(u.Version) {
 		return res, fmt.Errorf("çalışan sürüm okunamadı (%q)", u.Version)
 	}
 	latest, ok := u.Latest()
+	var man *betaManifest
+	if strings.EqualFold(strings.TrimSpace(u.Channel), "beta") {
+		res.Channel = "beta"
+		if m, err := u.betaManifest(); err != nil {
+			res.ChannelNote = "beta kanalı bilgisi okunamadı (" + err.Error() + "); yalnızca kararlı sürüme bakıldı"
+		} else if !ok || VersionCmp(m.Version, latest) > 0 {
+			latest, ok, man = m.Version, true, m
+		}
+	}
 	if !ok {
 		return res, errors.New("son sürüm öğrenilemedi (ağ yok ya da yayınlanmış sürüm yok)")
 	}
@@ -217,6 +331,18 @@ func (u *Updater) Check() (CheckResult, error) {
 	cmp := VersionCmp(latest, u.Version)
 	res.Available = cmp > 0
 	if !res.Available {
+		if cmp < 0 {
+			res.Note = fmt.Sprintf("%s kanalının en yeni sürümü (v%s), kurulu sürümden (v%s) eski; geri sürüme düşülmez", res.Channel, latest, u.Version)
+		}
+		return res, nil
+	}
+	if man != nil && u.Desktop {
+		goos, arch := u.platform()
+		if _, has := man.Platforms[tauriPlatform(goos, arch)]; has {
+			res.Installable = true
+		} else {
+			res.Note = fmt.Sprintf("beta güncelleme dosyasında bu platform (%s) yok", tauriPlatform(goos, arch))
+		}
 		return res, nil
 	}
 	res.Asset = u.AssetName(latest)

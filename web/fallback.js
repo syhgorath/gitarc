@@ -1215,6 +1215,7 @@
           updateAvailable: false,
           updateCommand: 'git pull --ff-only origin main && go build -o gitarc .',
           teamMode: Boolean(sim.repo.teamMode),
+          channel: sim._updateChannel || 'stable',
           checkError: 'çevrimdışı demo: sürüm denetlenemez', // demo "güncel" demez
         };
       },

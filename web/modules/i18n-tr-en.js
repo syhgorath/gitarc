@@ -188,6 +188,9 @@ const FMT = [
   ["'%s' ön-sürüm kanalıdır; kararlı sürüm (%s) kesilemez. Örn: %s", "'%s' is a pre-release channel; a stable version (%s) cannot be cut from it. E.g. %s"],
   ["'%s' ön-sürüm kanalıdır; kararlı sürüm (%s) kesilemez", "'%s' is a pre-release channel; a stable version (%s) cannot be cut from it"],
   ['Release PR (CHANGELOG) yalnızca kararlı kanal içindir', 'Release PR (CHANGELOG) is for the stable channel only'],
+  ['%S kanalının en yeni sürümü (v%S), kurulu sürümden (v%S) eski; geri sürüme düşülmez', "The newest version on the %S channel (v%S) is older than the installed one (v%S); GitArc never downgrades"],
+  ['beta kanalı bilgisi okunamadı (%s); yalnızca kararlı sürüme bakıldı', 'beta channel info could not be read (%s); only the stable release was checked'],
+  ['beta güncelleme dosyasında bu platform (%S) yok', 'the beta update file has no entry for this platform (%S)'],
   ['Kesilecek commit (%s) zaten %s etiketli; yeni sürüm öncekiyle birebir aynı olur. Önce yeni değişiklikleri o kanala birleştirin ya da doğru kanalı seçin', 'The commit to be cut (%s) is already tagged %s; the new release would be identical to it. Merge the new changes into that channel first, or pick the right channel'],
   ["Çalışma klasörü hiçbir dalda değil (detached HEAD); sürüm eski bir commit'ten kesilebilir. Bir kanal (main/beta) seçmeniz önerilir.", 'The working folder is not on any branch (detached HEAD); the release could be cut from an old commit. Picking a channel (main/beta) is recommended.'],
   ["'%s' kanalının ucu bulunamadı", "The tip of channel '%s' was not found"],
@@ -262,6 +265,7 @@ for (const [tr, en] of [...FMT].sort((a, b) => b[0].replace(/%[sdvqwS]/g, '').le
 
 // Tam metin eşleşmeleri (baştaki emoji/numara/simge öneki ayrıca ayıklanır; anahtarlar öneksiz yazılır).
 const EXACT = new Map(Object.entries({
+  'Bu kanalda daha yeni sürüm yok': 'No newer version on this channel',
   // --- Üst çubuk / depo seçici ---
   'Depo Seç': 'Select repository',
   'Depo seçici': 'Repository selector',
