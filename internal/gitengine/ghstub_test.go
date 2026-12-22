@@ -45,7 +45,13 @@ case "$1" in
   run)
     case "$2" in
       list) key="run_list" ;;
+      cancel) key="run_cancel" ;;
       *) key="run_view" ;;
+    esac ;;
+  release)
+    case "$2" in
+      view) key="release_view" ;;
+      delete) key="release_delete" ;;
     esac ;;
   api)
     case "$all" in
