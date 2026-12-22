@@ -284,6 +284,9 @@ const DICT = {
     'rel.recut.stopped': 'Not re-cut',
     'rel.cut.line': 'Will be cut from: {sha}{subject}',
     'rel.cut.tagged': 'already tagged: {tags}',
+    'rel.cut.done': '✓ {v} was just cut',
+    'rel.cut.done.hint': 'This version already exists on the commit above, so it cannot be cut twice. For another release pick a new version (e.g. Patch).',
+    'rel.apply.cut': '✓ Already cut',
   },
   tr: {
     'app.title': 'GitArc — Parabolik Git & PR Yaşam Döngüsü Kokpiti',
@@ -560,6 +563,9 @@ const DICT = {
     'rel.recut.stopped': 'Yeniden kesilmedi',
     'rel.cut.line': 'Şu commit\'ten kesilecek: {sha}{subject}',
     'rel.cut.tagged': 'zaten etiketli: {tags}',
+    'rel.cut.done': '✓ {v} az önce kesildi',
+    'rel.cut.done.hint': 'Bu sürüm yukarıdaki commit üzerinde zaten var; ikinci kez kesilemez. Yeni bir yayın için sürümü değiştirin (örn. Patch).',
+    'rel.apply.cut': '✓ Zaten kesildi',
   },
 };
 

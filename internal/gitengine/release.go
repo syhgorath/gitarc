@@ -512,11 +512,13 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action, channel stri
 		plan.MainCIState = snap.Repo.MainCI.State
 	}
 
+	tagExistsMsg := ""
 	if err := validateReleaseVersion(ver); err != nil {
 		plan.Blockers = append(plan.Blockers, err.Error())
 	} else {
 		if _, _, err := runCmd(ctx, live.path, "git", "rev-parse", "--verify", "--quiet", "refs/tags/"+ver); err == nil {
-			plan.Blockers = append(plan.Blockers, fmt.Sprintf("'%s' etiketi zaten mevcut", ver))
+			tagExistsMsg = fmt.Sprintf("'%s' etiketi zaten mevcut", ver)
+			plan.Blockers = append(plan.Blockers, tagExistsMsg)
 		}
 	}
 	cutRef := "HEAD"
@@ -528,6 +530,8 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action, channel stri
 		if blocker := releaseAlreadyTaggedBlocker(headSHA, plan.TipTags, ver); blocker != "" {
 			plan.Blockers = append(plan.Blockers, blocker)
 		}
+		// Etiket tam kesilecek commit'te duruyorsa bu bir hata değil, sürümün az önce kesilmiş olmasının sonucudur.
+		plan.AlreadyCut, plan.CutNotes = releaseAlreadyCut(tagExistsMsg, plan.TipTags, ver)
 	}
 	if sel == nil {
 		if _, _, err := runCmd(ctx, live.path, "git", "symbolic-ref", "-q", "HEAD"); err != nil {
@@ -646,6 +650,20 @@ func releaseCutCommitInfo(ctx context.Context, repoPath, ref string) (subject st
 
 // releaseAlreadyTaggedBlocker: kesilecek commit zaten BAŞKA bir sürüm etiketini taşıyorsa yeni sürüm öncekiyle birebir aynı olur
 // (örn. eski bir commit'te kalmış çalışma klasöründen kararlı sürüm kesmek). Saf; aynı adlı etiket başka bir engelle ("zaten mevcut") raporlanır.
+// releaseAlreadyCut: sürüm etiketi kesilecek commit'in üstündeyse sürüm zaten kesilmiştir; yineleme engelinin
+// (hata olmayan) açıklamasını döndürür. Etiket başka bir commit'teyse gerçek bir çakışmadır → false.
+func releaseAlreadyCut(tagExistsMsg string, tipTags []string, version string) (bool, []string) {
+	if tagExistsMsg == "" {
+		return false, nil
+	}
+	for _, tg := range tipTags {
+		if tg == version {
+			return true, []string{tagExistsMsg}
+		}
+	}
+	return false, nil
+}
+
 func releaseAlreadyTaggedBlocker(shortHead string, tags []string, version string) string {
 	var others []string
 	for _, tg := range tags {
