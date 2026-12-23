@@ -125,6 +125,24 @@ func TestQueueLoopStopsAtTheFirstProblemAndDoesNotTouchTheRest(t *testing.T) {
 	}
 }
 
+// Gerçek olay (2026-12-23, 7 PR'lık koşu): ilk PR'ın macOS işi iptal edilince koşu durdu ve "önce testleri düzeltin" dedi.
+// Koşu yine ilk sorunda durmalı (hiçbir şey birleşmez, sonrakilere geçilmez) ama durma nedeni iptali söylemeli.
+func TestQueueLoopStopsOnCancelledCIWithTheHonestReasonAndTouchesNothing(t *testing.T) {
+	f := newFakeRun(t)
+	up := model.BranchUpdatePlan{Status: "up_to_date", HeadSHA: "h-a", BaseSHA: "b1", BaseRef: "origin/main"}
+	cancelled := decideQueueStep(model.QueueStepPlan{Mode: "live", Branch: "a", BranchID: "a", PR: 1, HeadSHA: "h-a"},
+		queueStepInput{PRState: "OPEN", CI: "CANCELLED", Update: up, CancelledChecks: []string{"macOS (Apple Silicon)"}})
+	f.plans["a"] = []model.QueueStepPlan{cancelled}
+	f.plans["b"] = []model.QueueStepPlan{step("merge", "h-b", "fb")}
+	out := runQueueLoop(context.Background(), items("a", "b"), f.deps())
+	if out.Status != "blocked" || !strings.Contains(out.Reason, "#1 a: CI iptal edildi") || strings.Contains(out.Reason, "testleri düzeltin") {
+		t.Fatalf("iptalde doğru gerekçeyle durmalı: %+v", out)
+	}
+	if len(f.applied) != 0 {
+		t.Fatalf("hiçbir şey uygulanmamalı, sonraki PR'a geçilmemeli: %v", f.applied)
+	}
+}
+
 func TestQueueLoopTimesOutWhileWaitingAndMergesNothing(t *testing.T) {
 	f := newFakeRun(t)
 	f.plans["a"] = []model.QueueStepPlan{step("wait", "h-a", "")}

@@ -24,7 +24,17 @@ func TestRollupCIStateNeverInventsGreen(t *testing.T) {
 		{"bağlam durumu SUCCESS", []ghRollupCheck{{State: "SUCCESS"}}, "SUCCESS"},
 		{"tamamlanmış ama sonuçsuz: yeşil sayılmaz", []ghRollupCheck{{Status: "COMPLETED"}}, "UNKNOWN"},
 		{"tanınmayan sonuç: yeşil sayılmaz", []ghRollupCheck{ok, {Status: "COMPLETED", Conclusion: "STALE"}}, "UNKNOWN"},
-		{"iptal edilmiş", []ghRollupCheck{{Status: "COMPLETED", Conclusion: "CANCELLED"}}, "FAILURE"},
+		{"yalnız iptal edilmiş: test hatası değil → CANCELLED", []ghRollupCheck{{Status: "COMPLETED", Conclusion: "CANCELLED"}}, "CANCELLED"},
+		{"yeşil + iptal → CANCELLED (yeşil sayılmaz)", []ghRollupCheck{ok, ok, ok, {Status: "COMPLETED", Conclusion: "CANCELLED"}}, "CANCELLED"},
+		{"yeşil + iptal + bekleyen → RUNNING (iptal edilen yeniden koşuyor olabilir)", []ghRollupCheck{ok, {Status: "COMPLETED", Conclusion: "CANCELLED"}, {State: "PENDING"}}, "RUNNING"},
+		{"iptal + gerçek hata → FAILURE", []ghRollupCheck{{Status: "COMPLETED", Conclusion: "CANCELLED"}, {Status: "COMPLETED", Conclusion: "FAILURE"}}, "FAILURE"},
+		{"gerçek hata + bekleyen → hemen FAILURE", []ghRollupCheck{{Status: "COMPLETED", Conclusion: "FAILURE"}, {State: "PENDING"}}, "FAILURE"},
+		{"zaman aşımı → FAILURE", []ghRollupCheck{{Status: "COMPLETED", Conclusion: "TIMED_OUT"}}, "FAILURE"},
+		{"başlatma hatası → FAILURE", []ghRollupCheck{{Status: "COMPLETED", Conclusion: "STARTUP_FAILURE"}}, "FAILURE"},
+		{"eylem gerekli → FAILURE", []ghRollupCheck{{Status: "COMPLETED", Conclusion: "ACTION_REQUIRED"}}, "FAILURE"},
+		{"hata durumu (StatusContext) → FAILURE", []ghRollupCheck{{State: "ERROR"}}, "FAILURE"},
+		{"yeşil + nötr + atlanmış → SUCCESS", []ghRollupCheck{ok, {Status: "COMPLETED", Conclusion: "NEUTRAL"}, {Status: "COMPLETED", Conclusion: "SKIPPED"}}, "SUCCESS"},
+		{"yeşil + sonuçsuz tamamlanmış → UNKNOWN (regresyon)", []ghRollupCheck{ok, {Status: "COMPLETED"}}, "UNKNOWN"},
 	}
 	for _, c := range cases {
 		if got := rollupCIState(c.checks); got != c.want {
@@ -48,6 +58,8 @@ func TestDecideQueueStepRules(t *testing.T) {
 		{"geride + CI yeşil → önce güncelle", queueStepInput{PRState: "OPEN", CI: "SUCCESS", Update: upd("ready", 2)}, "update", ""},
 		{"geride + CI sürüyor → yine güncelle", queueStepInput{PRState: "OPEN", CI: "RUNNING", Update: upd("ready", 2)}, "update", ""},
 		{"geride + CI kırmızı → engel (güncelleme düzeltmez)", queueStepInput{PRState: "OPEN", CI: "FAILURE", Update: upd("ready", 2)}, "blocked", "CI başarısız"},
+		{"güncel + CI iptal → engel (yeşil sayılmaz, test hatası da değil)", queueStepInput{PRState: "OPEN", CI: "CANCELLED", Update: upd("up_to_date", 0)}, "blocked", "iptal"},
+		{"geride + CI iptal → engel (güncelleme/birleştirme yok)", queueStepInput{PRState: "OPEN", CI: "CANCELLED", Update: upd("ready", 2)}, "blocked", "iptal"},
 		{"güncel + CI sürüyor → bekle", queueStepInput{PRState: "OPEN", CI: "RUNNING", Update: upd("up_to_date", 0)}, "wait", "sürüyor"},
 		{"güncel + CI bilinmiyor → bekle (yeşil değil)", queueStepInput{PRState: "OPEN", CI: "UNKNOWN", Update: upd("up_to_date", 0)}, "wait", "yeşil varsayılmaz"},
 		{"güncel + CI boş → bilinmiyor", queueStepInput{PRState: "OPEN", CI: "", Update: upd("up_to_date", 0)}, "wait", "yeşil varsayılmaz"},
@@ -427,5 +439,62 @@ func TestQueueStepLiveUpdatesWhenGitHubSaysConflictingEvenIfStrictOff(t *testing
 		if err != nil || p.Action != c.want {
 			t.Fatalf("mergeable=%q: %q beklenirdi: %+v %v", c.mergeable, c.want, p, err)
 		}
+	}
+}
+
+// Gerçek olay (2026-12-23): GitHub macOS runner bulamayıp işi iptal etti; kuyruk "önce testleri düzeltin" diyerek durdu.
+// İptal edilmiş CI yine birleştirmeyi durdurur ama gerekçe doğru olmalı (test hatası değil, iptal olan iş yeniden koşturulmalı).
+func TestCancelledCIStopsTheQueueWithAnHonestReason(t *testing.T) {
+	base := model.QueueStepPlan{Mode: "live", Branch: "feat/x", BranchID: "x", PR: 1}
+	up := model.BranchUpdatePlan{Status: "up_to_date", HeadSHA: "h1", BaseSHA: "b1", BaseRef: "origin/main"}
+	p := decideQueueStep(base, queueStepInput{PRState: "OPEN", CI: "CANCELLED", Update: up, CancelledChecks: []string{"macOS (Apple Silicon)"}})
+	if p.Action != "blocked" || p.Fingerprint != "" || p.CI != "CANCELLED" {
+		t.Fatalf("iptal edilmiş CI'da kuyruk durmalı, parmak izi boş olmalı: %+v", p)
+	}
+	for _, want := range []string{"iptal", "test hatası değil", "macOS (Apple Silicon)", "gh run rerun"} {
+		if !strings.Contains(p.Reason, want) {
+			t.Errorf("gerekçe %q içermeli: %s", want, p.Reason)
+		}
+	}
+	if strings.Contains(p.Reason, "testleri düzeltin") {
+		t.Fatalf("iptal için yanıltıcı 'testleri düzeltin' mesajı olmamalı: %s", p.Reason)
+	}
+	// Ad yoksa mesaj yine doğru olmalı.
+	if r := decideQueueStep(base, queueStepInput{PRState: "OPEN", CI: "CANCELLED", Update: up}).Reason; !strings.Contains(r, "iptal edildi") || strings.Contains(r, "iptal olan:") {
+		t.Fatalf("adsız iptalde de doğru mesaj: %s", r)
+	}
+	// Gerçek hata eskisi gibi.
+	if r := decideQueueStep(base, queueStepInput{PRState: "OPEN", CI: "FAILURE", Update: up}).Reason; r != "CI başarısız; kuyruk durur, önce testleri düzeltin" {
+		t.Fatalf("FAILURE mesajı değişmemeli: %s", r)
+	}
+}
+
+func TestCancelledCheckNamesUseWorkflowAndAreDeduplicated(t *testing.T) {
+	got := cancelledCheckNames([]ghRollupCheck{
+		{Status: "COMPLETED", Conclusion: "CANCELLED", Name: "macOS (Apple Silicon)", WorkflowName: "Desktop Packages"},
+		{Status: "COMPLETED", Conclusion: "CANCELLED", Name: "macOS (Apple Silicon)", WorkflowName: "Desktop Packages"},
+		{State: "CANCELLED", Context: "ci/legacy"},
+		{Status: "COMPLETED", Conclusion: "SUCCESS", Name: "test"},
+		{Status: "COMPLETED", Conclusion: "CANCELLED"},
+	})
+	if strings.Join(got, "|") != "Desktop Packages / macOS (Apple Silicon)|ci/legacy" {
+		t.Fatalf("iptal adları: %v", got)
+	}
+}
+
+func TestQueueStepLiveCancelledCIBlocksWithoutMerging(t *testing.T) {
+	w := newStepWorld(t)
+	mgr := switchLive(t, w.dir)
+	waitPR(t, mgr, "feat/x")
+	w.view("OPEN", "feat/x", `[{"name":"test","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"macOS (Apple Silicon)","workflowName":"Desktop Packages","status":"COMPLETED","conclusion":"CANCELLED"}]`, "")
+	p, err := mgr.QueueStepPlan("feat/x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Action != "blocked" || p.CI != "CANCELLED" || !strings.Contains(p.Reason, "Desktop Packages / macOS (Apple Silicon)") || strings.Contains(p.Reason, "testleri düzeltin") {
+		t.Fatalf("iptal edilmiş CI: engel + doğru gerekçe bekleniyordu: %+v", p)
+	}
+	if _, err := mgr.QueueStepApply("feat/x", "x"); err == nil || w.gh.called("pr merge") {
+		t.Fatalf("iptal edilmiş CI ile hiçbir şey birleşmemeli: %v", err)
 	}
 }
