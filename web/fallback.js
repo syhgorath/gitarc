@@ -390,6 +390,7 @@
       }
       plan.items.forEach((it) => {
         if (it.ci === 'FAILURE') plan.notes.push(`${queueLabel(it)}: CI kırmızı; birleşmeden önce düzeltilmeli.`);
+        else if (it.ci === 'CANCELLED') plan.notes.push(`${queueLabel(it)}: CI iptal edildi (test hatası değil); iptal olan işi yeniden koşturun.`);
         else if (it.ci === 'RUNNING') plan.notes.push(`${queueLabel(it)}: CI sürüyor.`);
         else if (!it.ci) plan.notes.push(`${queueLabel(it)}: CI durumu bilinmiyor (yeşil varsayılmaz).`);
         if (it.behind > 0) plan.notes.push(`${queueLabel(it)}: ${baseBranch}'in ${it.behind} commit gerisinde.`);
@@ -467,6 +468,11 @@
       if (input.review === 'CHANGES_REQUESTED') return block('incelemede değişiklik istendi');
       if (input.review === 'REVIEW_REQUIRED') return block('inceleme onayı gerekli');
       if (out.ci === 'FAILURE') return block('CI başarısız; kuyruk durur, önce testleri düzeltin');
+      if (out.ci === 'CANCELLED') {
+        // İptal edilmiş CI yeşil sayılmaz (kuyruk durur) ama test hatası da değildir. Go'daki cancelledCIReason ile AYNI metin.
+        const names = input.cancelledChecks || [];
+        return block(`CI iptal edildi (çoğu kez GitHub runner kapasitesi; test hatası değil)${names.length ? ` — iptal olan: ${names.join(', ')}` : ''}. İptal olan işi yeniden koşturun (gh run rerun <koşu> --failed) ve kuyruğu yeniden başlatın`);
+      }
       const fp = (action) => protFingerprint(`${action}:${out.branch}`, { head: up.headSha || up.ahead, base: up.baseSha || up.behind, ci: out.ci });
       // "Dal güncel olmalı" kuralı KAPALIYSA (bilinen) güncelleme zorunlu değil: CI'ı boşuna yeniden koşturur (Go'daki skipUpdate ile aynı).
       const skipUpdate = up.status === 'ready' && Boolean(input.strictKnown) && !input.strict && (!input.ghMergeable || input.ghMergeable === 'MERGEABLE');
@@ -490,7 +496,7 @@
       const plan = { mode: 'simulation', branch: up.branch, branchId: up.branchId, pr: up.pr || 0 };
       if (!plan.pr) return { ...plan, baseRef: up.baseRef, behind: up.behind, action: 'blocked', reason: 'bu dalın açık bir PR\'ı yok', ci: 'UNKNOWN' };
       const st = b.pr && b.pr.ci ? b.pr.ci.state : '';
-      const ci = st === 'SUCCESS' || st === 'FAILURE' ? st : (st ? 'RUNNING' : 'UNKNOWN');
+      const ci = st === 'SUCCESS' || st === 'FAILURE' || st === 'CANCELLED' ? st : (st ? 'RUNNING' : 'UNKNOWN');
       const res = queueStepDecide(plan, { prState: 'OPEN', ci, update: up, strictKnown: Boolean(sim.protection), strict: Boolean(sim.protection && sim.protection.strictUpToDate) });
       res.notes = ['Simülasyon: inceleme durumu değerlendirilmez.'];
       return res;

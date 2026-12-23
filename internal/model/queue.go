@@ -19,7 +19,7 @@ type QueueItem struct {
 	// ConflictsWithBranches: aynı şey dal adıyla (PR numarası olmayan dallar için de dolu).
 	ConflictsWithBranches []string `json:"conflictsWithBranches,omitempty"`
 	Behind                int      `json:"behind"`       // main'in kaç commit gerisinde
-	CI                    string   `json:"ci,omitempty"` // "SUCCESS" | "FAILURE" | "RUNNING" | "" (bilinmiyor; yeşil varsayılmaz)
+	CI                    string   `json:"ci,omitempty"` // "SUCCESS" | "FAILURE" | "CANCELLED" | "RUNNING" | "" (bilinmiyor; yeşil varsayılmaz)
 	Review                string   `json:"review,omitempty"`
 	// UnpushedCommits: dalın YEREL ucu GitHub'daki PR ucundan bu kadar commit önde. Plan, GitHub'ın gerçekte birleştireceği UZAK ucu
 	// simüle eder; yereldeki (pushlanmamış) çözüm/commit'ler planda YOKTUR. 0 = fark yok (ya da PR/uzak dal yok).

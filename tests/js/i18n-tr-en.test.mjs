@@ -79,3 +79,12 @@ test('release kanal mesajları EN kipinde çevrilir', () => {
     "Local branch 'beta' has 2 unpushed commit(s); the tag is placed on the remote tip (abc1234) only.",
   );
 });
+
+test('translateTrToEn: iptal edilmiş CI gerekçesi (kuyruk durma nedeni, adlı/adsız) ve satırları İngilizceye çevrilir', () => {
+  const named = '#1 a: CI iptal edildi (çoğu kez GitHub runner kapasitesi; test hatası değil) — iptal olan: macOS (Apple Silicon). İptal olan işi yeniden koşturun (gh run rerun <koşu> --failed) ve kuyruğu yeniden başlatın';
+  assert.equal(translateTrToEn(named), '#1 a: CI was cancelled (often GitHub runner capacity; not a test failure) — cancelled: macOS (Apple Silicon). Re-run the cancelled job (gh run rerun <run> --failed) and restart the queue');
+  const unnamed = 'CI iptal edildi (çoğu kez GitHub runner kapasitesi; test hatası değil). İptal olan işi yeniden koşturun (gh run rerun <koşu> --failed) ve kuyruğu yeniden başlatın';
+  assert.doesNotMatch(translateTrToEn(unnamed), /iptal|koşturun/);
+  assert.equal(translateTrToEn('CI: iptal edildi (test hatası değil; çoğu kez GitHub runner kapasitesi)'), 'CI: cancelled (not a test failure; often GitHub runner capacity)');
+  assert.equal(translateTrToEn('#7 feat/x: CI iptal edildi (test hatası değil); iptal olan işi yeniden koşturun.'), '#7 feat/x: CI was cancelled (not a test failure); re-run the cancelled job.');
+});

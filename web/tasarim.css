@@ -4414,6 +4414,8 @@ body.no-project .loading-hint {
 .queue-step-head { display: flex; gap: 8px; align-items: center; }
 .queue-pos { opacity: .7; }
 .queue-detail { font-size: 12px; opacity: .85; margin-top: 2px; }
+.queue-detail.warn { color: var(--warn); opacity: 1; }
+.queue-detail.danger { color: var(--danger); opacity: 1; }
 .queue-update { margin-top: 6px; padding: 8px 10px; border: 1px dashed var(--line, rgba(128,128,128,.4)); border-radius: 8px; display: grid; gap: 4px; }
 .queue-update-title { font-weight: 700; }
 .queue-step-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
