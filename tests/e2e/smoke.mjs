@@ -72,9 +72,9 @@ try {
   await step('MCP penceresi açılır ve kapanır', async () => {
     await click('#btn-mcp-connect');
     await expect(visible('#mcp-connect-modal'), 'MCP penceresi açılmadı');
-    await expect(`document.getElementById('mcp-connect-modal').textContent.includes('gitarc_protection_apply') && document.getElementById('mcp-connect-modal').textContent.includes('gitarc_capabilities') && /(Tools|Araçlar) \\(25\\)/.test(document.getElementById('mcp-connect-modal').textContent) && /(OFF by default|varsayılan KAPALI)/.test(document.getElementById('mcp-connect-modal').textContent)`, 'MCP penceresi koruma araçlarını/25 araç sayısını/kapalı grubu göstermiyor');
+    await expect(`document.getElementById('mcp-connect-modal').textContent.includes('gitarc_protection_apply') && document.getElementById('mcp-connect-modal').textContent.includes('gitarc_capabilities') && /(Tools|Araçlar) \\(27\\)/.test(document.getElementById('mcp-connect-modal').textContent) && /(OFF by default|varsayılan KAPALI)/.test(document.getElementById('mcp-connect-modal').textContent)`, 'MCP penceresi koruma araçlarını/27 araç sayısını/kapalı grubu göstermiyor');
     // Kapalı araç onay kutuları: varsayılan hiçbiri işaretli değil (env yok); işaretleyince yapılandırmaya env girer, kaldırınca çıkar.
-    await expect(`document.querySelectorAll('#mcp-gated input[type=checkbox]').length === 6 && ![...document.querySelectorAll('#mcp-gated input')].some((i) => i.checked) && !document.getElementById('mcp-config-snippet').textContent.includes('"env"')`, 'MCP kapalı araç listesi/varsayılan env yok kuralı bozuk');
+    await expect(`document.querySelectorAll('#mcp-gated input[type=checkbox]').length === 7 && ![...document.querySelectorAll('#mcp-gated input')].some((i) => i.checked) && !document.getElementById('mcp-config-snippet').textContent.includes('"env"')`, 'MCP kapalı araç listesi/varsayılan env yok kuralı bozuk');
     await click('#mcp-gated input[type=checkbox]');
     await expect(`document.getElementById('mcp-config-snippet').textContent.includes('GITARC_MCP_ALLOW_QUEUE_RUN')`, 'işaretlenen aracın env değeri yapılandırmaya girmedi');
     await click('#mcp-gated input[type=checkbox]');
@@ -368,6 +368,8 @@ try {
     await click('#queue-tab-publish');
     await expect(visible('#queue-pane-publish'), '① Publish sekmesi açılmadı');
     await expect(`document.querySelectorAll('#publish-body .publish-row').length >= 2 && !!document.querySelector('#publish-body .publish-go') && !document.querySelector('#publish-body .publish-go').disabled`, 'aday dallar ya da etkin "Yayınla" düğmesi yok');
+    await expect(`document.querySelector('input[name="publish-mode"][value="serial"]')?.checked === true && document.querySelectorAll('input[name="publish-mode"]').length === 3`, 'yayın kip seçenekleri eksik ya da varsayılan serial değil');
+    await click('input[name="publish-mode"][value="pr_only"]');
     // bir dalı çıkarınca plan yeniden hesaplanır (düğme metni dal sayısını söyler)
     await expect(`/2 (branch|dal)/i.test(document.querySelector('#publish-body .publish-go').textContent)`, 'düğme metni 2 dalı söylemiyor');
     await b.eval(`document.querySelector('#publish-body .publish-row input[type=checkbox]').click()`);

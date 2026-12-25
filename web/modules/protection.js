@@ -32,6 +32,13 @@ export function currentRows(plan) {
 
 const view = { profile: 'ci', checks: new Set(), plan: null, planKey: '', seq: 0 };
 
+export function resetProtectionState() {
+  view.checks.clear();
+  view.plan = null;
+  view.planKey = '';
+  view.seq++;
+}
+
 // Planın hangi seçim için istendiğini ayırt eden anahtar: bayat bir plan (profil/kontrol sonradan değişti) uygulanmasın.
 const selectionKey = () => `${view.profile}|${[...view.checks].sort().join(',')}`;
 

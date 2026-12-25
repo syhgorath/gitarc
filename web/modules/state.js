@@ -47,6 +47,10 @@ export function resetProjectScopedState(st = state) {
   st.baseOpen = false;
   st.longLivedOpen = false;
   st.historyOpen = false;
+  st.channelPickerOpen = false;
+  st.clientLogs = [];
+  st.pathLens = '';
+  st.filter = 'all';
 }
 
 // Cached DOM element lookup helper
@@ -66,11 +70,12 @@ export function initElements() {
     'studio-line-badge', 'studio-mode-badge', 'studio-left-conflict', 'studio-right-preview',
     'studio-error-banner', 'studio-error-text', 'studio-run-vet', 'studio-apply',
     'mcp-connect-modal', 'mcp-config-snippet', 'mcp-gated', 'mcp-skills',
-    'publish-body', 'btn-queue', 'queue-total-count', 'queue-modal', 'queue-tab-publish', 'queue-tab-merge', 'queue-tab-publish-count', 'queue-tab-merge-count', 'queue-pane-publish', 'queue-pane-merge', 'queue-candidates', 'queue-result',
+    'publish-body', 'btn-queue', 'queue-total-count', 'queue-modal', 'queue-tab-publish', 'queue-tab-merge', 'queue-tab-fast', 'queue-tab-publish-count', 'queue-tab-merge-count', 'queue-tab-fast-count', 'queue-pane-publish', 'queue-pane-merge', 'queue-pane-fast', 'fast-merge-body', 'queue-candidates', 'queue-result',
     'logs-modal', 'logs-list', 'btn-protect-branch', 'btn-main-ci', 'btn-no-project-add', 'loading-hint', 'btn-update-check',
     'lens-path-input', 'security-update-modal', 'sec-prot-badge',
     'sec-prot-summary', 'prot-profiles', 'prot-checks', 'prot-now', 'prot-changes', 'prot-notes', 'btn-enable-protection', 'sec-team-chip', 'sec-update-status',
     'sec-update-cmd', 'btn-run-update-check', 'btn-apply-update', 'sec-update-note', 'sec-copy-update-cmd', 'btn-add-project', 'btn-remove-project', 'add-project-modal',
+    'btn-dashboard', 'dashboard-modal', 'dashboard-close', 'dashboard-close-btn', 'dashboard-filters', 'dashboard-refresh-all', 'dashboard-add-project', 'dashboard-body',
     'add-project-form', 'project-path-input', 'project-name-input', 'add-proj-close',
     'add-proj-cancel', 'btn-start-tour', 'tour-backdrop', 'tour-card',
     'tour-step-badge', 'tour-step-title', 'tour-step-body', 'tour-prev-btn',
@@ -158,10 +163,14 @@ export function initElements() {
   el.queueModal = el['queue-modal'];
   el.queueTabPublish = el['queue-tab-publish'];
   el.queueTabMerge = el['queue-tab-merge'];
+  el.queueTabFast = el['queue-tab-fast'];
   el.queueTabPublishCount = el['queue-tab-publish-count'];
   el.queueTabMergeCount = el['queue-tab-merge-count'];
+  el.queueTabFastCount = el['queue-tab-fast-count'];
   el.queuePanePublish = el['queue-pane-publish'];
   el.queuePaneMerge = el['queue-pane-merge'];
+  el.queuePaneFast = el['queue-pane-fast'];
+  el.fastMergeBody = el['fast-merge-body'];
   el.queueCandidates = el['queue-candidates'];
   el.queueResult = el['queue-result'];
   el.diffModal = el['diff-viewer-modal'];
@@ -194,6 +203,12 @@ export function initElements() {
   el.secUpdateStatus = el['sec-update-status'];
   el.secUpdateCmd = el['sec-update-cmd'];
   el.btnRunUpdateCheck = el['btn-run-update-check'];
+  el.btnDashboard = el['btn-dashboard'];
+  el.dashboardModal = el['dashboard-modal'];
+  el.dashboardFilters = el['dashboard-filters'];
+  el.dashboardRefreshAll = el['dashboard-refresh-all'];
+  el.dashboardAddProject = el['dashboard-add-project'];
+  el.dashboardBody = el['dashboard-body'];
   el.btnApplyUpdate = el['btn-apply-update'];
   el.secUpdateNote = el['sec-update-note'];
   el.secCopyUpdateCmd = el['sec-copy-update-cmd'];

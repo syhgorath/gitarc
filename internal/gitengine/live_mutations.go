@@ -219,7 +219,7 @@ func (m *Manager) commitWorkingTreeLive(live *repoEntry, branchName, commitMsg, 
 			return model.CockpitSnapshot{}, fmt.Errorf("commit atıldı ancak %s dalı pushlanamadı: %s", curBranch, strings.TrimSpace(out))
 		}
 		if _, err := exec.LookPath("gh"); err == nil {
-			if targetRepo, rerr := ghRepoFor(ctx, live.path, remoteName); rerr == nil {
+			if _, rerr := ghRepoFor(ctx, live.path, remoteName); rerr == nil {
 				title := strings.TrimSpace(prTitle)
 				if title == "" {
 					title = commitMsg
@@ -228,11 +228,16 @@ func (m *Manager) commitWorkingTreeLive(live *repoEntry, branchName, commitMsg, 
 				if body == "" {
 					body = "GitArc kokpitinden oluşturuldu."
 				}
-				args := append([]string{"pr", "create", "--head", curBranch, "--title", title, "--body", body}, prBaseArgsFor(ctx, live.path, remoteName, defBranch)...)
-				if out, _, prErr := runGH(ctx, live.path, remoteName, args...); prErr != nil {
-					if !strings.Contains(strings.ToLower(out), "already exists") {
-						return model.CockpitSnapshot{}, fmt.Errorf("%s", friendlyPRCreateError(out, curBranch, defBranch, targetRepo, targetRepo))
-					}
+				if _, prErr := createGitHubPR(ctx, live.path, createPRParams{
+					Remote:        remoteName,
+					HeadBranch:    curBranch,
+					BaseBranch:    defBranch,
+					Title:         title,
+					Body:          body,
+					IgnoreExists:  true,
+					FriendlyError: true,
+				}); prErr != nil {
+					return model.CockpitSnapshot{}, prErr
 				}
 			}
 		}
@@ -339,18 +344,22 @@ func (m *Manager) promoteBranchLive(live *repoEntry, branchID, prTitle, prBody s
 	hasOpenPR := b.PR != nil && b.PR.Number > 0 && b.State == "open" && !strings.EqualFold(b.PR.ReviewState, "MERGED") && !strings.EqualFold(b.PR.ReviewState, "CLOSED")
 	if !hasOpenPR {
 		if _, err := exec.LookPath("gh"); err == nil {
-			if targetRepo, rerr := ghRepoFor(ctx, live.path, remoteName); rerr == nil {
+			if _, rerr := ghRepoFor(ctx, live.path, remoteName); rerr == nil {
 				body := strings.TrimSpace(prBody)
 				if body == "" {
 					body = "GitArc canlı kokpitinden açıldı."
 				}
 				defBranch := detectDefaultBranch(ctx, live.path)
-				args := append([]string{"pr", "create", "--head", b.Name, "--title", title, "--body", body}, prBaseArgsFor(ctx, live.path, remoteName, defBranch)...)
-				out, _, prErr := runGH(ctx, live.path, remoteName, args...)
-				if prErr != nil {
-					if !strings.Contains(strings.ToLower(out), "already exists") {
-						return model.CockpitSnapshot{}, fmt.Errorf("%s", friendlyPRCreateError(out, b.Name, defBranch, targetRepo, targetRepo))
-					}
+				if _, prErr := createGitHubPR(ctx, live.path, createPRParams{
+					Remote:        remoteName,
+					HeadBranch:    b.Name,
+					BaseBranch:    defBranch,
+					Title:         title,
+					Body:          body,
+					IgnoreExists:  true,
+					FriendlyError: true,
+				}); prErr != nil {
+					return model.CockpitSnapshot{}, prErr
 				}
 			}
 		}
@@ -410,7 +419,8 @@ func (m *Manager) mergeBranchLive(live *repoEntry, branchID, strategy string) (m
 		}
 		curOut, _, _ := runCmd(ctx, live.path, "git", "branch", "--show-current")
 		curBranch := strings.TrimSpace(curOut)
-		if curBranch == b.Name && snap.Repo.DirtyCount == 0 {
+		teamMode := m.IsTeamMode()
+		if !teamMode && curBranch == b.Name && snap.Repo.DirtyCount == 0 {
 			_, _, _ = runCmd(ctx, live.path, "git", "checkout", defBranch)
 			curBranch = defBranch
 		}
@@ -421,10 +431,12 @@ func (m *Manager) mergeBranchLive(live *repoEntry, branchID, strategy string) (m
 		} else {
 			mergeArgs = append(mergeArgs, "--"+strat)
 		}
-		if snap.Repo.DirtyCount == 0 || curBranch != b.Name {
+		deleteWithGH := (!teamMode && (snap.Repo.DirtyCount == 0 || curBranch != b.Name)) || (teamMode && curBranch != b.Name)
+		if deleteWithGH {
 			mergeArgs = append(mergeArgs, "--delete-branch")
 		}
-		out, _, err := runGH(ctx, live.path, pushRemoteFor(ctx, live.path, b.Name), mergeArgs...)
+		mergeRemote := pushRemoteFor(ctx, live.path, b.Name)
+		out, _, err := runGH(ctx, live.path, mergeRemote, mergeArgs...)
 		if err != nil {
 			if isBehindMergeError(out) {
 				return model.CockpitSnapshot{}, fmt.Errorf("PR #%d birleştirilemedi: dal %s dalının gerisinde kaldı (korumada \"dal güncel olmalı\" açık). Önce \"↻ Güncelle & Birleştir\" ile dalı güncelleyin; hiçbir şey değiştirilmedi", b.PR.Number, defBranch)
@@ -437,11 +449,17 @@ func (m *Manager) mergeBranchLive(live *repoEntry, branchID, strategy string) (m
 			}
 			return model.CockpitSnapshot{}, fmt.Errorf("PR #%d merge edilemedi: %s", b.PR.Number, strings.TrimSpace(out))
 		}
-		syncDefaultBranchNonDestructive(ctx, live.path, defBranch)
+		if teamMode && curBranch == b.Name && mergeRemote != "" {
+			_, _, _ = runCmd(ctx, live.path, "git", "push", mergeRemote, "--delete", b.Name)
+		}
+		syncDefaultBranchNonDestructive(ctx, live.path, defBranch, teamMode)
 		InvalidateGHCache(live.path)
 		return m.Snapshot()
 	}
 
+	if m.IsTeamMode() {
+		return model.CockpitSnapshot{}, fmt.Errorf("Team Server modunda paylaşılan çalışma dizininde yerel merge yapılamaz; PR üzerinden birleştirin")
+	}
 	if snap.Repo.DirtyCount > 0 {
 		return model.CockpitSnapshot{}, fmt.Errorf("çalışma dizininde %d uncommitted değişiklik var; yerel merge öncesi commit veya stash yapın", snap.Repo.DirtyCount)
 	}
@@ -554,7 +572,7 @@ func (m *Manager) pruneGoneLive(live *repoEntry) (model.CockpitSnapshot, int, er
 
 	removedNames := map[string]bool{}
 	for _, b := range snapBefore.Branches {
-		if !b.HasLocal || b.Name == currentBranch || b.Name == defBranch || b.LongLived {
+		if !b.HasLocal || b.Name == currentBranch || b.Name == defBranch || b.LongLived || b.WorktreePath != "" {
 			continue
 		}
 		if b.ID == "local-wip-working-tree" || strings.HasPrefix(b.ID, "local-wip-") {
@@ -631,16 +649,27 @@ func (m *Manager) pruneGoneLive(live *repoEntry) (model.CockpitSnapshot, int, er
 	return snap, len(removedNames), err
 }
 
-func syncDefaultBranchNonDestructive(ctx context.Context, repoPath, defBranch string) error {
-	if out, _, err := runCmd(ctx, repoPath, "git", "fetch", "--prune", "origin"); err != nil {
+func syncDefaultBranchNonDestructive(ctx context.Context, repoPath, defBranch string, teamMode bool) error {
+	remote := pushRemoteFor(ctx, repoPath, defBranch)
+	if remote == "" {
+		remote = "origin"
+	}
+	if out, _, err := runCmd(ctx, repoPath, "git", "fetch", "--prune", remote); err != nil {
 		return fmt.Errorf("git fetch başarısız: %s", strings.TrimSpace(out))
 	}
 	curOut, _, _ := runCmd(ctx, repoPath, "git", "branch", "--show-current")
+	cur := strings.TrimSpace(curOut)
+	if teamMode {
+		if cur != defBranch {
+			_, _, _ = runCmd(ctx, repoPath, "git", "fetch", "--prune", remote, defBranch+":"+defBranch)
+		}
+		return nil
+	}
 	statusOut, _, _ := runCmd(ctx, repoPath, "git", "status", "--porcelain")
-	if strings.TrimSpace(curOut) == defBranch && strings.TrimSpace(statusOut) == "" {
-		_, _, _ = runCmd(ctx, repoPath, "git", "merge", "--ff-only", "origin/"+defBranch)
+	if cur == defBranch && strings.TrimSpace(statusOut) == "" {
+		_, _, _ = runCmd(ctx, repoPath, "git", "merge", "--ff-only", remote+"/"+defBranch)
 	} else {
-		_, _, _ = runCmd(ctx, repoPath, "git", "fetch", "--prune", "origin", defBranch+":"+defBranch)
+		_, _, _ = runCmd(ctx, repoPath, "git", "fetch", "--prune", remote, defBranch+":"+defBranch)
 	}
 	return nil
 }
@@ -650,7 +679,7 @@ func (m *Manager) syncSpineLive(live *repoEntry) (model.CockpitSnapshot, error) 
 	defer cancel()
 
 	defBranch := detectDefaultBranch(ctx, live.path)
-	if err := syncDefaultBranchNonDestructive(ctx, live.path, defBranch); err != nil {
+	if err := syncDefaultBranchNonDestructive(ctx, live.path, defBranch, m.IsTeamMode()); err != nil {
 		return model.CockpitSnapshot{}, err
 	}
 	InvalidateGHCache(live.path)

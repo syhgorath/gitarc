@@ -46,10 +46,12 @@ func (m *Manager) ReleaseProgress() model.ReleaseProgress {
 // releaseCancels: çalışan release'in iptal işlevi (proje başına). releaseProgMu ile korunur.
 var releaseCancels = map[string]context.CancelFunc{}
 
-// tryBeginReleaseProgress: aynı projede bir release zaten çalışıyorsa ikincisini REDDEDER (modalı kapatıp yeniden açınca düğmeye
-// tekrar basılabiliyordu: iki betik aynı anda etiket/sürüm üretebilirdi). Başarılıysa ilerleme kaydı sıfırdan başlar.
-func (m *Manager) tryBeginReleaseProgress(version, action string, dryRun bool) error {
-	key := m.releaseProgressKey()
+// tryBeginReleaseProgressFor starts progress tracking pinned to a specific project key,
+// refusing a concurrent second release for that same project.
+func (m *Manager) tryBeginReleaseProgressFor(key, version, action string, dryRun bool) error {
+	if key == "" {
+		key = m.releaseProgressKey()
+	}
 	releaseProgMu.Lock()
 	defer releaseProgMu.Unlock()
 	if p := releaseProgState[key]; p != nil && p.Running {
@@ -64,12 +66,25 @@ func (m *Manager) tryBeginReleaseProgress(version, action string, dryRun bool) e
 	return nil
 }
 
-// setReleaseCancel: çalışan release'in iptal işlevini kaydeder (finishReleaseProgress siler).
-func (m *Manager) setReleaseCancel(cancel context.CancelFunc) {
-	key := m.releaseProgressKey()
+// tryBeginReleaseProgress: aynı projede bir release zaten çalışıyorsa ikincisini REDDEDER (modalı kapatıp yeniden açınca düğmeye
+// tekrar basılabiliyordu: iki betik aynı anda etiket/sürüm üretebilirdi). Başarılıysa ilerleme kaydı sıfırdan başlar.
+func (m *Manager) tryBeginReleaseProgress(version, action string, dryRun bool) error {
+	return m.tryBeginReleaseProgressFor(m.releaseProgressKey(), version, action, dryRun)
+}
+
+// setReleaseCancelFor registers the cancel function under a pinned project key.
+func (m *Manager) setReleaseCancelFor(key string, cancel context.CancelFunc) {
+	if key == "" {
+		key = m.releaseProgressKey()
+	}
 	releaseProgMu.Lock()
 	releaseCancels[key] = cancel
 	releaseProgMu.Unlock()
+}
+
+// setReleaseCancel: çalışan release'in iptal işlevini kaydeder (finishReleaseProgress siler).
+func (m *Manager) setReleaseCancel(cancel context.CancelFunc) {
+	m.setReleaseCancelFor(m.releaseProgressKey(), cancel)
 }
 
 // cancelRunningRelease: çalışan release betiğini/işlemini iptal eder (bağlam iptali betik sürecini sonlandırır). Çalışan yoksa false.
@@ -88,8 +103,10 @@ func (m *Manager) cancelRunningRelease() (version string, was bool) {
 	return p.Version, true
 }
 
-func (m *Manager) addReleaseStep(text, state string) {
-	key := m.releaseProgressKey()
+func (m *Manager) addReleaseStepFor(key, text, state string) {
+	if key == "" {
+		key = m.releaseProgressKey()
+	}
 	now := time.Now().Format("15:04:05")
 	releaseProgMu.Lock()
 	p := releaseProgState[key]
@@ -111,8 +128,14 @@ func (m *Manager) addReleaseStep(text, state string) {
 	releaseProgMu.Unlock()
 }
 
-func (m *Manager) appendReleaseLogLine(line string) {
-	key := m.releaseProgressKey()
+func (m *Manager) addReleaseStep(text, state string) {
+	m.addReleaseStepFor(m.releaseProgressKey(), text, state)
+}
+
+func (m *Manager) appendReleaseLogLineFor(key, line string) {
+	if key == "" {
+		key = m.releaseProgressKey()
+	}
 	trimmed := strings.TrimRight(line, "\r\n")
 	if strings.TrimSpace(trimmed) == "" {
 		return
@@ -131,7 +154,7 @@ func (m *Manager) appendReleaseLogLine(line string) {
 	clean := strings.TrimSpace(trimmed)
 	if strings.HasPrefix(clean, "::step::") {
 		if stepText := strings.TrimSpace(strings.TrimPrefix(clean, "::step::")); stepText != "" {
-			m.addReleaseStep(stepText, "running")
+			m.addReleaseStepFor(key, stepText, "running")
 		}
 		return
 	}
@@ -141,17 +164,23 @@ func (m *Manager) appendReleaseLogLine(line string) {
 			if strings.HasPrefix(clean, "✓ ") || strings.HasPrefix(clean, "✔ ") {
 				st = "ok"
 			}
-			m.addReleaseStep(strings.TrimSpace(strings.TrimPrefix(clean, "==> ")), st)
+			m.addReleaseStepFor(key, strings.TrimSpace(strings.TrimPrefix(clean, "==> ")), st)
 			return
 		}
 	}
 	if strings.HasPrefix(clean, "[") && strings.Contains(clean, "/") && strings.Index(clean, "]") > 2 && strings.Index(clean, "]") <= 8 {
-		m.addReleaseStep(clean, "running")
+		m.addReleaseStepFor(key, clean, "running")
 	}
 }
 
-func (m *Manager) finishReleaseProgress(err error) {
-	key := m.releaseProgressKey()
+func (m *Manager) appendReleaseLogLine(line string) {
+	m.appendReleaseLogLineFor(m.releaseProgressKey(), line)
+}
+
+func (m *Manager) finishReleaseProgressFor(key string, err error) {
+	if key == "" {
+		key = m.releaseProgressKey()
+	}
 	releaseProgMu.Lock()
 	delete(releaseCancels, key)
 	p := releaseProgState[key]
@@ -174,6 +203,10 @@ func (m *Manager) finishReleaseProgress(err error) {
 		}
 	}
 	releaseProgMu.Unlock()
+}
+
+func (m *Manager) finishReleaseProgress(err error) {
+	m.finishReleaseProgressFor(m.releaseProgressKey(), err)
 }
 
 // runCmdStreaming executes cmd while forwarding stdout+stderr lines to onLine in real time.

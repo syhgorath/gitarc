@@ -224,7 +224,11 @@ func isForbiddenReleaseEnvKey(key string) bool {
 	k := strings.ToUpper(strings.TrimSpace(key))
 	switch k {
 	case "PATH", "HOME", "USER", "SHELL", "IFS", "ENV", "BASH_ENV", "CDPATH", "TERM",
-		"GOFLAGS", "GOTOOLCHAIN", "GOCACHE", "GOPATH", "GOROOT", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY":
+		"GOFLAGS", "GOTOOLCHAIN", "GOCACHE", "GOPATH", "GOROOT", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
+		"PYTHONPATH", "PYTHONSTARTUP", "NODE_OPTIONS", "RUBYOPT", "PERL5OPT",
+		"GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "NPM_TOKEN",
+		"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
+		"HOMEPATH", "USERPROFILE", "APPDATA":
 		return true
 	}
 	return strings.HasPrefix(k, "LD_") || strings.HasPrefix(k, "DYLD_") || strings.HasPrefix(k, "GIT_") || strings.HasPrefix(k, "SSH_")
@@ -255,6 +259,11 @@ func (m *Manager) SaveReleaseConfig(cfg model.ReleaseConfig) (model.ReleasePlan,
 		}
 	}
 
+	if cfg.Changelog != "" {
+		if strings.HasPrefix(cfg.Changelog, "/") || strings.HasPrefix(cfg.Changelog, "\\") || filepath.IsAbs(cfg.Changelog) || strings.Contains(cfg.Changelog, "..") {
+			return model.ReleasePlan{}, fmt.Errorf("geçersiz release.changelog yolu: depo dışına çıkamaz")
+		}
+	}
 	live, ok := m.activeLiveRepo()
 	if !ok {
 		return m.releasePlanSim("", "run_script", "")
@@ -463,7 +472,10 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action, channel stri
 		changelogName = "CHANGELOG.md"
 	}
 	notes := ""
-	if raw, err := os.ReadFile(filepath.Join(live.path, changelogName)); err == nil {
+	var changelogBlocker string
+	if safeCL, pathErr := SafeRepoPath(live.path, changelogName); pathErr != nil {
+		changelogBlocker = fmt.Sprintf("geçersiz changelog yolu: %v", pathErr)
+	} else if raw, err := os.ReadFile(safeCL); err == nil {
 		notes = extractChangelogUnreleased(string(raw))
 	}
 	if sel != nil && !sel.Stable {
@@ -540,6 +552,9 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action, channel stri
 	}
 	if m.IsTeamMode() {
 		plan.Blockers = append(plan.Blockers, "Team Server modunda release oluşturma kapalıdır")
+	}
+	if changelogBlocker != "" {
+		plan.Blockers = append(plan.Blockers, changelogBlocker)
 	}
 	if !headClean && sel == nil {
 		plan.Blockers = append(plan.Blockers, fmt.Sprintf("Çalışma alanında %d kaydedilmemiş dosya var; önce commit veya temizlik yapın", snap.Repo.DirtyCount))
@@ -807,13 +822,14 @@ func (m *Manager) ApplyReleaseChannel(version, action, notes, confirm, channel s
 	}
 	// Simulation mode
 	isDry := isDryRunRelease(plan.Config.Params, paramValues)
-	if err := m.tryBeginReleaseProgress(plan.Version, plan.Action, isDry); err != nil {
+	progKey := m.releaseProgressKey()
+	if err := m.tryBeginReleaseProgressFor(progKey, plan.Version, plan.Action, isDry); err != nil {
 		return model.ReleaseResult{}, err
 	}
-	m.addReleaseStep("Demo plan doğrulandı", "ok")
-	m.addReleaseStep(plan.Version+" simüle edildi", "ok")
-	m.finishReleaseProgress(nil)
-	m.recordLog("ok", "Release", plan.Version, fmt.Sprintf("Demo release (%s) oluşturuldu", plan.Action), "")
+	m.addReleaseStepFor(progKey, "Demo plan doğrulandı", "ok")
+	m.addReleaseStepFor(progKey, plan.Version+" simüle edildi", "ok")
+	m.finishReleaseProgressFor(progKey, nil)
+	m.recordLogFor(progKey, "ok", "Release", plan.Version, fmt.Sprintf("Demo release (%s) oluşturuldu", plan.Action), "")
 	snap, _ := m.Snapshot()
 	return model.ReleaseResult{
 		OK:          true,
@@ -831,13 +847,17 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 
+	progKey := live.id
+	if progKey == "" {
+		progKey = m.releaseProgressKey()
+	}
 	isDry := plan.Action == "run_script" && isDryRunRelease(plan.Config.Params, paramValues)
-	if err := m.tryBeginReleaseProgress(plan.Version, plan.Action, isDry); err != nil {
+	if err := m.tryBeginReleaseProgressFor(progKey, plan.Version, plan.Action, isDry); err != nil {
 		return model.ReleaseResult{}, err
 	}
-	m.setReleaseCancel(cancel) // "Durdur & Sil" betiği/işlemi bu bağlamdan durdurur
+	m.setReleaseCancelFor(progKey, cancel) // "Durdur & Sil" betiği/işlemi bu bağlamdan durdurur
 	defer func() {
-		m.finishReleaseProgress(retErr)
+		m.finishReleaseProgressFor(progKey, retErr)
 	}()
 
 	remoteName := pushRemoteFor(ctx, live.path, plan.DefaultBranch)
@@ -854,58 +874,58 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 
 	switch plan.Action {
 	case "tag_release":
-		m.addReleaseStep("git tag -a "+plan.Version+" oluşturuluyor", "running")
+		m.addReleaseStepFor(progKey, "git tag -a "+plan.Version+" oluşturuluyor", "running")
 		tagArgs := []string{"tag", "-a", plan.Version, "-m", "Release " + plan.Version}
 		if plan.Channel != "" && plan.TipSHA != "" {
 			tagArgs = append(tagArgs, plan.TipSHA) // kanalın ucu; HEAD değil
 		}
 		if out, _, err := runCmd(ctx, live.path, "git", tagArgs...); err != nil {
-			m.recordLog("error", "Release", plan.Version, "Tag oluşturulamadı", strings.TrimSpace(out))
+			m.recordLogFor(live.id, "error", "Release", plan.Version, "Tag oluşturulamadı", strings.TrimSpace(out))
 			return model.ReleaseResult{}, fmt.Errorf("tag oluşturulamadı: %s", strings.TrimSpace(out))
 		}
-		m.appendReleaseLogLine("✓ git tag -a " + plan.Version + " ok")
+		m.appendReleaseLogLineFor(progKey, "✓ git tag -a "+plan.Version+" ok")
 		var outputs []string
 		outputs = append(outputs, "git tag -a "+plan.Version+" ok")
 		var parsedSteps []string
 		parsedSteps = append(parsedSteps, "Tag "+plan.Version+" oluşturuldu")
 		if hasOrigin {
-			m.addReleaseStep("Tag "+remoteName+" uzak deposuna pushlanıyor", "running")
+			m.addReleaseStepFor(progKey, "Tag "+remoteName+" uzak deposuna pushlanıyor", "running")
 			if out, _, err := runCmd(ctx, live.path, "git", "push", remoteName, plan.Version); err != nil {
-				m.recordLog("error", "Release", plan.Version, "Tag pushlanamadı", strings.TrimSpace(out))
+				m.recordLogFor(live.id, "error", "Release", plan.Version, "Tag pushlanamadı", strings.TrimSpace(out))
 				return model.ReleaseResult{}, fmt.Errorf("tag oluşturuldu ama %s uzak deposuna pushlanamadı: %s", remoteName, strings.TrimSpace(out))
 			}
-			m.appendReleaseLogLine("✓ git push " + remoteName + " " + plan.Version + " ok")
+			m.appendReleaseLogLineFor(progKey, "✓ git push "+remoteName+" "+plan.Version+" ok")
 			outputs = append(outputs, "git push "+remoteName+" "+plan.Version+" ok")
 			parsedSteps = append(parsedSteps, "Tag "+remoteName+" uzak deposuna pushlandı")
 		}
 		relURL := ""
 		if hasGH {
-			m.addReleaseStep("GitHub Release "+plan.Version+" oluşturuluyor", "running")
+			m.addReleaseStepFor(progKey, "GitHub Release "+plan.Version+" oluşturuluyor", "running")
 			args := []string{"release", "create", plan.Version, "--title", plan.Version, "--notes", notes}
 			if plan.Prerelease || strings.Contains(plan.Version, "-") {
 				args = append(args, "--prerelease", "--latest=false") // ön-sürüm "Latest" olmaz
 			}
 			out, _, err := runGH(ctx, live.path, remoteName, args...)
 			if err != nil {
-				m.recordLog("error", "Release", plan.Version, "GitHub Release açılamadı", strings.TrimSpace(out))
+				m.recordLogFor(live.id, "error", "Release", plan.Version, "GitHub Release açılamadı", strings.TrimSpace(out))
 				return model.ReleaseResult{}, fmt.Errorf("tag pushlandı ama GitHub Release oluşturulamadı: %s", strings.TrimSpace(out))
 			}
 			relURL = strings.TrimSpace(out)
-			m.appendReleaseLogLine("✓ gh release create: " + relURL)
+			m.appendReleaseLogLineFor(progKey, "✓ gh release create: "+relURL)
 			outputs = append(outputs, "gh release create: "+relURL)
 			parsedSteps = append(parsedSteps, "GitHub Release "+plan.Version+" yayınlandı")
 		}
-		m.addReleaseStep("CHANGELOG arşiv PR'ı kontrol ediliyor", "running")
+		m.addReleaseStepFor(progKey, "CHANGELOG arşiv PR'ı kontrol ediliyor", "running")
 		if step, line := archiveChangelogUnlessPrerelease(ctx, live.path, remoteName, hasOrigin, hasGH, plan); step != "" {
 			parsedSteps = append(parsedSteps, step)
-			m.addReleaseStep(step, "ok")
+			m.addReleaseStepFor(progKey, step, "ok")
 			if line != "" {
-				m.appendReleaseLogLine(line)
+				m.appendReleaseLogLineFor(progKey, line)
 				outputs = append(outputs, line)
 			}
 		}
 		InvalidateGHCache(live.path)
-		m.recordLog("ok", "Release", plan.Version, fmt.Sprintf("%s tag & release yayınlandı", plan.Version), relURL)
+		m.recordLogFor(live.id, "ok", "Release", plan.Version, fmt.Sprintf("%s tag & release yayınlandı", plan.Version), relURL)
 		snap, _ := m.Snapshot()
 		return model.ReleaseResult{
 			OK:          true,
@@ -921,17 +941,15 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 
 	case "release_pr":
 		relBranch := "release/" + plan.Version
-		wtDir, err := os.MkdirTemp("", "gitarc-release-wt-*")
+		baseRef := "HEAD"
+		if plan.Channel != "" && plan.TipSHA != "" {
+			baseRef = plan.TipSHA
+		}
+		wtDir, wtCleanup, err := openTempWorktree(ctx, live.path, "gitarc-relpr-*", baseRef, relBranch)
 		if err != nil {
-			return model.ReleaseResult{}, err
+			return model.ReleaseResult{}, fmt.Errorf("izole release worktree açılamadı: %v", err)
 		}
-		defer func() {
-			_, _, _ = runCmd(context.Background(), live.path, "git", "worktree", "remove", "--force", wtDir)
-			_ = os.RemoveAll(wtDir)
-		}()
-		if out, _, err := runCmd(ctx, live.path, "git", "worktree", "add", "-b", relBranch, wtDir, "HEAD"); err != nil {
-			return model.ReleaseResult{}, fmt.Errorf("izole release worktree açılamadı: %s", strings.TrimSpace(out))
-		}
+		defer wtCleanup()
 		changelogName := plan.Config.Changelog
 		if changelogName == "" {
 			changelogName = "CHANGELOG.md"
@@ -970,16 +988,22 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 		}
 		prURL := ""
 		if hasGH {
-			prArgs := append([]string{"pr", "create", "--head", relBranch, "--title", "chore(release): " + plan.Version, "--body", notes}, prBaseArgsFor(ctx, live.path, remoteName, plan.DefaultBranch)...)
-			out, _, err := runGH(ctx, wtDir, remoteName, prArgs...)
+			urlOut, err := createGitHubPR(ctx, live.path, createPRParams{
+				WorkDir:    wtDir,
+				Remote:     remoteName,
+				HeadBranch: relBranch,
+				BaseBranch: plan.DefaultBranch,
+				Title:      "chore(release): " + plan.Version,
+				Body:       notes,
+			})
 			if err != nil {
-				return model.ReleaseResult{}, fmt.Errorf("release dalı pushlandı ancak PR açılamadı: %s", strings.TrimSpace(out))
+				return model.ReleaseResult{}, fmt.Errorf("release dalı pushlandı ancak PR açılamadı: %v", err)
 			}
-			prURL = strings.TrimSpace(out)
+			prURL = urlOut
 			outputs = append(outputs, "gh pr create: "+prURL)
 		}
 		InvalidateGHCache(live.path)
-		m.recordLog("ok", "Release PR", relBranch, fmt.Sprintf("%s için release PR hazırlandı", plan.Version), prURL)
+		m.recordLogFor(live.id, "ok", "Release PR", relBranch, fmt.Sprintf("%s için release PR hazırlandı", plan.Version), prURL)
 		snap, _ := m.Snapshot()
 		return model.ReleaseResult{
 			OK:       true,
@@ -996,7 +1020,7 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 		runDir := live.path
 		if plan.Channel != "" {
 			// Kanal modu: betik kullanıcının klasöründe değil, kanalın ucunda açılan izole (detached) klasörde koşar.
-			m.addReleaseStep("Kanal ucu ("+plan.Channel+" "+shortSHA(plan.TipSHA)+") için izole klasör açılıyor", "running")
+			m.addReleaseStepFor(progKey, "Kanal ucu ("+plan.Channel+" "+shortSHA(plan.TipSHA)+") için izole klasör açılıyor", "running")
 			wt, cleanup, werr := addChannelWorktree(ctx, live.path, plan.TipSHA)
 			if werr != nil {
 				return model.ReleaseResult{}, werr
@@ -1035,21 +1059,21 @@ func (m *Manager) applyReleaseLive(live *repoEntry, plan model.ReleasePlan, note
 			env = append(env, p.Key+"="+val)
 		}
 		cmd.Env = env
-		m.addReleaseStep(plan.Config.Script+" çalıştırılıyor ("+plan.Version+")", "running")
-		rawOut, err := runCmdStreaming(ctx, cmd, m.appendReleaseLogLine)
+		m.addReleaseStepFor(progKey, plan.Config.Script+" çalıştırılıyor ("+plan.Version+")", "running")
+		rawOut, err := runCmdStreaming(ctx, cmd, func(line string) { m.appendReleaseLogLineFor(progKey, line) })
 		outStr := strings.TrimSpace(rawOut)
 		if err != nil {
-			m.recordLog("error", "Release Script", plan.Version, "Özel release scripti başarısız", outStr)
+			m.recordLogFor(live.id, "error", "Release Script", plan.Version, "Özel release scripti başarısız", outStr)
 			return model.ReleaseResult{}, fmt.Errorf("release scripti hata verdi: %v\n%s", err, outStr)
 		}
 		parsedSteps := parseReleaseSteps(outStr)
 		if !isDry {
-			m.addReleaseStep("CHANGELOG arşiv PR'ı hazırlanıyor", "running")
+			m.addReleaseStepFor(progKey, "CHANGELOG arşiv PR'ı hazırlanıyor", "running")
 			if step, line := archiveChangelogUnlessPrerelease(ctx, live.path, remoteName, hasOrigin, hasGH, plan); step != "" {
 				parsedSteps = append(parsedSteps, step)
-				m.addReleaseStep(step, "ok")
+				m.addReleaseStepFor(progKey, step, "ok")
 				if line != "" {
-					m.appendReleaseLogLine(line)
+					m.appendReleaseLogLineFor(progKey, line)
 					if outStr != "" {
 						outStr += "\n"
 					}
@@ -1107,32 +1131,47 @@ func autoArchiveChangelogPR(ctx context.Context, repoPath, remoteName string, ha
 	if changelogName == "" {
 		changelogName = "CHANGELOG.md"
 	}
-	raw, err := os.ReadFile(filepath.Join(repoPath, changelogName))
-	if err != nil {
+	safeSrc, pathErr := SafeRepoPath(repoPath, changelogName)
+	if pathErr != nil {
 		return "", ""
 	}
-	if extractChangelogUnreleased(string(raw)) == "" {
+	baseRef := "HEAD"
+	if plan.Channel != "" && plan.TipSHA != "" {
+		baseRef = plan.TipSHA
+	}
+	var rawStr string
+	if baseRef != "HEAD" {
+		cleanCL := normalizeRelRepoPath(changelogName)
+		if out, _, err := runCmd(ctx, repoPath, "git", "show", baseRef+":"+cleanCL); err == nil {
+			rawStr = out
+		}
+	}
+	if rawStr == "" {
+		raw, err := os.ReadFile(safeSrc)
+		if err != nil {
+			return "", ""
+		}
+		rawStr = string(raw)
+	}
+	if extractChangelogUnreleased(rawStr) == "" {
 		return "", ""
 	}
-	nextContent, ok := promoteChangelogSection(string(raw), plan.Version, time.Now().Format("2006-01-02"))
+	nextContent, ok := promoteChangelogSection(rawStr, plan.Version, time.Now().Format("2006-01-02"))
 	if !ok {
 		return "", ""
 	}
 
 	archiveBranch := "chore/changelog-" + plan.Version
-	wtDir, err := os.MkdirTemp("", "gitarc-cl-archive-*")
+	wtDir, wtCleanup, err := openTempWorktree(ctx, repoPath, "gitarc-cl-archive-*", baseRef, archiveBranch)
 	if err != nil {
-		return "", ""
+		return "CHANGELOG arşiv dalı atlandı (dal zaten var olabilir)", "changelog archive skipped: " + err.Error()
 	}
-	defer func() {
-		_, _, _ = runCmd(context.Background(), repoPath, "git", "worktree", "remove", "--force", wtDir)
-		_ = os.RemoveAll(wtDir)
-	}()
-
-	if out, _, err := runCmd(ctx, repoPath, "git", "worktree", "add", "-b", archiveBranch, wtDir, "HEAD"); err != nil {
-		return "CHANGELOG arşiv dalı atlandı (dal zaten var olabilir)", "changelog archive skipped: " + strings.TrimSpace(out)
+	defer wtCleanup()
+	safeDst, dstErr := SafeRepoPath(wtDir, changelogName)
+	if dstErr != nil {
+		return "CHANGELOG arşivlenemedi (geçersiz yol)", dstErr.Error()
 	}
-	if err := os.WriteFile(filepath.Join(wtDir, changelogName), []byte(nextContent), 0o644); err != nil {
+	if err := os.WriteFile(safeDst, []byte(nextContent), 0o644); err != nil {
 		return "CHANGELOG arşivlenemedi", err.Error()
 	}
 	if out, _, err := runCmd(ctx, wtDir, "git", "add", changelogName); err != nil {
@@ -1152,12 +1191,17 @@ func autoArchiveChangelogPR(ctx context.Context, repoPath, remoteName string, ha
 	}
 	prTitle := "chore(changelog): " + plan.Version + " değişikliklerini arşivle"
 	prBody := fmt.Sprintf("`%s` sürümü yayınlandığı için `CHANGELOG.md` içindeki `[Yayımlanmamış]` bölümü `## [%s]` başlığı altına taşındı; bir sonraki sürümde yalnızca yeni değişiklikler listelenecek.", plan.Version, strings.TrimPrefix(plan.Version, "v"))
-	prArgs := append([]string{"pr", "create", "--head", archiveBranch, "--title", prTitle, "--body", prBody}, prBaseArgsFor(ctx, repoPath, remoteName, plan.DefaultBranch)...)
-	out, _, err := runGH(ctx, wtDir, remoteName, prArgs...)
+	prURL, err := createGitHubPR(ctx, repoPath, createPRParams{
+		WorkDir:    wtDir,
+		Remote:     remoteName,
+		HeadBranch: archiveBranch,
+		BaseBranch: plan.DefaultBranch,
+		Title:      prTitle,
+		Body:       prBody,
+	})
 	if err != nil {
-		return "CHANGELOG arşiv dalı pushlandı ama PR açılamadı", strings.TrimSpace(out)
+		return "CHANGELOG arşiv dalı pushlandı ama PR açılamadı", err.Error()
 	}
-	prURL := strings.TrimSpace(out)
 	return "CHANGELOG.md arşivlendi (PR açıldı: " + archiveBranch + ")", "changelog archive PR: " + prURL
 }
 

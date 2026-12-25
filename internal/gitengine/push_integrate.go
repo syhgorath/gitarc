@@ -3,7 +3,6 @@ package gitengine
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -54,19 +53,11 @@ func (m *Manager) integrateRemoteAndPush(live *repoEntry, snap model.CockpitSnap
 		return "", fmt.Errorf("yerel dal %s okunamadı: %v", name, err)
 	}
 
-	wtDir, err := os.MkdirTemp("", "gitarc-integrate-*")
+	wtDir, wtCleanup, err := openTempWorktree(ctx, live.path, "gitarc-push-int-*", localSHA, "")
 	if err != nil {
 		return "", err
 	}
-	defer func() {
-		cc, ccancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer ccancel()
-		_, _, _, _ = runCmdStdout(cc, live.path, "git", "worktree", "remove", "--force", wtDir)
-		_ = os.RemoveAll(wtDir)
-	}()
-	if _, errOut, _, err := runCmdStdout(ctx, live.path, "git", "worktree", "add", "--detach", wtDir, localSHA); err != nil {
-		return "", fmt.Errorf("izole worktree oluşturulamadı: %s", strings.TrimSpace(errOut))
-	}
+	defer wtCleanup()
 
 	identity := buildGitIdentityArgs(ctx, live.path)
 	mergeArgs := append(append([]string{}, identity...), "merge", "--no-edit", "-m", fmt.Sprintf("Merge remote-tracking branch '%s/%s' into %s (GitArc)", remote, name, name), remoteSHA)
@@ -94,13 +85,9 @@ func (m *Manager) integrateRemoteAndPush(live *repoEntry, snap model.CockpitSnap
 		}
 	}
 
-	// Yerel dalı yeni uca taşı (push başarılı: artık yerel de uzakla aynı olmalı). Yerel uç yeni ucun atasıdır: yalnızca ileri-sarma.
-	if b.IsHEAD {
-		if _, mErr, _, err := runCmdStdout(ctx, live.path, "git", "merge", "--ff-only", newSHA); err != nil {
-			return newSHA, fmt.Errorf("uzak dal güncellendi ama aktif yerel dal ilerletilemedi (kaydedilmemiş değişiklikleriniz çakışıyor olabilir): %s; `git merge --ff-only %s/%s` ile tamamlayın", strings.TrimSpace(mErr), remote, name)
-		}
-	} else if _, bErr, _, err := runCmdStdout(ctx, live.path, "git", "branch", "-f", name, newSHA); err != nil {
-		return newSHA, fmt.Errorf("uzak dal güncellendi ama yerel dal ilerletilemedi: %s", strings.TrimSpace(bErr))
+	// Yerel dalı yeni uca taşı (push başarılı: artık yerel de uzakla aynı olmalı). Bağlı worktree ve -team moduna duyarlıdır.
+	if _, err := advanceLocalBranchSafe(ctx, live.path, name, newSHA, m.IsTeamMode()); err != nil {
+		return newSHA, fmt.Errorf("uzak dal güncellendi ama yerel dal ilerletilemedi: %v", err)
 	}
 	return newSHA, nil
 }

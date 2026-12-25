@@ -16,7 +16,7 @@ import {
   changedFilesCardHtml, prEditCardHtml, prDetailCardHtml, amendCardHtml, suggestedCmdCardHtml,
   mergedFilesCardHtml, mergedFilesRowsHtml,
 } from './inspector-cards.js';
-import { toggleCheckDetail } from './check-detail.js';
+import { toggleCheckDetail, captureCheckDetailScroll, restoreOpenCheckDetails } from './check-detail.js';
 import { updateStudioPanels } from './studio.js';
 import { wireProposalActions } from './proposal.js';
 import { mainCICardModel } from './syncsteps.js';
@@ -128,12 +128,15 @@ function wireBranchControls(b, v, callbacks) {
   document.getElementById('act-fix-ci')?.addEventListener('click', () => {
     if (onFixCI) onFixCI(b.id);
   });
-  document.getElementById('canvas-inspector-close')?.addEventListener('click', () => {
-    state.selectedBranchId = null;
-    state.selectedNodeSha = null;
-    if (el.canvasInspector) el.canvasInspector.hidden = true;
-    if (callbacks.onSelectBranch) callbacks.onSelectBranch(null);
-  });
+  const closeBtn = document.getElementById('canvas-inspector-close');
+  if (closeBtn) {
+    closeBtn.onclick = () => {
+      state.selectedBranchId = null;
+      state.selectedNodeSha = null;
+      if (el.canvasInspector) el.canvasInspector.hidden = true;
+      if (callbacks.onSelectBranch) callbacks.onSelectBranch(null);
+    };
+  }
   document.getElementById('act-delete')?.addEventListener('click', (ev) => {
     if (onDeleteBranch) onDeleteBranch(b.id, ev.currentTarget);
   });
@@ -176,6 +179,7 @@ function wireBranchControls(b, v, callbacks) {
   });
 
   document.querySelectorAll('[data-check-url]').forEach((btn) => btn.addEventListener('click', () => toggleCheckDetail(btn)));
+  restoreOpenCheckDetails(el.detail);
 
   document.getElementById('act-ci-ai')?.addEventListener('click', async () => {
     const prompt = buildCIFailurePrompt({ kind: 'ci_failure', branchId: b.id, branchName: b.name, url: b.pr?.ci?.url || '' }, b, state.snapshot?.repo);
@@ -212,6 +216,7 @@ function wireBranchControls(b, v, callbacks) {
 export function renderInspector(callbacks = {}) {
   const snap = state.snapshot;
   if (!snap || !el.detail) return;
+  captureCheckDetailScroll(el.detail);
 
   const {
     onCheckoutBranch, onMergeBranch, onPromoteBranch, onDeleteBranch,
@@ -227,6 +232,7 @@ export function renderInspector(callbacks = {}) {
 
       el.detail.innerHTML = nodeInspectorHtml(node, mainCICardModel(snap, node));
       el.detail.querySelectorAll('[data-check-url]').forEach((btn) => btn.addEventListener('click', () => toggleCheckDetail(btn)));
+      restoreOpenCheckDetails(el.detail);
       document.getElementById('act-mainci-open')?.addEventListener('click', (ev) => {
         const url = ev.currentTarget.dataset.url;
         if (url && url.startsWith('https://')) window.open(url, '_blank', 'noopener');
@@ -261,12 +267,15 @@ export function renderInspector(callbacks = {}) {
           }
         });
       });
-      document.getElementById('canvas-inspector-close')?.addEventListener('click', () => {
-        state.selectedNodeSha = null;
-        state.selectedBranchId = null;
-        if (el.canvasInspector) el.canvasInspector.hidden = true;
-        if (callbacks.onSelectNode) callbacks.onSelectNode(null);
-      });
+      const closeBtnNode = document.getElementById('canvas-inspector-close');
+      if (closeBtnNode) {
+        closeBtnNode.onclick = () => {
+          state.selectedNodeSha = null;
+          state.selectedBranchId = null;
+          if (el.canvasInspector) el.canvasInspector.hidden = true;
+          if (callbacks.onSelectNode) callbacks.onSelectNode(null);
+        };
+      }
       document.getElementById('act-node-diff')?.addEventListener('click', () => {
         if (onOpenDiff) onOpenDiff(node.sha || node.shortSha, 'commit');
       });
@@ -293,9 +302,12 @@ export function renderInspector(callbacks = {}) {
       if (el.canvasInspector) el.canvasInspector.hidden = false;
       if (el.canvasInspectorTitle) el.canvasInspectorTitle.textContent = '🤖 AI Commit & PR Önerisi';
       el.detail.innerHTML = proposalHtml;
-      document.getElementById('canvas-inspector-close')?.addEventListener('click', () => {
-        if (el.canvasInspector) el.canvasInspector.hidden = true;
-      });
+      const closeBtnProp = document.getElementById('canvas-inspector-close');
+      if (closeBtnProp) {
+        closeBtnProp.onclick = () => {
+          if (el.canvasInspector) el.canvasInspector.hidden = true;
+        };
+      }
       wireProposalActions(onApplySnapshot);
       return;
     }

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -63,8 +65,8 @@ func TestMCPServeStdioTools(t *testing.T) {
 	if err := json.Unmarshal([]byte(lines[1]), &r2); err != nil {
 		t.Fatal(err)
 	}
-	if len(r2.Result.Tools) != 25 {
-		t.Fatalf("expected 25 MCP tools, got %d", len(r2.Result.Tools))
+	if len(r2.Result.Tools) != 27 {
+		t.Fatalf("expected 27 MCP tools, got %d", len(r2.Result.Tools))
 	}
 
 	// Verify gitarc_status includes activeContext, openPRs, and openArcsHealth for AI assistance
@@ -280,5 +282,84 @@ func TestBuildCIDigestIncludesFailingMainCI(t *testing.T) {
 	okRaw, _ := json.Marshal(okPayload)
 	if strings.Contains(string(okRaw), `"isMain":true`) {
 		t.Fatalf("passing main CI must not be reported as a failure: %s", string(okRaw))
+	}
+}
+
+func TestMCPScanSecretsParityUnreadableDirLargeAndTokens(t *testing.T) {
+	dir := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(),
+			"GIT_AUTHOR_NAME=Tester", "GIT_AUTHOR_EMAIL=tester@example.com",
+			"GIT_COMMITTER_NAME=Tester", "GIT_COMMITTER_EMAIL=tester@example.com",
+		)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v failed: %v\n%s", args, err, out)
+		}
+	}
+	run("init", "-b", "main")
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "README.md")
+	run("commit", "-m", "init")
+
+	if err := os.WriteFile(filepath.Join(dir, ".gitarc.json"), []byte(`{"secretPatterns":["local_secret.dat"]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "subdir"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "local_secret.dat"), []byte("ok\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "id_ed25519"), []byte("dummy\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "ec.pem"), []byte("-----"+"BEGIN "+"EC PRIVATE "+"KEY-----\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "large_tok.txt"), []byte(strings.Repeat("x", 600*1024)+"\n"+"AK"+"IA"+"IOSFODNN7EXAMPLE"+"\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "ghp.txt"), []byte("gh"+"p_"+strings.Repeat("k", 28)+"\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "sk.txt"), []byte("sk"+"-proj-"+strings.Repeat("m", 24)+"\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "clean.txt"), []byte("totally safe text\n"), 0o644)
+
+	mgr := gitengine.NewManager(dir)
+
+	// Clean single file must pass.
+	cleanRes := callTool(toolCallParams{
+		Name:      "gitarc_scan_secrets",
+		Arguments: map[string]any{"paths": []any{"clean.txt"}},
+	}, mgr)
+	if cleanRes.IsError || !strings.Contains(cleanRes.Content[0].Text, `"clean": true`) {
+		t.Fatalf("clean.txt must be clean, got: %+v", cleanRes)
+	}
+
+	// Secret rules, tokens, past-512KB, missing file, and directory must all report clean:false.
+	for _, p := range []string{"local_secret.dat", "id_ed25519", "ec.pem", "large_tok.txt", "ghp.txt", "sk.txt", "missing.txt", "subdir"} {
+		res := callTool(toolCallParams{
+			Name:      "gitarc_scan_secrets",
+			Arguments: map[string]any{"paths": []any{p}},
+		}, mgr)
+		if res.IsError {
+			t.Fatalf("unexpected tool error for %q: %+v", p, res)
+		}
+		if !strings.Contains(res.Content[0].Text, `"clean": false`) {
+			t.Errorf("expected clean:false for %q, got: %s", p, res.Content[0].Text)
+		}
+	}
+}
+
+func TestCapabilitiesWriteGatesAcceptsTrue(t *testing.T) {
+	t.Setenv("GITARC_MCP_ALLOW_QUEUE", "true")
+	t.Setenv("GITARC_MCP_ALLOW_RELEASE", "TRUE")
+	mgr := gitengine.NewManager("sim")
+	snap, err := mgr.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := buildCapabilitiesPayload(snap)
+	gates, ok := payload["writeGates"].(map[string]bool)
+	if !ok {
+		t.Fatalf("expected writeGates map, got %T", payload["writeGates"])
+	}
+	if !gates["queueStep"] || !gates["releaseApply"] {
+		t.Fatalf("expected true/TRUE env gates to report enabled, got %+v", gates)
 	}
 }

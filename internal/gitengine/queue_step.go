@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -44,6 +43,7 @@ type queueStepInput struct {
 	CI        string // SUCCESS | FAILURE | CANCELLED | RUNNING | UNKNOWN
 	// CancelledChecks: iptal edilen kontrollerin adları (yalnız CI=="CANCELLED" iken mesajda gösterilir; boş olabilir).
 	CancelledChecks []string
+	CancelledRunIDs []string
 	Review          string
 	Update          model.BranchUpdatePlan
 	// StrictKnown/Strict: "dal güncel olmalı" kuralının durumu. Kural KAPALIYSA (bilinen) dalı main'e göre güncellemek zorunlu
@@ -87,6 +87,7 @@ func decideQueueStep(plan model.QueueStepPlan, in queueStepInput) model.QueueSte
 		return block("CI başarısız; kuyruk durur, önce testleri düzeltin")
 	case plan.CI == "CANCELLED":
 		// İptal edilmiş CI yeşil sayılmaz (kuyruk yine durur) ama test hatası da değildir: GitHub çoğu kez runner bulamayıp işi iptal eder.
+		plan.CancelledRunIDs = append([]string(nil), in.CancelledRunIDs...)
 		return block(cancelledCIReason(in.CancelledChecks))
 	}
 	skipUpdate := false
@@ -172,31 +173,49 @@ func cancelledCheckNames(checks []ghRollupCheck) []string {
 	return out
 }
 
+// cancelledRunIDs: iptal edilen kontrollerin detailsUrl alanından benzersiz sayısal Actions koşu kimliklerini çıkarır.
+func cancelledRunIDs(checks []ghRollupCheck) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, c := range checks {
+		conc, _, ok := rollupConclusion(c)
+		if !ok || conc != "CANCELLED" {
+			continue
+		}
+		id := extractActionsRunID(c.DetailsURL)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	return out
+}
+
 // rollupCIState: gh `statusCheckRollup` → SUCCESS | FAILURE | CANCELLED | RUNNING | UNKNOWN (tanınmayan/boş = UNKNOWN, asla SUCCESS değil).
 // Gerçek hata (failure/timed_out/error/startup_failure/action_required) hemen FAILURE verir. İptal edilmiş kontrol (CANCELLED) test hatası
 // değildir (çoğu kez GitHub runner bulamadı): gerçek hata yoksa, hâlâ bekleyen kontrol varsa RUNNING (iptal edilen yeniden koşturulmuş
 // olabilir; beklemek güvenli), bekleyen yoksa CANCELLED. İptal edilmiş CI hiçbir zaman SUCCESS sayılmaz.
 func rollupCIState(checks []ghRollupCheck) string {
-	known, pending, unrecognised, cancelled := 0, 0, 0, 0
+	succeeded, pending, unrecognised, cancelled := 0, 0, 0, 0
 	for _, c := range checks {
 		conc, st, ok := rollupConclusion(c)
 		if !ok {
 			unrecognised++ // tamamlanmış ama sonucu yok: başarı sayılmaz
 			continue
 		}
-		switch conc {
-		case "FAILURE", "TIMED_OUT", "ERROR", "STARTUP_FAILURE", "ACTION_REQUIRED":
+		norm, _ := classifyCheckStatus(st, "", conc)
+		switch norm {
+		case "FAILURE":
 			return "FAILURE"
 		case "CANCELLED":
 			cancelled++
-		case "SUCCESS", "NEUTRAL", "SKIPPED":
-			known++
-		case "PENDING", "EXPECTED":
+		case "SUCCESS":
+			succeeded++
+		case "SKIPPED":
+			// Atlama/nötr tek başına gerçek yeşil kontrol sayılmaz; en az bir SUCCESS gerekir.
+		case "PENDING":
 			pending++
-		case "":
-			if st != "" {
-				pending++
-			}
 		default:
 			unrecognised++
 		}
@@ -206,7 +225,7 @@ func rollupCIState(checks []ghRollupCheck) string {
 		return "RUNNING"
 	case cancelled > 0:
 		return "CANCELLED"
-	case unrecognised > 0 || known == 0:
+	case unrecognised > 0 || succeeded == 0:
 		return "UNKNOWN"
 	}
 	return "SUCCESS"
@@ -220,6 +239,7 @@ type ghRollupCheck struct {
 	Name         string `json:"name"`
 	WorkflowName string `json:"workflowName"`
 	Context      string `json:"context"`
+	DetailsURL   string `json:"detailsUrl"`
 }
 
 type ghPRStepView struct {
@@ -283,19 +303,55 @@ func decideLocalQueueStep(plan model.QueueStepPlan, up model.BranchUpdatePlan) m
 	return plan
 }
 
+// lookupOpenPRNumberForBranch queries GitHub directly when snapshot cache temporarily lacks b.PR.
+// Returns (0, false) on gh/network failure so transient errors are never misreported as "no open PR".
+func lookupOpenPRNumberForBranch(ctx context.Context, repoPath, branchName string) (prNum int, checked bool) {
+	if _, err := exec.LookPath("gh"); err != nil {
+		return 0, false
+	}
+	out, _, err := runGH(ctx, repoPath, "", "pr", "list", "--head", branchName, "--state", "open", "--limit", "1", "--json", "number")
+	if err != nil {
+		return 0, false
+	}
+	var prs []struct {
+		Number int `json:"number"`
+	}
+	if json.Unmarshal([]byte(strings.TrimSpace(out)), &prs) != nil {
+		return 0, false
+	}
+	if len(prs) > 0 && prs[0].Number > 0 {
+		return prs[0].Number, true
+	}
+	return 0, true
+}
+
 func buildLiveQueueStepPlan(ctx context.Context, repoPath, defBranch, remoteName string, b model.BranchArc) model.QueueStepPlan {
+	return buildLiveQueueStepPlanWithPR(ctx, repoPath, defBranch, remoteName, b, 0)
+}
+
+func buildLiveQueueStepPlanWithPR(ctx context.Context, repoPath, defBranch, remoteName string, b model.BranchArc, knownPR int) model.QueueStepPlan {
 	up := buildLiveBranchUpdatePlan(ctx, repoPath, defBranch, remoteName, b)
 	plan := model.QueueStepPlan{Mode: "live", Branch: b.Name, BranchID: b.ID}
-	if b.PR != nil {
+	if b.PR != nil && b.PR.Number > 0 {
 		plan.PR = b.PR.Number
+	} else if knownPR > 0 {
+		plan.PR = knownPR
 	}
 	if plan.PR <= 0 {
 		if isNonGitHubLiveRepo(ctx, repoPath, remoteName) {
 			return decideLocalQueueStep(plan, up)
 		}
-		plan.Action, plan.Reason, plan.CI = "blocked", "bu dalın açık bir PR'ı yok", "UNKNOWN"
-		plan.BaseRef = up.BaseRef
-		return plan
+		if num, checked := lookupOpenPRNumberForBranch(ctx, repoPath, b.Name); num > 0 {
+			plan.PR = num
+		} else if !checked {
+			plan.Action, plan.Reason, plan.CI = "wait", "PR bilgisi GitHub'dan şu an okunamadı; birazdan yeniden denenecek", "UNKNOWN"
+			plan.BaseRef = up.BaseRef
+			return plan
+		} else {
+			plan.Action, plan.Reason, plan.CI = "blocked", "bu dalın açık bir PR'ı yok", "UNKNOWN"
+			plan.BaseRef = up.BaseRef
+			return plan
+		}
 	}
 	view, ok := readPRStepView(ctx, repoPath, plan.PR)
 	if !ok {
@@ -306,7 +362,7 @@ func buildLiveQueueStepPlan(ctx context.Context, repoPath, defBranch, remoteName
 	}
 	in := queueStepInput{
 		PRState: strings.ToUpper(view.State), Draft: view.IsDraft, GHHeadSHA: view.HeadRefOid,
-		CI: rollupCIState(view.StatusCheckRollup), CancelledChecks: cancelledCheckNames(view.StatusCheckRollup), Review: strings.ToUpper(view.ReviewDecision), Update: up,
+		CI: rollupCIState(view.StatusCheckRollup), CancelledChecks: cancelledCheckNames(view.StatusCheckRollup), CancelledRunIDs: cancelledRunIDs(view.StatusCheckRollup), Review: strings.ToUpper(view.ReviewDecision), Update: up,
 	}
 	in.GHMergeable = strings.ToUpper(strings.TrimSpace(view.Mergeable))
 	if in.GHMergeable == "" {
@@ -334,12 +390,19 @@ func checkQueueStepApplicable(plan model.QueueStepPlan, confirm string) error {
 
 // QueueStepPlan: SALT OKUNUR. Kuyruğun bu dalı için sıradaki adımı.
 func (m *Manager) QueueStepPlan(branchID string) (model.QueueStepPlan, error) {
+	return m.queueStepPlanWithKnownPR(branchID, "", 0)
+}
+
+func (m *Manager) queueStepPlanWithKnownPR(branchID, branchName string, knownPR int) (model.QueueStepPlan, error) {
 	if live, ok := m.activeLiveRepo(); ok {
 		snap, err := m.Snapshot()
 		if err != nil {
 			return model.QueueStepPlan{}, err
 		}
 		b := pickOpenBranch(snap.Branches, branchID)
+		if b == nil && branchName != "" {
+			b = pickOpenBranch(snap.Branches, branchName)
+		}
 		if b == nil {
 			return model.QueueStepPlan{}, fmt.Errorf("dal bulunamadı: %s", branchID)
 		}
@@ -348,7 +411,7 @@ func (m *Manager) QueueStepPlan(branchID string) (model.QueueStepPlan, error) {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), queueStepTimeout)
 		defer cancel()
-		return buildLiveQueueStepPlan(ctx, live.path, snap.Repo.DefaultBranch, snap.Repo.RemoteName, *b), nil
+		return buildLiveQueueStepPlanWithPR(ctx, live.path, snap.Repo.DefaultBranch, snap.Repo.RemoteName, *b, knownPR), nil
 	}
 	if m.NoProject() {
 		return model.QueueStepPlan{}, fmt.Errorf("henüz açık bir proje yok")
@@ -360,9 +423,22 @@ func (m *Manager) QueueStepPlan(branchID string) (model.QueueStepPlan, error) {
 
 func pickOpenBranch(branches []model.BranchArc, branchID string) *model.BranchArc {
 	var b *model.BranchArc
+	score := func(x model.BranchArc) int {
+		s := 0
+		if x.State == "open" {
+			s += 4
+		}
+		if x.ParentBranch == "" {
+			s += 2
+		}
+		if x.PR != nil && x.PR.Number > 0 {
+			s += 1
+		}
+		return s
+	}
 	for i := range branches {
 		if branches[i].ID == branchID || branches[i].Name == branchID {
-			if b == nil || (branches[i].State == "open" && b.State != "open") {
+			if b == nil || score(branches[i]) > score(*b) {
 				b = &branches[i]
 			}
 		}
@@ -373,8 +449,12 @@ func pickOpenBranch(branches []model.BranchArc, branchID string) *model.BranchAr
 // QueueStepApply: planın TEK adımını uygular (güncelle: uzak PR dalına push; birleştir: PR'ı main'e merge eder).
 // confirm, QueueStepPlan'ın Fingerprint'i olmalıdır.
 func (m *Manager) QueueStepApply(branchID, confirm string) (model.CockpitSnapshot, error) {
+	return m.queueStepApplyWithKnownPR(branchID, "", confirm, 0)
+}
+
+func (m *Manager) queueStepApplyWithKnownPR(branchID, branchName, confirm string, knownPR int) (model.CockpitSnapshot, error) {
 	if live, ok := m.activeLiveRepo(); ok {
-		return m.queueStepApplyLive(live, branchID, confirm)
+		return m.queueStepApplyLive(live, branchID, branchName, confirm, knownPR)
 	}
 	if m.NoProject() {
 		return model.CockpitSnapshot{}, fmt.Errorf("henüz açık bir proje yok")
@@ -440,7 +520,7 @@ func simQueueStepPlanLocked(ws *simWorkspace, branchID string) (model.QueueStepP
 	return plan, nil
 }
 
-func (m *Manager) queueStepApplyLive(live *repoEntry, branchID, confirm string) (model.CockpitSnapshot, error) {
+func (m *Manager) queueStepApplyLive(live *repoEntry, branchID, branchName, confirm string, knownPR int) (model.CockpitSnapshot, error) {
 	fail := func(branch string, err error) (model.CockpitSnapshot, error) {
 		m.recordLog("error", "Kuyruk Adımı", branch, err.Error(), "")
 		return model.CockpitSnapshot{}, err
@@ -450,6 +530,9 @@ func (m *Manager) queueStepApplyLive(live *repoEntry, branchID, confirm string) 
 		return fail(branchID, err)
 	}
 	b := pickOpenBranch(snap.Branches, branchID)
+	if b == nil && branchName != "" {
+		b = pickOpenBranch(snap.Branches, branchName)
+	}
 	if b == nil {
 		return fail(branchID, fmt.Errorf("dal bulunamadı: %s", branchID))
 	}
@@ -467,7 +550,7 @@ func (m *Manager) queueStepApplyLive(live *repoEntry, branchID, confirm string) 
 	if out, err := gitFetchRetry(ctx, live.path, remoteName); err != nil {
 		return fail(b.Name, fmt.Errorf("uzak depo okunamadı (git fetch): %s", shortErr(out, err)))
 	}
-	plan := buildLiveQueueStepPlan(ctx, live.path, snap.Repo.DefaultBranch, snap.Repo.RemoteName, *b)
+	plan := buildLiveQueueStepPlanWithPR(ctx, live.path, snap.Repo.DefaultBranch, snap.Repo.RemoteName, *b, knownPR)
 	if err := checkQueueStepApplicable(plan, confirm); err != nil {
 		return fail(b.Name, err)
 	}
@@ -490,7 +573,7 @@ func (m *Manager) queueStepApplyLive(live *repoEntry, branchID, confirm string) 
 		if err := mergeNonGitHubBranchIsolated(ctx, live.path, remoteName, defBranch, b.Name, plan.HeadSHA); err != nil {
 			return fail(b.Name, err)
 		}
-		_ = syncDefaultBranchNonDestructive(ctx, live.path, defBranch)
+		_ = syncDefaultBranchNonDestructive(ctx, live.path, defBranch, m.IsTeamMode())
 		m.recordLog("ok", "Kuyruk Adımı", b.Name, fmt.Sprintf("%s → %s birleştirildi (izole worktree, dal ucu %s)", b.Name, defBranch, shortSHA(plan.HeadSHA)), "")
 		return m.Snapshot()
 	}
@@ -500,7 +583,7 @@ func (m *Manager) queueStepApplyLive(live *repoEntry, branchID, confirm string) 
 	if err != nil {
 		return fail(b.Name, fmt.Errorf("PR #%d birleştirilemedi, hiçbir şey değiştirilmedi: %s", plan.PR, shortErr(out, err)))
 	}
-	_ = syncDefaultBranchNonDestructive(ctx, live.path, defBranch)
+	_ = syncDefaultBranchNonDestructive(ctx, live.path, defBranch, m.IsTeamMode())
 	InvalidateGHCache(live.path)
 	m.recordLog("ok", "Kuyruk Adımı", b.Name, fmt.Sprintf("PR #%d birleştirildi (merge commit, dal ucu %s)", plan.PR, shortSHA(plan.HeadSHA)), "")
 	return m.Snapshot()
@@ -509,21 +592,12 @@ func (m *Manager) queueStepApplyLive(live *repoEntry, branchID, confirm string) 
 // mergeNonGitHubBranchIsolated: GitHub-dışı (yerel bare / self-hosted) depolarda çalışma ağacına dokunmadan
 // izole geçici worktree içinde branchHeadSHA'yı remote/defBranch üzerine birleştirir ve pushlar.
 func mergeNonGitHubBranchIsolated(ctx context.Context, repoPath, remoteName, defBranch, branchName, branchHeadSHA string) error {
-	wtDir, err := os.MkdirTemp("", "gitarc-qmerge-*")
-	if err != nil {
-		return fmt.Errorf("izole worktree dizini oluşturulamadı: %w", err)
-	}
-	defer func() {
-		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cleanCancel()
-		_, _, _, _ = runCmdStdout(cleanCtx, repoPath, "git", "worktree", "remove", "--force", wtDir)
-		_ = os.RemoveAll(wtDir)
-	}()
-
 	baseRef := remoteName + "/" + defBranch
-	if _, errOut, _, err := runCmdStdout(ctx, repoPath, "git", "worktree", "add", "--detach", wtDir, baseRef); err != nil {
-		return fmt.Errorf("izole worktree açılamadı (%s): %s", baseRef, strings.TrimSpace(errOut))
+	wtDir, wtCleanup, err := openTempWorktree(ctx, repoPath, "gitarc-local-merge-*", baseRef, "")
+	if err != nil {
+		return fmt.Errorf("izole worktree açılamadı (%s): %v", baseRef, err)
 	}
+	defer wtCleanup()
 	idArgs := buildGitIdentityArgs(ctx, repoPath)
 	mArgs := append([]string{}, idArgs...)
 	mArgs = append(mArgs, "merge", "--no-ff", "-m", fmt.Sprintf("Merge branch '%s' into %s (GitArc Queue)", branchName, defBranch), branchHeadSHA)

@@ -157,6 +157,10 @@ func (a *App) handleCommitWorkingTree(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleDiffStat(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		writeJSONError(w, http.StatusMethodNotAllowed, "yalnızca GET veya POST desteklenir")
+		return
+	}
 	stat, err := a.mgr.GetDiffStat()
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())

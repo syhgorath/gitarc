@@ -1,9 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::cmp::Ordering;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -37,13 +38,14 @@ fn sidecar_path() -> Result<PathBuf, String> {
 fn spawn_sidecar(
     app_handle: tauri::AppHandle,
     updater_slot: Arc<Mutex<Option<Child>>>,
+    update_in_flight: Arc<AtomicBool>,
 ) -> Result<(Child, String), String> {
     let bin = sidecar_path()?;
     let mut cmd = Command::new(&bin);
     cmd.args(["-addr", "127.0.0.1:7432", "-open=false"])
         .env("GITARC_DESKTOP", "1")
         .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+        .stderr(Stdio::piped());
 
     #[cfg(target_os = "windows")]
     {
@@ -58,12 +60,28 @@ fn spawn_sidecar(
         .stdout
         .take()
         .ok_or_else(|| "sidecar stdout unavailable".to_string())?;
+    let stderr_tail: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    if let Some(stderr) = child.stderr.take() {
+        let tail = Arc::clone(&stderr_tail);
+        thread::spawn(move || {
+            let reader = BufReader::new(stderr);
+            for line in reader.lines().map_while(Result::ok) {
+                eprintln!("[gitarc-sidecar] {line}");
+                if let Ok(mut guard) = tail.lock() {
+                    guard.push(line);
+                    if guard.len() > 20 {
+                        let excess = guard.len() - 20;
+                        guard.drain(0..excess);
+                    }
+                }
+            }
+        });
+    }
 
     let (tx, rx) = std::sync::mpsc::channel::<String>();
     thread::spawn(move || {
         let reader = BufReader::new(stdout);
         let mut sent_url = false;
-        let update_in_flight = Arc::new(AtomicBool::new(false));
         for line in reader.lines().map_while(Result::ok) {
             if !sent_url {
                 if let Some(idx) = line.find("http://127.0.0.1:") {
@@ -76,7 +94,7 @@ fn spawn_sidecar(
             }
             if line.trim() == "::GITARC_TAURI_UPDATE::" {
                 if update_in_flight
-                    .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                    .compare_exchange(false, true, AtomicOrdering::SeqCst, AtomicOrdering::SeqCst)
                     .is_ok()
                 {
                     let h = app_handle.clone();
@@ -84,12 +102,21 @@ fn spawn_sidecar(
                     let flag = Arc::clone(&update_in_flight);
                     tauri::async_runtime::spawn(async move {
                         run_tauri_updater(h, s, false).await;
-                        flag.store(false, Ordering::SeqCst);
+                        flag.store(false, AtomicOrdering::SeqCst);
                     });
                 }
             }
         }
     });
+
+    let format_stderr = || -> String {
+        if let Ok(guard) = stderr_tail.lock() {
+            if !guard.is_empty() {
+                return format!(" (stderr: {})", guard.join(" | "));
+            }
+        }
+        String::new()
+    };
 
     let deadline = Instant::now() + Duration::from_secs(15);
     loop {
@@ -97,16 +124,25 @@ fn spawn_sidecar(
             Ok(url) => return Ok((child, url)),
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                 if let Ok(Some(status)) = child.try_wait() {
-                    return Err(format!("gitarc sidecar exited early with {status}"));
+                    return Err(format!(
+                        "gitarc sidecar exited early with {status}{}",
+                        format_stderr()
+                    ));
                 }
                 if Instant::now() >= deadline {
                     let _ = child.kill();
-                    return Err("timed out waiting for gitarc sidecar URL".to_string());
+                    return Err(format!(
+                        "timed out waiting for gitarc sidecar URL{}",
+                        format_stderr()
+                    ));
                 }
             }
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                 let _ = child.kill();
-                return Err("gitarc sidecar closed stdout before printing URL".to_string());
+                return Err(format!(
+                    "gitarc sidecar closed stdout before printing URL{}",
+                    format_stderr()
+                ));
             }
         }
     }
@@ -117,6 +153,55 @@ fn stop_sidecar(slot: &Arc<Mutex<Option<Child>>>) {
         if let Some(mut child) = guard.take() {
             let _ = child.kill();
             let _ = child.wait();
+        }
+    }
+}
+
+fn parse_semver(raw: &str) -> ([u64; 3], String) {
+    let trimmed = raw.trim().trim_start_matches(['v', 'V']);
+    let (core_part, pre_part) = match trimmed.split_once('-') {
+        Some((c, p)) => (c, p.split('+').next().unwrap_or(p).to_string()),
+        None => (trimmed.split('+').next().unwrap_or(trimmed), String::new()),
+    };
+    let mut core = [0u64; 3];
+    for (i, seg) in core_part.split('.').take(3).enumerate() {
+        core[i] = seg.parse::<u64>().unwrap_or(0);
+    }
+    (core, pre_part)
+}
+
+fn compare_semver(a: &str, b: &str) -> Ordering {
+    let (ca, pa) = parse_semver(a);
+    let (cb, pb) = parse_semver(b);
+    match ca.cmp(&cb) {
+        Ordering::Equal => {}
+        ord => return ord,
+    }
+    match (pa.is_empty(), pb.is_empty()) {
+        (true, true) => Ordering::Equal,
+        (true, false) => Ordering::Greater,
+        (false, true) => Ordering::Less,
+        (false, false) => {
+            let mut ia = pa.split('.');
+            let mut ib = pb.split('.');
+            loop {
+                match (ia.next(), ib.next()) {
+                    (None, None) => return Ordering::Equal,
+                    (Some(_), None) => return Ordering::Greater,
+                    (None, Some(_)) => return Ordering::Less,
+                    (Some(sa), Some(sb)) => {
+                        if sa == sb {
+                            continue;
+                        }
+                        match (sa.parse::<u64>(), sb.parse::<u64>()) {
+                            (Ok(na), Ok(nb)) => return na.cmp(&nb),
+                            (Ok(_), Err(_)) => return Ordering::Less,
+                            (Err(_), Ok(_)) => return Ordering::Greater,
+                            (Err(_), Err(_)) => return sa.cmp(sb),
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -141,35 +226,72 @@ async fn run_tauri_updater(
     ask_confirm: bool,
 ) {
     let channel = read_update_channel();
-    let updater = if channel == "beta" {
-        let beta_url = match url::Url::parse(
+    let mut best: Option<tauri_plugin_updater::Update> = None;
+    let mut last_err: Option<String> = None;
+    let mut any_ok = false;
+
+    // Kararlı kanal yalnızca latest.json'a bakar; Beta kanalı hem latest-beta.json hem latest.json'dan EN YENİSİNİ seçer.
+    if channel == "beta" {
+        if let Ok(beta_url) = url::Url::parse(
             "https://github.com/syhgorath/gitarc/releases/download/beta-latest/latest-beta.json",
         ) {
-            Ok(u) => u,
-            Err(_) => return,
-        };
-        match handle.updater_builder().endpoints(vec![beta_url]) {
-            Ok(b) => match b.build() {
-                Ok(u) => u,
-                Err(_) => return,
-            },
-            Err(_) => return,
+            match handle.updater_builder().endpoints(vec![beta_url]).and_then(|b| b.build()) {
+                Ok(beta_updater) => match beta_updater.check().await {
+                    Ok(opt) => {
+                        any_ok = true;
+                        best = opt;
+                    }
+                    Err(e) => last_err = Some(e.to_string()),
+                },
+                Err(e) => last_err = Some(e.to_string()),
+            }
         }
-    } else {
-        match handle.updater() {
-            Ok(u) => u,
-            Err(_) => return,
-        }
-    };
-    let update = match updater.check().await {
-        Ok(Some(u)) => u,
-        _ => {
+    }
+
+    match handle.updater() {
+        Ok(stable_updater) => match stable_updater.check().await {
+            Ok(opt) => {
+                any_ok = true;
+                if let Some(stable_u) = opt {
+                    match &best {
+                        Some(cur) => {
+                            if compare_semver(&stable_u.version, &cur.version) == Ordering::Greater {
+                                best = Some(stable_u);
+                            }
+                        }
+                        None => best = Some(stable_u),
+                    }
+                }
+            }
+            Err(e) => last_err = Some(e.to_string()),
+        },
+        Err(e) => last_err = Some(e.to_string()),
+    }
+
+    let update = match best {
+        Some(u) => u,
+        None => {
             if !ask_confirm {
+                let (title, msg, kind) = if !any_ok {
+                    let err_txt = last_err.unwrap_or_else(|| "bilinmeyen hata".to_string());
+                    (
+                        "GitArc Güncelleme Hatası",
+                        format!("Güncelleme denetlenemedi: {err_txt}"),
+                        MessageDialogKind::Error,
+                    )
+                } else {
+                    (
+                        "GitArc Güncelleme",
+                        "Yeni masaüstü paketi henüz yayında değil. Release derlemesi bitince tekrar deneyin."
+                            .to_string(),
+                        MessageDialogKind::Info,
+                    )
+                };
                 handle
                     .dialog()
-                    .message("Yeni masaüstü paketi (latest.json) henüz yayında değil. Release derlemesi bitince tekrar deneyin.")
-                    .title("GitArc Güncelleme")
-                    .kind(MessageDialogKind::Info)
+                    .message(msg)
+                    .title(title)
+                    .kind(kind)
                     .blocking_show();
             }
             return;
@@ -202,7 +324,16 @@ async fn run_tauri_updater(
             return;
         }
     }
-    match update.download_and_install(|_, _| {}, || {}).await {
+    let slot_before_install = Arc::clone(&slot_for_restart);
+    match update
+        .download_and_install(
+            |_, _| {},
+            move || {
+                stop_sidecar(&slot_before_install);
+            },
+        )
+        .await
+    {
         Ok(_) => {
             stop_sidecar(&slot_for_restart);
             handle.restart();
@@ -222,17 +353,23 @@ async fn run_tauri_updater(
 
 fn main() {
     let sidecar_slot: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
+    let update_in_flight = Arc::new(AtomicBool::new(false));
     let setup_slot = Arc::clone(&sidecar_slot);
     let updater_slot = Arc::clone(&sidecar_slot);
     let exit_slot = Arc::clone(&sidecar_slot);
+    let sidecar_update_flag = Arc::clone(&update_in_flight);
+    let startup_update_flag = Arc::clone(&update_in_flight);
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
-            let (child, url_str) =
-                spawn_sidecar(app.handle().clone(), Arc::clone(&updater_slot))
-                    .map_err(std::io::Error::other)?;
+            let (child, url_str) = spawn_sidecar(
+                app.handle().clone(),
+                Arc::clone(&updater_slot),
+                Arc::clone(&sidecar_update_flag),
+            )
+            .map_err(std::io::Error::other)?;
             if let Ok(mut guard) = setup_slot.lock() {
                 *guard = Some(child);
             }
@@ -245,7 +382,13 @@ fn main() {
             let handle = app.handle().clone();
             let slot_for_restart = Arc::clone(&updater_slot);
             tauri::async_runtime::spawn(async move {
-                run_tauri_updater(handle, slot_for_restart, true).await;
+                if startup_update_flag
+                    .compare_exchange(false, true, AtomicOrdering::SeqCst, AtomicOrdering::SeqCst)
+                    .is_ok()
+                {
+                    run_tauri_updater(handle, slot_for_restart, true).await;
+                    startup_update_flag.store(false, AtomicOrdering::SeqCst);
+                }
             });
 
             Ok(())
@@ -258,4 +401,19 @@ fn main() {
             stop_sidecar(&exit_slot);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compare_semver;
+    use std::cmp::Ordering;
+
+    #[test]
+    fn semver_ordering_matches_prerelease_rules() {
+        assert_eq!(compare_semver("0.10.18", "0.10.17-beta.1"), Ordering::Greater);
+        assert_eq!(compare_semver("0.10.19-beta.2", "0.10.19-beta.1"), Ordering::Greater);
+        assert_eq!(compare_semver("0.10.19", "0.10.19-beta.9"), Ordering::Greater);
+        assert_eq!(compare_semver("0.10.19-beta.10", "0.10.19-beta.2"), Ordering::Greater);
+        assert_eq!(compare_semver("v0.10.19", "0.10.19"), Ordering::Equal);
+    }
 }

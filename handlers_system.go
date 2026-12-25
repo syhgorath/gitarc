@@ -218,12 +218,37 @@ func validateSafeGoTestArgs(raw string) ([]string, error) {
 			}
 			return nil, fmt.Errorf("izin verilmeyen go test bayrağı: %s", tok)
 		}
-		if strings.Contains(tok, "..") && tok != "./..." && !strings.HasSuffix(tok, "/...") {
+		if !isSafeGoTestPackageArg(tok) {
 			return nil, fmt.Errorf("geçersiz paket yolu: %s", tok)
 		}
 		args = append(args, tok)
 	}
 	return args, nil
+}
+
+func isSafeGoTestPackageArg(tok string) bool {
+	if tok == "" || tok == "..." {
+		return false
+	}
+	if strings.HasPrefix(tok, "/") || strings.HasPrefix(tok, "\\") || strings.ContainsAny(tok, "\\:") {
+		return false
+	}
+	for i := 0; i < len(tok); i++ {
+		c := tok[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '/' || c == '-') {
+			return false
+		}
+	}
+	base := strings.TrimSuffix(tok, "/...")
+	if base == "" {
+		return false
+	}
+	for _, seg := range strings.Split(base, "/") {
+		if seg == ".." || strings.Contains(seg, "..") {
+			return false
+		}
+	}
+	return true
 }
 
 func (a *App) handleRunLocalTest(w http.ResponseWriter, r *http.Request) {

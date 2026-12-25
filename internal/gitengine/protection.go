@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os/exec"
 	"sort"
 	"strings"
@@ -233,7 +234,7 @@ type ghProtectionRead struct {
 }
 
 func ghAPIBranchPath(branch string) string {
-	return fmt.Sprintf("repos/:owner/:repo/branches/%s/protection", branch)
+	return fmt.Sprintf("repos/:owner/:repo/branches/%s/protection", url.PathEscape(branch))
 }
 
 // readLiveProtection: mevcut klasik korumayı okur. state: none | active | ruleset | unsupported | unknown.
@@ -275,7 +276,7 @@ func readLiveProtection(ctx context.Context, repoPath, branch string) (ghProtect
 // Yöneticiler için geçerlilik (enforceAdmins) bu uçtan bilinmez (bypass listesi ayrı); false bırakılır.
 func readRulesetSettings(ctx context.Context, repoPath, branch string) (model.ProtectionSettings, bool) {
 	var s model.ProtectionSettings
-	out, _, err := runGH(ctx, repoPath, "", "api", "repos/:owner/:repo/rules/branches/"+branch)
+	out, _, err := runGH(ctx, repoPath, "", "api", "repos/:owner/:repo/rules/branches/"+url.PathEscape(branch))
 	if err != nil {
 		return s, false
 	}

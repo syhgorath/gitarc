@@ -2,6 +2,9 @@ package main
 
 import (
 	"net/http"
+	"strings"
+
+	"gitarc/internal/model"
 )
 
 // handleBranchUpdatePlan: PR dalının ana dala göre güncellenmesinin SALT OKUNUR planı.
@@ -168,12 +171,69 @@ func (a *App) handlePublishRun(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		BranchIDs  []string `json:"branchIds"`
 		Confirm    string   `json:"confirm"`
+		Mode       string   `json:"mode"`
 		StartQueue bool     `json:"startQueue"`
 	}
 	if !decodePOST(w, r, &req) {
 		return
 	}
-	res, err := a.mgr.PublishRun(req.BranchIDs, req.Confirm, req.StartQueue)
+	mode := strings.TrimSpace(req.Mode)
+	if mode == "" {
+		if req.StartQueue {
+			mode = "batch_queue"
+		} else {
+			mode = "pr_only"
+		}
+	}
+	res, err := a.mgr.PublishRunWithMode(req.BranchIDs, req.Confirm, mode)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+// handleFastMergePlan: yalnızca zorunlu kontrolleri denetleyen SALT OKUNUR hızlı birleştirme planı.
+func (a *App) handleFastMergePlan(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		BaseBranch string `json:"baseBranch"`
+		PRNumbers  []int  `json:"prNumbers"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	plan, err := a.mgr.FastMergePlan(model.FastMergeOptions{
+		BaseBranch: strings.TrimSpace(req.BaseBranch),
+		PRNumbers:  req.PRNumbers,
+	})
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, plan)
+}
+
+// handleFastMergeRun: plan parmak izi uyuşuyorsa birleştirilebilir PR'ları dal güncellemeden/CI beklemeden sırayla birleştirir.
+func (a *App) handleFastMergeRun(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		BaseBranch   string `json:"baseBranch"`
+		PRNumbers    []int  `json:"prNumbers"`
+		DeleteBranch bool   `json:"deleteBranch"`
+		Confirm      string `json:"confirm"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	confirm := strings.TrimSpace(req.Confirm)
+	if confirm == "" {
+		writeJSONError(w, http.StatusBadRequest, "plan parmak izi (confirm) zorunludur")
+		return
+	}
+	res, err := a.mgr.FastMergeRun(model.FastMergeOptions{
+		BaseBranch:   strings.TrimSpace(req.BaseBranch),
+		PRNumbers:    req.PRNumbers,
+		DeleteBranch: req.DeleteBranch,
+	}, confirm)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return

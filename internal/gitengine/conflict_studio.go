@@ -141,10 +141,11 @@ func buildConflictFileDiff(path, rawConflict string) model.ConflictFileDiff {
 	}
 }
 
-func applyWindowResolution(rawConflict, strategy, customWindow string) string {
+func applyWindowResolution(rawConflict, strategy, customWindow string, hasCustom bool) string {
 	lines, hadTrailingNL := splitRawLines(rawConflict)
 	var resolved string
-	if customWindow != "" {
+	norm := normalizeStudioStrategy(strategy)
+	if hasCustom && (norm == "custom" || customWindow != "") {
 		start, end := conflictWindowBounds(lines)
 		customTrimmed := strings.TrimSuffix(strings.ReplaceAll(customWindow, "\r\n", "\n"), "\n")
 		var customLines []string
@@ -157,7 +158,6 @@ func applyWindowResolution(rawConflict, strategy, customWindow string) string {
 		merged = append(merged, lines[end:]...)
 		resolved = strings.Join(merged, "\n")
 	} else {
-		norm := normalizeStudioStrategy(strategy)
 		if norm == "custom" {
 			norm = "union"
 		}
@@ -832,20 +832,11 @@ func (m *Manager) resolveConflictLive(live *repoEntry, branchID, strategy string
 		return failStep(b.Name, "dirty working tree guard", fmt.Errorf("aktif dal (%s) üzerinde %d uncommitted değişiklik varken çakışma uygulanamaz; önce commit veya stash yapın", b.Name, snap.Repo.DirtyCount))
 	}
 
-	wtDir, err := os.MkdirTemp("", "gitarc-wt-*")
+	wtDir, wtCleanup, err := openTempWorktree(ctx, live.path, "gitarc-wt-*", branchRef, "")
 	if err != nil {
-		return failStep(b.Name, "os.MkdirTemp(gitarc-wt)", err)
+		return failStep(b.Name, "openTempWorktree("+branchRef+")", err)
 	}
-	defer func() {
-		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cleanCancel()
-		_, _, _, _ = runCmdStdout(cleanCtx, live.path, "git", "worktree", "remove", "--force", wtDir)
-		_ = os.RemoveAll(wtDir)
-	}()
-
-	if _, errOut, _, err := runCmdStdout(ctx, live.path, "git", "worktree", "add", "--detach", wtDir, branchRef); err != nil {
-		return failStep(b.Name, fmt.Sprintf("git worktree add --detach %s %s", wtDir, branchRef), fmt.Errorf("izole worktree oluşturulamadı: %s", strings.TrimSpace(errOut)))
-	}
+	defer wtCleanup()
 
 	gitIdentityArgs := buildGitIdentityArgs(ctx, live.path)
 
@@ -881,15 +872,15 @@ func (m *Manager) resolveConflictLive(live *repoEntry, branchID, strategy string
 	}
 
 	for _, relPath := range filesToResolve {
-		customWin := ""
+		customWin, hasCustom := "", false
 		if customFiles != nil {
-			customWin = customFiles[relPath]
+			customWin, hasCustom = customFiles[relPath]
 		}
 		fileStrat := strategy
 		if fs, ok := fileStrategies[relPath]; ok {
 			fileStrat = normalizeStudioStrategy(fs)
 			if fileStrat != "custom" {
-				customWin = "" // bu dosya için "özel" seçilmedi: eskiden yazılmış bir özel metin uygulanmaz
+				customWin, hasCustom = "", false // bu dosya için "özel" seçilmedi: eskiden yazılmış bir özel metin uygulanmaz
 			}
 		}
 		// modify/delete çakışması: seçilen taraf dosyayı sildiyse boş dosya yazmak yerine git rm ile temizle.
@@ -909,7 +900,7 @@ func (m *Manager) resolveConflictLive(live *repoEntry, branchID, strategy string
 		if err != nil {
 			return failStep(b.Name, "git merge-file "+relPath, err)
 		}
-		resolvedContent := applyWindowResolution(rawConflict, fileStrat, customWin)
+		resolvedContent := applyWindowResolution(rawConflict, fileStrat, customWin, hasCustom)
 		if hasStrayConflictMarkers(resolvedContent) {
 			return failStep(b.Name, "stray marker check ("+relPath+")", fmt.Errorf("%s için sağlanan çözümde hâlâ <<<<<<< / >>>>>>> işaretleri var", relPath))
 		}
@@ -964,6 +955,9 @@ func (m *Manager) resolveConflictLive(live *repoEntry, branchID, strategy string
 		if remoteName == "" {
 			remoteName = "origin"
 		}
+		if _, err := checkPushRemote(ctx, live.path, remoteName); err != nil {
+			return failStep(b.Name, "git push "+remoteName, err)
+		}
 		if _, pErr, _, err := runCmdStdout(ctx, wtDir, "git", "push", remoteName, newSHA+":refs/heads/"+b.Name); err != nil {
 			pTrim := strings.TrimSpace(pErr)
 			pLow := strings.ToLower(pTrim)
@@ -976,20 +970,8 @@ func (m *Manager) resolveConflictLive(live *repoEntry, branchID, strategy string
 	}
 
 	if b.HasLocal {
-		if b.IsHEAD {
-			if !m.IsTeamMode() {
-				curBranchOut, _, _, _ := runCmdStdout(ctx, live.path, "git", "branch", "--show-current")
-				statusOut, _, _, _ := runCmdStdout(ctx, live.path, "git", "status", "--porcelain")
-				if strings.TrimSpace(curBranchOut) == b.Name && strings.TrimSpace(statusOut) == "" {
-					if _, rErr, _, err := runCmdStdout(ctx, live.path, "git", "merge", "--ff-only", newSHA); err != nil {
-						return failStep(b.Name, "git merge --ff-only "+newSHA, fmt.Errorf("aktif dal güncellenemedi: %s", strings.TrimSpace(rErr)))
-					}
-				}
-			}
-		} else {
-			if _, bErr, _, err := runCmdStdout(ctx, live.path, "git", "branch", "-f", b.Name, newSHA); err != nil {
-				return failStep(b.Name, "git branch -f "+b.Name, fmt.Errorf("yerel dal güncellenemedi: %s", strings.TrimSpace(bErr)))
-			}
+		if _, err := advanceLocalBranchSafe(ctx, live.path, b.Name, newSHA, m.IsTeamMode()); err != nil {
+			return failStep(b.Name, "advanceLocalBranchSafe("+b.Name+")", err)
 		}
 	}
 

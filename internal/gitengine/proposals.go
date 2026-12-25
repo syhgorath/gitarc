@@ -110,32 +110,45 @@ func (m *Manager) ProposeCommit(branchName, message string, files []string, prTi
 
 	// 3. Gizli dosya ve özel anahtar kontrolleri
 	var cleanFiles []string
-	for _, f := range files {
-		f = filepath.ToSlash(filepath.Clean(strings.TrimSpace(f)))
-		f = strings.TrimPrefix(f, "./")
-		if f == "" {
-			continue
-		}
+	for _, rawFile := range files {
+		raw := strings.TrimSpace(rawFile)
+		var f string
+		var deletedTracked bool
 
 		if repoPath != "" {
-			if _, pathErr := SafeRepoPath(repoPath, f); pathErr != nil {
-				return model.CommitProposal{}, fmt.Errorf("GÜVENLİK ENGELİ: %v", pathErr)
-			}
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			var pathErr error
+			f, _, deletedTracked, pathErr = ValidateExplicitRepoFilePath(ctx, repoPath, rawFile)
+			if pathErr != nil {
+				cancel()
+				return model.CommitProposal{}, pathErr
+			}
 			if _, _, err := runCmd(ctx, repoPath, "git", "check-ignore", "-q", "--", f); err == nil {
 				cancel()
 				return model.CommitProposal{}, fmt.Errorf("GÜVENLİK ENGELİ: '%s' dosyası .gitignore tarafından yoksayılıyor. Asla commitlenemez!", f)
 			}
 			cancel()
+		} else {
+			if raw == "" || strings.HasSuffix(raw, "/") || strings.HasSuffix(raw, "\\") || filepath.IsAbs(raw) || strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "\\") {
+				return model.CommitProposal{}, fmt.Errorf("GÜVENLİK ENGELİ: geçersiz veya klasör yolu ('%s') kabul edilmez; her dosya açıkça belirtilmelidir", rawFile)
+			}
+			f = normalizeRelRepoPath(raw)
+			if f == "" || f == "." || f == ".." || strings.HasPrefix(f, "../") {
+				return model.CommitProposal{}, fmt.Errorf("GÜVENLİK ENGELİ: geçersiz veya klasör yolu ('%s') kabul edilmez; her dosya açıkça belirtilmelidir", rawFile)
+			}
 		}
 
 		if isSecret, pat := IsSecretPath(f, cfg.SecretPatterns); isSecret {
 			return model.CommitProposal{}, fmt.Errorf("GÜVENLİK ENGELİ: Gizli/korumalı dosya tespit edildi: '%s' (eşleşen kural: %s). Öneri reddedildi!", f, pat)
 		}
 
-		if repoPath != "" {
-			if hasSec, pat := CheckFileContentForSecrets(repoPath, f, cfg.ContentPatterns); hasSec {
-				return model.CommitProposal{}, fmt.Errorf("GÜVENLİK ENGELİ: '%s' dosyası içinde özel anahtar (%s) tespit edildi. Öneri reddedildi!", f, pat)
+		if repoPath != "" && !deletedTracked {
+			hasSec, pat, scanErr := CheckFileContentForSecretsStrict(repoPath, f, cfg.ContentPatterns)
+			if scanErr != nil {
+				return model.CommitProposal{}, fmt.Errorf("GÜVENLİK ENGELİ: '%s' dosyası taranamadı (%v). Öneri reddedildi!", f, scanErr)
+			}
+			if hasSec {
+				return model.CommitProposal{}, fmt.Errorf("GÜVENLİK ENGELİ: '%s' dosyası içinde özel anahtar veya token (%s) tespit edildi. Öneri reddedildi!", f, pat)
 			}
 		}
 

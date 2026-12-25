@@ -11,6 +11,7 @@ export const MCP_GATED_TOOLS = [
   { env: 'GITARC_MCP_ALLOW_RESOLVE', tool: 'gitarc_resolve_conflict', desc: 'Çakışmayı çözer, dalı uzağa push eder' },
   { env: 'GITARC_MCP_ALLOW_PROTECTION', tool: 'gitarc_protection_apply', desc: 'Dal korumasını güçlendirir (gevşetmez)' },
   { env: 'GITARC_MCP_ALLOW_RELEASE', tool: 'gitarc_release_apply', desc: 'Sürüm yayınlar: etiket atar ve uzağa iter, GitHub Release açar ya da release betiğini çalıştırır' },
+  { env: 'GITARC_MCP_ALLOW_FAST_MERGE', tool: 'gitarc_fast_merge_run', desc: 'Zorunlu kontrolleri yeşil PR\'ları dal güncellemeden/CI beklemeden sırayla birleştirir' },
 ];
 
 const enabled = new Set(); // işaretli ortam değişkenleri (her açılışta boş: varsayılan hepsi kapalı)
@@ -57,8 +58,14 @@ function renderGated() {
   });
 }
 
+const SKILL_TARGET_INSTALL_LABELS = {
+  claude: "Claude'a kur",
+  gemini: "Gemini'ye kur",
+  codex: "Codex'e kur",
+};
+
 /** Saf: bir skill kartının metinleri ve düğme durumu (sunucu `status`: not_installed | up_to_date | different | unreadable). */
-export function skillCardModel(skill, teamMode = false) {
+export function skillCardModel(skill, teamMode = false, target = 'claude') {
   const st = skill?.status;
   const chips = {
     not_installed: { chip: 'kurulu değil', tone: 'warn' },
@@ -67,10 +74,11 @@ export function skillCardModel(skill, teamMode = false) {
     unreadable: { chip: 'okunamadı', tone: 'warn' },
   };
   const c = chips[st] || { chip: 'bilinmiyor', tone: 'warn' };
-  let install = { label: "Claude'a kur", disabled: false, confirm: '' };
-  if (teamMode) install = { label: "Claude'a kur", disabled: true, confirm: '', why: 'Takım modunda kapalı (dosya sunucu makinesine yazılırdı); elle kurun.' };
+  const installText = SKILL_TARGET_INSTALL_LABELS[target] || "Claude'a kur";
+  let install = { label: installText, disabled: false, confirm: '' };
+  if (teamMode) install = { label: installText, disabled: true, confirm: '', why: 'Takım modunda kapalı (dosya sunucu makinesine yazılırdı); elle kurun.' };
   else if (st === 'up_to_date') install = { label: 'Güncel ✓', disabled: true, confirm: '' };
-  else if (st === 'unreadable') install = { label: "Claude'a kur", disabled: true, confirm: '', why: skill?.note || 'Hedef dosya okunamadı.' };
+  else if (st === 'unreadable') install = { label: installText, disabled: true, confirm: '', why: skill?.note || 'Hedef dosya okunamadı.' };
   else if (st === 'different') install = { label: 'Güncelle (üzerine yaz)', disabled: false, confirm: `${skill.path} zaten var ve içeriği GitArc'ın sürümünden farklı. Üzerine yazılsın mı? (Kendi düzenlemeniz varsa kaybolur.)` };
   return { chip: c.chip, tone: c.tone, install, manualNote: `Dosyayı şuraya koyun: ${skill?.path || '~/.claude/skills/<ad>/SKILL.md'}` };
 }
@@ -104,6 +112,9 @@ async function loadSkills() {
     b.addEventListener('click', () => { skillTarget = tg.id; loadSkills(); });
     pills.appendChild(b);
   });
+  const targetObj = SKILL_TARGETS.find((x) => x.id === skillTarget);
+  const step3El = document.querySelector('[data-i18n="modal.mcp.step3"]');
+  if (step3El && targetObj) step3El.textContent = `3 · Skills (${targetObj.label})`;
   targetRow.append(lbl, pills);
   box.appendChild(targetRow);
   const note = (txt) => { const d = document.createElement('div'); d.className = 'layer-line'; d.textContent = txt; box.appendChild(d); };
@@ -118,7 +129,7 @@ async function loadSkills() {
   const list = res?.skills || [];
   if (!list.length) { note('Gömülü skill yok.'); return; }
   list.forEach((sk) => {
-    const m = skillCardModel(sk, !!res.teamMode);
+    const m = skillCardModel(sk, !!res.teamMode, skillTarget);
     const card = document.createElement('div');
     card.className = 'diag-card skill-card';
     const h = document.createElement('h4');

@@ -2,12 +2,15 @@ package model
 
 // QueueRunItem: otomatik koşuya girecek bir PR (planın temiz önekinden).
 type QueueRunItem struct {
-	Position int    `json:"position"`
-	BranchID string `json:"branchId"`
-	Branch   string `json:"branch"`
-	PR       int    `json:"pr,omitempty"`
-	Title    string `json:"title,omitempty"`
-	HeadSHA  string `json:"headSha,omitempty"` // planın görüp onaylandığı uzak dal ucu
+	Position     int    `json:"position"`
+	BranchID     string `json:"branchId"`
+	Branch       string `json:"branch"`
+	PR           int    `json:"pr,omitempty"`
+	Title        string `json:"title,omitempty"`
+	HeadSHA      string `json:"headSha,omitempty"`      // planın görüp onaylandığı uzak dal ucu
+	PublishFirst bool   `json:"publishFirst,omitempty"` // tek-tek boru hattı: sırası gelince önce yerelde güncelleyip push+PR aç
+	PublishTitle string `json:"publishTitle,omitempty"`
+	PublishBody  string `json:"publishBody,omitempty"`
 }
 
 // QueueRunPlan: kuyruğu OTOMATİK çalıştırmanın planı. Salt okunur; başlatmak yalnızca Fingerprint ile mümkündür.

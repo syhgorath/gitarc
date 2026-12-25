@@ -81,13 +81,61 @@ func TestPostOnlyEndpointsRejectGET(t *testing.T) {
 	c := newAPIClient(t, gitengine.NewManager(""))
 	for _, p := range []string{
 		"/api/spine/sync", "/api/sync-spine", "/api/logs/clear", "/api/system/update-check",
-		"/api/repo/protect", "/api/repo/protection/plan", "/api/queue/plan", "/api/ci/check", "/api/branch/compare", "/api/release/rollback/plan", "/api/release/rollback", "/api/branch/update/plan", "/api/branch/update", "/api/simulation/reset", "/api/reset",
+		"/api/repo/protect", "/api/repo/protection/plan", "/api/queue/plan", "/api/queue/fast-merge/plan", "/api/queue/fast-merge/run", "/api/dashboard/refresh", "/api/ci/check", "/api/branch/compare", "/api/release/rollback/plan", "/api/release/rollback", "/api/branch/update/plan", "/api/branch/update", "/api/simulation/reset", "/api/reset",
 		"/api/branch/create", "/api/branch/promote", "/api/working-tree/commit",
 		"/api/repo/remove", "/api/branch/delete", "/api/pr/edit",
 	} {
 		if rec := c.do(http.MethodGet, p, ""); rec.Code != http.StatusMethodNotAllowed {
 			t.Errorf("GET %s: expected 405, got %d", p, rec.Code)
 		}
+	}
+}
+
+func TestDashboardHTTPEndpointsAndExemptBinding(t *testing.T) {
+	c := newAPIClient(t, gitengine.NewManager(""))
+	if rec := c.do(http.MethodPost, "/api/dashboard", `{}`); rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST /api/dashboard should return 405, got %d", rec.Code)
+	}
+	// Farklı X-GitArc-Repo başlığıyla bile /api/dashboard 409 dönmemeli (projeden bağımsız muaf uç).
+	req := httptest.NewRequest(http.MethodGet, "http://"+c.host+"/api/dashboard", nil)
+	req.Host = c.host
+	req.AddCookie(c.cookie)
+	req.Header.Set(repoBindingHeader, "baska-proje")
+	rec := httptest.NewRecorder()
+	c.h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/dashboard with different repo header: expected 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var snap model.DashboardSnapshot
+	if err := json.Unmarshal(rec.Body.Bytes(), &snap); err != nil {
+		t.Fatalf("decode dashboard: %v", err)
+	}
+	if snap.Summary.TotalRepos != 1 || len(snap.Repos) != 1 {
+		t.Fatalf("unexpected sim dashboard payload: %+v", snap)
+	}
+	if r2 := c.do(http.MethodPost, "/api/dashboard/refresh", `{}`); r2.Code != http.StatusOK {
+		t.Fatalf("POST /api/dashboard/refresh: expected 200, got %d (%s)", r2.Code, r2.Body.String())
+	}
+}
+
+func TestFastMergeHTTPEndpoints(t *testing.T) {
+	c := newAPIClient(t, gitengine.NewManager(""))
+	rec := c.do(http.MethodPost, "/api/queue/fast-merge/plan", `{}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/queue/fast-merge/plan: expected 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var plan model.FastMergePlan
+	if err := json.Unmarshal(rec.Body.Bytes(), &plan); err != nil {
+		t.Fatalf("plan json decode: %v", err)
+	}
+	if plan.Mode != "simulation" || len(plan.Blockers) == 0 || len(plan.Warnings) == 0 {
+		t.Fatalf("unexpected simulation fast-merge plan: %+v", plan)
+	}
+	if r2 := c.do(http.MethodPost, "/api/queue/fast-merge/run", `{}`); r2.Code != http.StatusBadRequest {
+		t.Fatalf("empty confirm should return 400, got %d (%s)", r2.Code, r2.Body.String())
+	}
+	if r3 := c.do(http.MethodPost, "/api/queue/fast-merge/run", `{"confirm":"deadbeef"}`); r3.Code != http.StatusBadRequest {
+		t.Fatalf("invalid confirm should return 400, got %d (%s)", r3.Code, r3.Body.String())
 	}
 }
 

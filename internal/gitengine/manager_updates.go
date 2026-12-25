@@ -72,8 +72,11 @@ func (m *Manager) SetUpdater(f func() *selfupdate.Updater) {
 // newUpdater: GitArc'ın kendini güncelleme motoru (internal/selfupdate). Sürüm denetimi AÇIK PROJENİN değil GitArc'ın KENDİ deposunun
 // release'lerine bakar. `GITARC_SELF_REPO` ("sahip/depo") çatallar ve testler için geçersiz kılar. Testte `updaterFactory` ile değiştirilir.
 func (m *Manager) newUpdater() *selfupdate.Updater {
-	if m.updaterFactory != nil {
-		return m.updaterFactory()
+	m.mu.RLock()
+	factory := m.updaterFactory
+	m.mu.RUnlock()
+	if factory != nil {
+		return factory()
 	}
 	u := &selfupdate.Updater{
 		Repo:    strings.TrimSpace(os.Getenv("GITARC_SELF_REPO")),
@@ -157,6 +160,9 @@ func (m *Manager) CheckForUpdates() (map[string]any, error) {
 func (m *Manager) ApplyUpdate(version string) (map[string]any, error) {
 	if m.IsTeamMode() {
 		return nil, fmt.Errorf("takım sunucusu modunda (-team) otomatik güncelleme kapalı")
+	}
+	if IsSourceBuild() {
+		return nil, fmt.Errorf("kaynaktan derlenmiş (dev) ikili otomatik güncellenemez; git pull && go build ile güncelleyin")
 	}
 	u := m.newUpdater()
 	var steps []string

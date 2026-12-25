@@ -19,7 +19,7 @@
 
     // "🧹 Temizle" bu dal için bir şey yapar mı: internal/gitengine/prunable.go ile birebir aynı kural.
     function isPrunable(b) {
-      if (b.longLived || b.id === 'local-wip-working-tree' || b.id === 'local-spine-unpushed' || String(b.id).startsWith('local-wip-')) return false;
+      if (b.longLived || b.worktreePath || b.id === 'local-wip-working-tree' || b.id === 'local-spine-unpushed' || String(b.id).startsWith('local-wip-')) return false;
       if (b.isHead && (b.uncommittedCount || 0) > 0) return false;
       const mergedPR = Boolean(b.pr && b.pr.reviewState === 'MERGED' && !(b.remoteAhead > 0));
       const gone = Boolean(b.originGone || b.state === 'gone');
@@ -646,6 +646,13 @@
       snapshot() { return recompute(); },
       reset() { initData(); return recompute(); },
       createBranch(name, hemisphere, fromSha) {
+        const cleanName = String(name || '').trim();
+        if (!cleanName || /\s/.test(cleanName) || /[~^:?*[\]\\]/.test(cleanName) || cleanName.includes('..')) {
+          throw new Error(`Geçersiz dal adı: "${cleanName}"`);
+        }
+        if (sim.branches.some((b) => b.name.toLowerCase() === cleanName.toLowerCase())) {
+          throw new Error(`"${cleanName}" dalı zaten mevcut veya birleşmiş; yeni bir ad seçin`);
+        }
         let startIdx = sim.nodes.length - 1;
         let baseSha = sim.nodes[startIdx].shortSha;
         const found = sim.nodes.find((n) => n.shortSha === fromSha);
@@ -655,22 +662,29 @@
         sim.branches.forEach((b) => { b.isHead = false; });
         const upper = hemisphere === 'upper';
         sim.branches.push({
-          id, name, hemisphere, state: 'open',
+          id, name: cleanName, hemisphere, state: 'open',
           startSpineIndex: startIdx, endSpineIndex: startIdx + 1, baseSha,
-          hasRemote: upper, remoteRef: upper ? 'origin/' + name : '',
-          pr: upper ? { number: nextPr++, title: 'feat: ' + name, author: 'ziya', reviewState: 'REVIEW_REQUIRED', ci: { state: 'RUNNING', workflow: 'ci.yml', duration: '0m 12s' } } : null,
+          hasRemote: upper, remoteRef: upper ? 'origin/' + cleanName : '',
+          pr: upper ? { number: nextPr++, title: 'feat: ' + cleanName, author: 'ziya', reviewState: 'REVIEW_REQUIRED', ci: { state: 'RUNNING', workflow: 'ci.yml', duration: '0m 12s' } } : null,
           hasLocal: true, localSha: (0x90a1000 + seq * 17).toString(16), isHead: true,
-          aheadMain: 1, behindMain: 0, uncommittedCount: 0, lastCommitMsg: `wip: ${name} ilk adım`,
+          aheadMain: 1, behindMain: 0, uncommittedCount: 0, lastCommitMsg: `wip: ${cleanName} ilk adım`,
           changedFiles: ['go/internal/gitarc/feature.go'],
         });
         return recompute();
       },
       checkoutBranch(branchId) {
+        const defBranch = sim.repo.defaultBranch || 'main';
+        if (branchId === defBranch || branchId === 'main') {
+          sim.branches.forEach((b) => { b.isHead = false; });
+          sim.repo.currentBranch = defBranch;
+          return recompute();
+        }
         let found = false;
         sim.branches.forEach((b) => {
           if (b.id === branchId) {
             if (b.state !== 'open') throw new Error('Yalnızca açık dallara geçilebilir');
             b.isHead = true;
+            sim.repo.currentBranch = b.name;
             found = true;
           } else {
             b.isHead = false;
@@ -739,8 +753,18 @@
         return recompute();
       },
       promoteBranch(branchId, title = '', body = '') {
-        const b = sim.branches.find((x) => x.id === branchId);
-        if (!b) throw new Error('Dal bulunamadı');
+        const idx = sim.branches.findIndex((x) => x.id === branchId);
+        if (idx < 0) throw new Error('Dal bulunamadı');
+        const b = sim.branches[idx];
+        if (b.parentBranch) {
+          const parent = sim.branches.find((x) => x.name === b.parentBranch);
+          if (parent) {
+            parent.remoteAhead = 0;
+            parent.uncommittedCount = 0;
+          }
+          sim.branches.splice(idx, 1);
+          return recompute();
+        }
         b.hemisphere = 'upper';
         b.hasRemote = true;
         b.remoteRef = 'origin/' + b.name;
@@ -1021,7 +1045,8 @@
       releasePlan(version, action, channel) {
         // Çevrimdışı demoda kanal yok (Go sim motoruyla aynı kural): kanal istenirse bilinmeyen sayılır.
         if (String(channel || '').trim()) throw new Error(`bilinmeyen release kanalı: "${channel}"`);
-        const latestTag = `v${sim.repo.appVersion || '0.10.0'}`;
+        const rawVer = String(sim.repo.versionTag || sim.repo.appVersion || '0.10.0').replace(/^v/i, '');
+        const latestTag = `v${rawVer}`;
         const m = /^v(\d+)\.(\d+)\.(\d+)/.exec(latestTag);
         const maj = m ? Number(m[1]) : 0; const min = m ? Number(m[2]) : 10; const pat = m ? Number(m[3]) : 0;
         const suggestedPatch = `v${maj}.${min}.${pat + 1}`;
@@ -1055,6 +1080,100 @@
         if (!plan.ready) throw new Error(`release uygulanamaz: ${plan.blockers.join('; ')}`);
         if (!confirm || confirm !== plan.fingerprint) throw new Error('release planı değişti veya onaylanmadı');
         return { ok: true, version: plan.version, action: plan.action, tag: plan.version, parsedSteps: ['Plan doğrulandı', `${plan.version} yayınlandı`], message: `✓ Demo: ${plan.version} (${plan.action}) simüle edildi`, snapshot: recompute() };
+      },
+      releaseRollback() {
+        throw new Error('simülasyonda geri alınacak gerçek bir release yok');
+      },
+      publishPlan(ids) {
+        const defBranch = sim.repo.defaultBranch || 'main';
+        let list = Array.isArray(ids) ? ids : [];
+        if (list.length === 0) {
+          list = sim.branches
+            .filter((b) => (
+              b.state === 'open'
+              && !b.historyOnly
+              && !isLongLivedBranch(b.name, defBranch)
+              && b.id !== 'local-wip-working-tree'
+              && b.id !== 'local-spine-unpushed'
+              && b.hasLocal !== false
+              && ((!b.pr && (b.aheadMain || 0) > 0) || (b.pr && (b.remoteAhead || b.unpushedCommits || 0) > 0))
+            ))
+            .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+            .map((b) => b.id);
+        }
+        const items = [];
+        for (const id of list) {
+          const b = sim.branches.find((x) => x.id === id && x.state === 'open');
+          if (!b) continue;
+          const realName = b.parentBranch || b.name;
+          if (b.conflict?.hasConflict && !b.conflict.resolved) {
+            items.push({ position: items.length + 1, branchId: b.id, branch: realName, action: 'blocked', reason: 'ana dalla çakışıyor; önce Çakışma Stüdyosu\'ndan çözün' });
+            continue;
+          }
+          if (b.parentBranch || (b.pr && b.pr.number > 0)) {
+            items.push({ position: items.length + 1, branchId: b.id, branch: realName, action: 'push', commits: b.remoteAhead || b.unpushedCommits || 1, pr: b.pr?.number || 0 });
+          } else {
+            items.push({ position: items.length + 1, branchId: b.id, branch: realName, action: 'push_pr', commits: b.aheadMain || 1, title: b.draftPrTitle || b.lastCommitMsg || `feat: ${realName}`, body: b.draftPrBody || '' });
+          }
+        }
+        const blocked = items.filter((it) => it.action === 'blocked').length;
+        const publishable = items.length > 0 && blocked === 0;
+        const fp = publishable ? `offline-pub-${items.map((x) => x.branchId).join(',')}` : '';
+        return {
+          mode: 'offline',
+          items,
+          candidates: items.length - blocked,
+          publishable,
+          ready: publishable,
+          reason: items.length === 0 ? 'yayınlanacak yerel dal yok' : (blocked > 0 ? `${blocked} dal yayınlanamıyor; listeden çıkarın` : ''),
+          fingerprint: fp,
+          blockers: publishable ? [] : ['yayınlanacak yerel dal seçilmedi'],
+        };
+      },
+      publishRun(ids, confirm, modeOrBool = 'serial') {
+        const plan = this.publishPlan(ids);
+        if (!plan.publishable) throw new Error(plan.reason || 'yayınlanacak yerel dal seçilmedi');
+        if (!confirm || confirm !== plan.fingerprint) throw new Error('yayın planı değişti veya onaylanmadı');
+        const mode = modeOrBool === true ? 'batch_queue' : (modeOrBool === false ? 'pr_only' : String(modeOrBool || 'serial'));
+        const steps = [];
+        let completed = true;
+        let queueStarted = false;
+        let queueNote = 'Kuyruk başlatılmadı (istenmedi).';
+        if (mode === 'serial') {
+          queueStarted = true;
+          for (const it of plan.items) {
+            try {
+              this.promoteBranch(it.branchId, it.title || '', it.body || '');
+              this.mergeBranch(it.branchId, 'merge');
+              steps.push({ branch: it.branch, action: it.action, ok: true, pr: it.pr || 0, message: 'tek-tek yayınlandı ve birleştirildi (demo)' });
+            } catch (err) {
+              completed = false;
+              steps.push({ branch: it.branch, action: it.action, ok: false, pr: it.pr || 0, message: err?.message || String(err) });
+              queueNote = 'Tek-tek boru hattı ilk sorunda durdu (demo).';
+              break;
+            }
+          }
+          if (completed) {
+            queueNote = `Tek-tek boru hattı tamamlandı (${plan.items.length} dal · demo)`;
+          }
+        } else {
+          for (const it of plan.items) {
+            try {
+              this.promoteBranch(it.branchId, it.title || '', it.body || '');
+              steps.push({ branch: it.branch, action: it.action, ok: true, pr: it.pr || 0, message: it.action === 'push_pr' ? 'pushlandı, PR açıldı' : 'pushlandı; mevcut PR güncellendi' });
+            } catch (err) {
+              completed = false;
+              steps.push({ branch: it.branch, action: it.action, ok: false, pr: it.pr || 0, message: err?.message || String(err) });
+              queueNote = 'Kuyruk başlatılmadı: ilk sorunda durdu.';
+              break;
+            }
+          }
+          if (completed && mode === 'batch_queue') {
+            queueStarted = true;
+            queueNote = `kuyruk koşusu başladı (${plan.items.length} PR · demo)`;
+          }
+        }
+        return { ok: completed, completed, queueStarted, queueNote, steps, results: steps, snapshot: recompute() };
       },
       dropStash(ref) {
         if (!/^stash@\{\d{1,4}\}$/.test(String(ref || '').trim())) {
@@ -1213,6 +1332,295 @@
       },
       queuePlanFromData(branches, ids, baseBranch, strict) {
         return queuePlanBuild(branches, baseBranch || 'main', ids, strict);
+      },
+      // Hızlı birleştirme (Fast Merge): Go'daki fastMergePlanSim / fastMergeRunSim ile aynı kurallar.
+      fastMergePlan(opts = {}) {
+        recompute();
+        const warningText = "Birleşmiş hâlin testi yapılmadı, main CI'ını izleyin.";
+        const baseBranch = String(opts?.baseBranch || '').trim() || sim.repo.defaultBranch || 'main';
+        const rulesKnown = Boolean(sim.protection);
+        const requiredChecks = rulesKnown
+          ? [...new Set((sim.protection.checks || []).map((c) => String(c || '').trim()).filter(Boolean))].sort()
+          : [];
+        const strictUpToDate = Boolean(sim.protection?.strictUpToDate);
+        const wantNums = new Set((opts?.prNumbers || []).map((n) => Number(n)).filter((n) => n > 0));
+        const classifyCheck = (c) => {
+          const name = String(c?.name || c?.context || '').trim();
+          const conc = String(c?.conclusion || c?.state || '').trim().toUpperCase();
+          const st = String(c?.status || '').trim().toUpperCase();
+          let status = 'UNKNOWN';
+          if (conc === 'SUCCESS') status = 'SUCCESS';
+          else if (['FAILURE', 'TIMED_OUT', 'ERROR', 'STARTUP_FAILURE', 'ACTION_REQUIRED'].includes(conc)) status = 'FAILURE';
+          else if (conc === 'CANCELLED') status = 'CANCELLED';
+          else if (['PENDING', 'EXPECTED'].includes(conc) || (!conc && st && st !== 'COMPLETED')) status = 'PENDING';
+          else if (['SKIPPED', 'NEUTRAL'].includes(conc)) status = 'SKIPPED';
+          return { name, status, conclusion: conc, detailsUrl: String(c?.detailsUrl || c?.targetUrl || '').trim() };
+        };
+        const reqSet = new Set(requiredChecks);
+        const items = sim.branches
+          .filter((b) => b.state === 'open' && b.pr && b.pr.number > 0 && b.pr.reviewState !== 'MERGED')
+          .filter((b) => wantNums.size === 0 || wantNums.has(b.pr.number))
+          .sort((a, b) => a.pr.number - b.pr.number)
+          .map((b) => {
+            const headSha = b.localSha || b.baseSha || '';
+            const mergeable = (b.conflict && b.conflict.hasConflict && !b.conflict.resolved) ? 'CONFLICTING' : 'MERGEABLE';
+            const reviewDecision = String(b.pr.reviewState || '').trim().toUpperCase();
+            const byName = new Map();
+            const rawChecks = Array.isArray(b.pr.ci?.checks) ? b.pr.ci.checks : [];
+            if (rawChecks.length > 0) {
+              rawChecks.forEach((raw) => {
+                const c = classifyCheck(raw);
+                if (c.name) byName.set(c.name, c);
+              });
+            } else if (b.pr.ci?.state && requiredChecks.length > 0) {
+              const stRaw = String(b.pr.ci.state).toUpperCase();
+              const isPending = stRaw === 'RUNNING' || stRaw === 'PENDING';
+              requiredChecks.forEach((rName) => {
+                byName.set(rName, {
+                  name: rName,
+                  status: isPending ? 'PENDING' : (['SUCCESS', 'FAILURE', 'CANCELLED', 'SKIPPED'].includes(stRaw) ? stRaw : 'UNKNOWN'),
+                  conclusion: isPending ? '' : stRaw,
+                  detailsUrl: '',
+                });
+              });
+            }
+            const reqResults = requiredChecks.map((rName) => {
+              const got = byName.get(rName);
+              return got
+                ? { name: rName, status: got.status, conclusion: got.conclusion, required: true, detailsUrl: got.detailsUrl }
+                : { name: rName, status: 'MISSING', required: true };
+            });
+            const infoChecks = [];
+            byName.forEach((got, name) => {
+              if (!reqSet.has(name) && got.status !== 'SUCCESS') {
+                infoChecks.push({ name, status: got.status, conclusion: got.conclusion, required: false, detailsUrl: got.detailsUrl });
+              }
+            });
+            infoChecks.sort((a, b2) => a.name.localeCompare(b2.name));
+            let decision = 'mergeable';
+            let reason = 'tüm zorunlu kontroller başarılı, çakışma yok';
+            if (mergeable === 'CONFLICTING') {
+              decision = 'skipped';
+              reason = 'çakışma var (CONFLICTING)';
+            } else if (reviewDecision === 'CHANGES_REQUESTED') {
+              decision = 'skipped';
+              reason = 'incelemede değişiklik istendi (CHANGES_REQUESTED)';
+            } else if (reviewDecision === 'REVIEW_REQUIRED') {
+              decision = 'skipped';
+              reason = 'inceleme onayı gerekli (REVIEW_REQUIRED)';
+            } else {
+              const bad = reqResults.filter((rc) => rc.status !== 'SUCCESS').map((rc) => `${rc.name}: ${rc.status}`);
+              if (bad.length > 0) {
+                decision = 'skipped';
+                reason = `zorunlu kontrol hazır değil: ${bad.join('; ')}`;
+              } else if (infoChecks.length > 0) {
+                reason += `; bilgi (engellemez): ${infoChecks.map((ic) => `${ic.name}=${ic.status}`).join(', ')}`;
+              }
+            }
+            return {
+              number: b.pr.number,
+              branch: b.name,
+              title: b.pr.title || '',
+              url: b.pr.url || '',
+              headSha,
+              mergeable,
+              reviewDecision,
+              decision,
+              reason,
+              requiredChecks: reqResults,
+              infoChecks,
+            };
+          });
+        const mergeableCount = items.filter((it) => it.decision === 'mergeable').length;
+        const skippedCount = items.length - mergeableCount;
+        const blockers = [];
+        if (!rulesKnown) {
+          blockers.push('Zorunlu kontrol kuralları (ruleset / dal koruması) okunamadı; hızlı birleştirme güvenlik için engellendi.');
+        } else if (requiredChecks.length === 0) {
+          blockers.push(`'${baseBranch}' dalında tanımlı zorunlu kontrol (required status check) yok; hızlı birleştirme yalnızca zorunlu kontrolleri tanımlı dallarda çalışır.`);
+        }
+        const warnings = [warningText];
+        if (strictUpToDate && mergeableCount > 1) {
+          warnings.push("Hedef dalda 'dal güncel olmalı' (strict) kuralı açık: ilk PR birleştikten sonra diğer PR'lar GitHub tarafından 405/409 ile reddedilebilir.");
+        }
+        let fingerprint = '';
+        if (blockers.length === 0) {
+          const rawFp = [
+            baseBranch,
+            'merge',
+            requiredChecks.join(','),
+            ...items.map((it) => `${it.number}|${it.headSha}|${it.decision}|${it.mergeable}|${(it.requiredChecks || []).map((c) => `${c.name}=${c.status}`).join(',')}`),
+          ].join('\n');
+          let h1 = 0x811c9dc5;
+          let h2 = 0x01000193;
+          for (let i = 0; i < rawFp.length; i += 1) {
+            const ch = rawFp.charCodeAt(i);
+            h1 = Math.imul(h1 ^ ch, 0x01000193) >>> 0;
+            h2 = Math.imul(h2 ^ (ch + i), 0x85ebca6b) >>> 0;
+          }
+          fingerprint = `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+        }
+        return {
+          mode: 'fallback',
+          baseBranch,
+          mergeMethod: 'merge',
+          requiredChecks,
+          strictUpToDate,
+          rulesKnown,
+          runnable: blockers.length === 0 && mergeableCount > 0,
+          blockers,
+          warnings,
+          items,
+          mergeableCount,
+          skippedCount,
+          fingerprint,
+        };
+      },
+      fastMergeRun(opts = {}, confirm = '') {
+        const plan = this.fastMergePlan(opts);
+        if (plan.blockers.length > 0) throw new Error(`hızlı birleştirme engellendi: ${plan.blockers.join('; ')}`);
+        if (!plan.runnable || !plan.fingerprint) throw new Error('birleştirilebilir PR yok');
+        if (String(confirm || '').trim() !== plan.fingerprint) {
+          throw new Error("plan parmak izi uyuşmuyor (PR listesi, head SHA veya zorunlu kontrol sonuçları değişti); planı yeniden alın");
+        }
+        const merged = [];
+        const skipped = [];
+        const del = Boolean(opts?.deleteBranch);
+        plan.items.forEach((it) => {
+          if (it.decision !== 'mergeable') {
+            skipped.push({ number: it.number, branch: it.branch, title: it.title, headSha: it.headSha, status: 'skipped', reason: it.reason, infoChecks: it.infoChecks });
+            return;
+          }
+          const b = sim.branches.find((x) => x.pr && x.pr.number === it.number);
+          const canDelete = del && !isLongLivedBranch(it.branch, plan.baseBranch) && it.branch !== plan.baseBranch;
+          if (b) {
+            b.state = 'merged';
+            b.pr.reviewState = 'MERGED';
+            if (canDelete) {
+              b.hasRemote = false;
+              b.originGone = true;
+            }
+          }
+          merged.push({ number: it.number, branch: it.branch, title: it.title, headSha: it.headSha, status: 'merged', remoteDeleted: canDelete, infoChecks: it.infoChecks });
+        });
+        recompute();
+        const mainHeadSha = sim.nodes.length > 0 ? (sim.nodes[sim.nodes.length - 1].sha || '') : '';
+        return {
+          mode: 'fallback',
+          baseBranch: plan.baseBranch,
+          mergeMethod: plan.mergeMethod,
+          stoppedEarly: false,
+          merged,
+          skipped,
+          mainHeadSha,
+          warning: "Birleşmiş hâlin testi yapılmadı, main CI'ını izleyin.",
+        };
+      },
+      // Çoklu-proje genel bakış panosu (Dashboard): çevrimdışı demo verisinden aynı JSON şemasını üretir.
+      dashboardOverview() {
+        recompute();
+        const r = sim.repo;
+        const openPrs = [];
+        let readyPrCount = 0;
+        let pendingPrCount = 0;
+        let failedPrCount = 0;
+        let conflictPrCount = 0;
+        let localBranchCount = 0;
+        sim.branches.forEach((b) => {
+          if (b.hasLocal && !String(b.id || '').startsWith('gh-merged-') && b.id !== 'local-wip-working-tree' && b.id !== 'local-spine-unpushed') {
+            localBranchCount += 1;
+          }
+          if (b.state !== 'open' || !b.pr || !(b.pr.number > 0) || b.pr.reviewState === 'MERGED') return;
+          const ciState = String(b.pr.ci?.state || '').toUpperCase();
+          const hasConflict = Boolean(b.conflict && b.conflict.hasConflict && !b.conflict.resolved);
+          const reviewState = String(b.pr.reviewState || '').toUpperCase();
+          openPrs.push({
+            repoId: r.id,
+            repoName: r.name,
+            number: b.pr.number,
+            branch: b.name,
+            title: b.pr.title || '',
+            url: b.pr.url || '',
+            ciState,
+            reviewState,
+            mergeable: hasConflict ? 'CONFLICTING' : 'MERGEABLE',
+            hasConflict,
+          });
+          if (hasConflict) conflictPrCount += 1;
+          else if (ciState === 'FAILURE' || ciState === 'CANCELLED') failedPrCount += 1;
+          else if (ciState === 'RUNNING' || ciState === 'PENDING') pendingPrCount += 1;
+          else if (ciState === 'SUCCESS' && reviewState !== 'CHANGES_REQUESTED' && reviewState !== 'REVIEW_REQUIRED') readyPrCount += 1;
+        });
+        openPrs.sort((a, b) => a.number - b.number);
+        const mainCiState = String(r.mainCI?.state || '').toUpperCase();
+        const queueRun = lastQueueRun && lastQueueRun.status === 'running'
+          ? { total: (lastQueueRun.items || []).length, merged: lastQueueRun.merged || 0, current: lastQueueRun.current || 0, phase: 'sürüyor' }
+          : null;
+        let health = 'healthy';
+        if (mainCiState === 'FAILURE' || failedPrCount > 0 || conflictPrCount > 0) health = 'danger';
+        else if (queueRun || pendingPrCount > 0 || mainCiState === 'RUNNING') health = 'running';
+        else if ((r.dirtyCount || 0) > 0 || (r.ahead || 0) > 0 || Boolean(sim.pendingProposal)) health = 'warn';
+        const card = {
+          id: r.id,
+          name: r.name,
+          path: r.path || '',
+          mode: 'fallback',
+          active: true,
+          defaultBranch: r.defaultBranch || 'main',
+          currentBranch: r.currentBranch || r.defaultBranch || 'main',
+          ahead: r.ahead || 0,
+          behind: r.behind || 0,
+          dirtyCount: r.dirtyCount || 0,
+          stashCount: 0,
+          localBranchCount,
+          commits7d: sim.nodes.length,
+          githubLoaded: true,
+          openPrCount: openPrs.length,
+          readyPrCount,
+          pendingPrCount,
+          failedPrCount,
+          conflictPrCount,
+          openPrs,
+          mainCiState,
+          mainCiWorkflow: r.mainCI?.workflow || '',
+          mainCiUrl: r.mainCI?.url || '',
+          protectionState: sim.protection ? 'active' : 'unknown',
+          queueRun,
+          pendingProposal: Boolean(sim.pendingProposal),
+          health,
+        };
+        const operations = [];
+        if (queueRun) operations.push({ kind: 'queue_running', severity: 'info', repoId: r.id, repoName: r.name, title: `Kuyruk koşusu sürüyor (${queueRun.merged}/${queueRun.total} PR)`, detail: queueRun.phase, action: 'open_queue' });
+        if (mainCiState === 'FAILURE') operations.push({ kind: 'main_ci_failed', severity: 'danger', repoId: r.id, repoName: r.name, title: `${card.defaultBranch} CI başarısız`, detail: card.mainCiWorkflow, action: 'open_repo' });
+        if (failedPrCount > 0) operations.push({ kind: 'ci_failed', severity: 'danger', repoId: r.id, repoName: r.name, title: `${failedPrCount} PR'da CI kırmızı / iptal`, action: 'open_queue' });
+        if (conflictPrCount > 0) operations.push({ kind: 'conflict', severity: 'danger', repoId: r.id, repoName: r.name, title: `${conflictPrCount} PR'da çakışma var`, action: 'open_queue' });
+        if (card.pendingProposal) operations.push({ kind: 'proposal', severity: 'warn', repoId: r.id, repoName: r.name, title: 'Onay bekleyen AI commit önerisi', action: 'open_repo' });
+        if (card.dirtyCount > 0) operations.push({ kind: 'dirty', severity: 'warn', repoId: r.id, repoName: r.name, title: `${card.dirtyCount} kaydedilmemiş dosya`, action: 'open_repo' });
+        return {
+          generatedAt: new Date().toISOString(),
+          activeRepoId: r.id,
+          summary: {
+            totalRepos: 1,
+            healthyRepos: health === 'healthy' ? 1 : 0,
+            attentionRepos: health === 'danger' || health === 'warn' ? 1 : 0,
+            totalOpenPrs: openPrs.length,
+            readyPrs: readyPrCount,
+            pendingCiPrs: pendingPrCount,
+            failedCiPrs: failedPrCount,
+            conflictingPrs: conflictPrCount,
+            activeQueues: queueRun ? 1 : 0,
+            dirtyRepos: card.dirtyCount > 0 ? 1 : 0,
+            totalDirtyFiles: card.dirtyCount,
+            unpushedRepos: card.ahead > 0 ? 1 : 0,
+            commits7d: card.commits7d,
+            pendingProposals: card.pendingProposal ? 1 : 0,
+          },
+          operations,
+          repos: [card],
+        };
+      },
+      refreshDashboardRepo() {
+        return this.dashboardOverview();
       },
       checkUpdates() {
         return {

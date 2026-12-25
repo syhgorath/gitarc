@@ -255,3 +255,33 @@ func (a *App) handleReleaseRollback(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, res)
 }
+
+// handleDashboard: tüm kayıtlı projelerin hızlı özet panosu (GET; yerel git + önbellekli GitHub verisi).
+func (a *App) handleDashboard(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSONError(w, http.StatusMethodNotAllowed, "GET bekleniyor")
+		return
+	}
+	snap, err := a.mgr.DashboardOverview()
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, snap)
+}
+
+// handleDashboardRefresh: tek bir projenin GitHub önbelleğini etkin projeyi değiştirmeden tazeler (POST).
+func (a *App) handleDashboardRefresh(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		RepoID string `json:"repoId"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	snap, err := a.mgr.RefreshDashboardRepo(req.RepoID)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, snap)
+}

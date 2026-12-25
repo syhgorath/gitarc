@@ -77,8 +77,8 @@ export function wireProposalActions(onApplySnapshot = null) {
           if (onApplySnapshot) onApplySnapshot(dismissedSnap);
         } catch (_) {}
       } else if (window.LocalFallbackEngine) {
-        window.LocalFallbackEngine.dismissProposal();
-        if (onApplySnapshot) onApplySnapshot(state.snapshot);
+        const dismissedSnap = window.LocalFallbackEngine.dismissProposal();
+        if (onApplySnapshot && dismissedSnap) onApplySnapshot(dismissedSnap);
       }
     });
   });

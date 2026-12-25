@@ -96,11 +96,20 @@ git push origin "$VERSION"
 if command -v gh >/dev/null 2>&1; then
   # Taslak (--draft) aç: Desktop Packages (macOS/Windows/Linux) yüklemeyi bitirince otomatik yayına alır.
   # Pre-release etiketlerinde (örn. v0.10.16-beta.1) --prerelease ile açılır, Stable kanalını etkilemez.
-  case "$VERSION" in
-    *-*) gh release create "$VERSION" "$DIST_DIR/"* --title "$VERSION" --notes "${GITARC_RELEASE_NOTES:-Release $VERSION}" --draft --prerelease ;;
-    *)   gh release create "$VERSION" "$DIST_DIR/"* --title "$VERSION" --notes "${GITARC_RELEASE_NOTES:-Release $VERSION}" --draft ;;
-  esac
-  echo "::step::GitHub Release $VERSION draft created with signed 5-platform binaries (publishes when Desktop CI finishes)"
+  # CI yarışına karşı release zaten varsa doğrudan upload --clobber kullanılır.
+  if gh release view "$VERSION" >/dev/null 2>&1; then
+    gh release upload "$VERSION" "$DIST_DIR/"* --clobber
+    case "$VERSION" in
+      *-*) gh release edit "$VERSION" --prerelease --latest=false >/dev/null 2>&1 || true ;;
+    esac
+    echo "::step::Existing GitHub Release $VERSION updated with signed 5-platform binaries"
+  else
+    case "$VERSION" in
+      *-*) gh release create "$VERSION" "$DIST_DIR/"* --title "$VERSION" --notes "${GITARC_RELEASE_NOTES:-Release $VERSION}" --draft --prerelease || gh release upload "$VERSION" "$DIST_DIR/"* --clobber ;;
+      *)   gh release create "$VERSION" "$DIST_DIR/"* --title "$VERSION" --notes "${GITARC_RELEASE_NOTES:-Release $VERSION}" --draft || gh release upload "$VERSION" "$DIST_DIR/"* --clobber ;;
+    esac
+    echo "::step::GitHub Release $VERSION draft created with signed 5-platform binaries (publishes when Desktop CI finishes)"
+  fi
 else
   echo "::step::Tag $VERSION pushed (gh CLI not found; upload $DIST_DIR manually)"
 fi

@@ -171,8 +171,16 @@ func (m *Manager) PublishPlan(branchIDs []string) (model.PublishPlan, error) {
 	return plan, nil
 }
 
-// PublishRun: planı YÜRÜTÜR. confirm, PublishPlan'ın Fingerprint'i olmalıdır. startQueue ise PR'lar açıldıktan sonra kuyruk koşusu başlatılır.
-func (m *Manager) PublishRun(branchIDs []string, confirm string, startQueue bool) (model.PublishResult, error) {
+// PublishRunWithMode: planı seçilen kipte yürütür ("serial" | "pr_only" | "batch_queue").
+// confirm, PublishPlan'ın Fingerprint'i olmalıdır.
+func (m *Manager) PublishRunWithMode(branchIDs []string, confirm, mode string) (model.PublishResult, error) {
+	normMode := strings.ToLower(strings.TrimSpace(mode))
+	if normMode == "" {
+		normMode = "pr_only"
+	}
+	if normMode != "serial" && normMode != "pr_only" && normMode != "batch_queue" {
+		return model.PublishResult{}, fmt.Errorf("geçersiz yayın kipi: %q (serial | pr_only | batch_queue)", mode)
+	}
 	plan, err := m.PublishPlan(branchIDs)
 	if err != nil {
 		return model.PublishResult{}, err
@@ -188,6 +196,35 @@ func (m *Manager) PublishRun(branchIDs []string, confirm string, startQueue bool
 		return model.PublishResult{}, err
 	}
 
+	if normMode == "serial" {
+		run, err := m.StartSerialPublishQueueRun(plan)
+		if err != nil {
+			m.recordLog("error", "Tek-Tek Yayınla", "", err.Error(), "")
+			return model.PublishResult{}, err
+		}
+		steps := make([]model.PublishStep, 0, len(plan.Items))
+		for _, it := range plan.Items {
+			steps = append(steps, model.PublishStep{
+				Branch:  it.Branch,
+				Action:  it.Action,
+				OK:      true,
+				PR:      it.PR,
+				Message: "tek-tek boru hattına alındı (sırası gelince yayınlanıp birleştirilecek)",
+			})
+		}
+		res := model.PublishResult{
+			Steps:        steps,
+			Completed:    true,
+			QueueStarted: true,
+			QueueNote:    fmt.Sprintf("Tek-tek boru hattı başladı (%d dal · aynı anda 1 PR/CI)", len(run.Items)),
+		}
+		if snap, err := m.Snapshot(); err == nil {
+			res.Snapshot = &snap
+		}
+		return res, nil
+	}
+
+	startQueue := normMode == "batch_queue"
 	res := model.PublishResult{Steps: []model.PublishStep{}}
 	for _, it := range plan.Items {
 		step := model.PublishStep{Branch: it.Branch, Action: it.Action, PR: it.PR}
@@ -218,6 +255,15 @@ func (m *Manager) PublishRun(branchIDs []string, confirm string, startQueue bool
 		res.Snapshot = &snap
 	}
 	return res, nil
+}
+
+// PublishRun: planı YÜRÜTÜR. confirm, PublishPlan'ın Fingerprint'i olmalıdır. startQueue ise PR'lar açıldıktan sonra kuyruk koşusu başlatılır.
+func (m *Manager) PublishRun(branchIDs []string, confirm string, startQueue bool) (model.PublishResult, error) {
+	mode := "pr_only"
+	if startQueue {
+		mode = "batch_queue"
+	}
+	return m.PublishRunWithMode(branchIDs, confirm, mode)
 }
 
 // publishWait: PR bilgisi anlık görüntüye gelene kadar (arka plan gh sorgusu) bekler.

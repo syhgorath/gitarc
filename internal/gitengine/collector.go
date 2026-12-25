@@ -1038,14 +1038,68 @@ func isSquashMerged(ctx context.Context, repoPath, branchName, defaultBranch, ba
 		return true
 	}
 
-	// 3. main logunda dal adı veya squash PR izi
+	// 3. main logunda açık git merge izi (alt dize eşleşmesi yok: "fix" / "ui" gibi kısa dal adları yanlış eşleşmesin).
 	if logOut, _, err := runCmd(ctx, repoPath, "git", "log", "-n", "35", "--oneline", baseRef); err == nil {
-		lowBranch := strings.ToLower(branchName)
-		if strings.Contains(strings.ToLower(logOut), lowBranch) {
+		if logContainsBranchMerge(logOut, branchName) {
 			return true
 		}
 	}
 
+	return false
+}
+
+// logContainsBranchMerge checks whether any commit subject explicitly names branchName in a Git merge message,
+// rejecting loose substring matches against short/common branch names like "fix", "ui", "ci", or "api".
+func logContainsBranchMerge(logOut, branchName string) bool {
+	lowBranch := strings.ToLower(strings.TrimSpace(branchName))
+	if lowBranch == "" {
+		return false
+	}
+	exactQuoted := []string{
+		"merge branch '" + lowBranch + "'",
+		`merge branch "` + lowBranch + `"`,
+	}
+	for _, rawLine := range strings.Split(logOut, "\n") {
+		line := strings.ToLower(strings.TrimSpace(rawLine))
+		if line == "" {
+			continue
+		}
+		for _, pat := range exactQuoted {
+			if strings.Contains(line, pat) {
+				return true
+			}
+		}
+		for _, pfx := range []string{"merge remote-tracking branch '", `merge remote-tracking branch "`} {
+			if idx := strings.Index(line, pfx); idx >= 0 {
+				quote := pfx[len(pfx)-1:]
+				rest := line[idx+len(pfx):]
+				if end := strings.Index(rest, quote); end > 0 {
+					ref := rest[:end]
+					if slash := strings.IndexByte(ref, '/'); slash >= 0 {
+						ref = ref[slash+1:]
+					}
+					if ref == lowBranch {
+						return true
+					}
+				}
+			}
+		}
+		if idx := strings.Index(line, "merge pull request #"); idx >= 0 {
+			rest := line[idx:]
+			if fromIdx := strings.Index(rest, " from "); fromIdx >= 0 {
+				fromPart := rest[fromIdx+len(" from "):]
+				if sp := strings.IndexAny(fromPart, " \t"); sp >= 0 {
+					fromPart = fromPart[:sp]
+				}
+				if fromPart == lowBranch {
+					return true
+				}
+				if slash := strings.IndexByte(fromPart, '/'); slash >= 0 && fromPart[slash+1:] == lowBranch {
+					return true
+				}
+			}
+		}
+	}
 	return false
 }
 
