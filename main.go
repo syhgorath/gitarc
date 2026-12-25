@@ -303,6 +303,8 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/release/plan", a.guard(a.handleReleasePlan))
 	mux.HandleFunc("/api/release/apply", a.guard(a.handleReleaseApply))
 	mux.HandleFunc("/api/release/config", a.guard(a.handleReleaseConfig))
+	mux.HandleFunc("/api/release/setup/plan", a.guard(a.handleReleaseSetupPlan))
+	mux.HandleFunc("/api/release/setup/apply", a.guard(a.handleReleaseSetupApply))
 	mux.HandleFunc("/api/release/rollback/plan", a.guard(a.handleReleaseRollbackPlan))
 	mux.HandleFunc("/api/release/rollback", a.guard(a.handleReleaseRollback))
 	mux.HandleFunc("/api/release/progress", a.guard(a.handleReleaseProgress))

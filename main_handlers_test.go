@@ -417,3 +417,49 @@ func TestSkillEndpointsListInstallAndGuardRules(t *testing.T) {
 		t.Fatalf("başlıksız POST reddedilmeli: %d", w.Code)
 	}
 }
+
+func TestReleaseSetupHTTPEndpoints(t *testing.T) {
+	repo := tempRepo(t)
+	mgr := gitengine.NewManager(repo)
+	c := newAPIClient(t, mgr)
+
+	if rec := c.do(http.MethodGet, "/api/release/setup/plan", ""); rec.Code == http.StatusOK {
+		t.Fatalf("GET plan must be rejected, got %d", rec.Code)
+	}
+	rec := c.do(http.MethodPost, "/api/release/setup/plan", `{"stack":"go","style":"tag_workflow"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("plan failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var plan struct {
+		Ready       bool   `json:"ready"`
+		Fingerprint string `json:"fingerprint"`
+		AIPrompt    string `json:"aiPrompt"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &plan); err != nil {
+		t.Fatal(err)
+	}
+	if !plan.Ready || plan.Fingerprint == "" || !strings.Contains(plan.AIPrompt, "GITARC_RELEASE_VERSION") {
+		t.Fatalf("unexpected plan payload: %+v", plan)
+	}
+
+	// Wrong repo header must return 409 repo_mismatch (endpoints are project-bound).
+	r := httptest.NewRequest(http.MethodPost, "http://"+c.host+"/api/release/setup/plan", bytes.NewBufferString(`{}`))
+	r.Host = c.host
+	r.Header.Set("X-Requested-With", "gitarc")
+	r.Header.Set("X-GitArc-Repo", "other-repo")
+	r.AddCookie(c.cookie)
+	w := httptest.NewRecorder()
+	c.h.ServeHTTP(w, r)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "repo_mismatch") {
+		t.Fatalf("expected 409 repo_mismatch, got %d %s", w.Code, w.Body.String())
+	}
+
+	applyBody := `{"stack":"go","style":"tag_workflow","confirm":"` + plan.Fingerprint + `"}`
+	rec = c.do(http.MethodPost, "/api/release/setup/apply", applyBody)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"ok":true`) {
+		t.Fatalf("apply failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if _, err := os.Stat(filepath.Join(repo, ".github", "workflows", "release.yml")); err != nil {
+		t.Fatalf("release workflow not written: %v", err)
+	}
+}
