@@ -90,6 +90,15 @@ export function pruneQueueView(order, included, snap) {
   return { order: order.filter((id) => open.has(id)), included: new Set([...included].filter((id) => open.has(id))) };
 }
 
+/** CI durumunun satırı ve tonu (saf). CANCELLED = GitHub işi iptal etti (çoğu kez runner bulunamadı): test hatası DEĞİL → kırmızı değil, uyarı tonu.
+ *  Bilinmeyen/yeni bir değer güvenle düz metin olarak gösterilir (hata vermez). */
+export function ciLineModel(ci) {
+  const v = String(ci || '').toUpperCase();
+  if (!v) return { text: 'CI: bilinmiyor (yeşil varsayılmaz)', tone: '' };
+  if (v === 'CANCELLED') return { text: 'CI: iptal edildi (test hatası değil; çoğu kez GitHub runner kapasitesi)', tone: 'warn' };
+  return { text: `CI: ${ci}`, tone: v === 'FAILURE' ? 'danger' : '' };
+}
+
 /** Adımın görünümü: durum rozeti metni/tonu ve ayrıntı satırları (saf model, testlenebilir). */
 export function queueStepModel(it) {
   const status = it.status === 'clean'
@@ -103,20 +112,23 @@ export function queueStepModel(it) {
   if (it.unpushedCommits > 0) details.push(`⚠ Yerelde ${it.unpushedCommits} commit pushlanmamış: bu plan GitHub'daki PR ucunu simüle eder (yereldeki çözüm/commit'ler planda yok). Önce pushlayın.`);
   if (it.afterBlocker) details.push('Kuyruk daha önce durduğu için bu dal engel aşılana kadar bekler.');
   if (it.behind > 0) details.push(`main'in ${it.behind} commit gerisinde`);
-  details.push(it.ci ? `CI: ${it.ci}` : 'CI: bilinmiyor (yeşil varsayılmaz)');
+  const ciLine = ciLineModel(it.ci);
+  details.push(ciLine.text);
   if (it.review) details.push(`İnceleme: ${it.review}`);
-  return { status, details };
+  return { status, details, ciLine: ciLine.text, ciTone: ciLine.tone };
 }
 
 /** Kuyruk planı satırındaki bağlamsal aksiyonlar (saf model, testlenebilir):
  *  - Çakışma (`conflict`): ⚡ Çöz + 🌿 Dala Geç (-team modunda gizli)
  *  - CI kırık (`FAILURE`): ↻ Tekrar Dene + 🤖 AI İstemi + 🌿 Dala Geç (-team modunda gizli)
+ *  - CI iptal (`CANCELLED`, test hatası değil): yalnızca ↻ Tekrar Dene
  *  - Temiz / geride: ek satır içi buton yok (kuyruk sırayla işler). */
 export function queueItemActions(it, opts = {}) {
   if (!it) return [];
   const teamMode = Boolean(opts.teamMode);
   const isConflict = it.status === 'conflict';
   const isCIFailed = String(it.ci || '').toUpperCase() === 'FAILURE';
+  const isCICancelled = String(it.ci || '').toUpperCase() === 'CANCELLED';
   const actions = [];
   if (isConflict) {
     actions.push({ kind: 'resolve', label: t('queue.act.resolve'), tone: 'warn' });
@@ -124,6 +136,10 @@ export function queueItemActions(it, opts = {}) {
   if (isCIFailed) {
     actions.push({ kind: 'rerun', label: t('queue.act.rerun'), tone: 'ghost' });
     actions.push({ kind: 'ai_prompt', label: t('queue.act.aiPrompt'), tone: 'ghost' });
+  }
+  if (isCICancelled) {
+    // İptal edilen iş test hatası değildir: çözüm yeniden koşturmak (AI istemi / dala geçmek gerekmez).
+    actions.push({ kind: 'rerun', label: t('queue.act.rerun'), tone: 'ghost' });
   }
   if ((isConflict || isCIFailed) && !teamMode) {
     actions.push({ kind: 'checkout', label: t('queue.act.checkout'), tone: 'ghost' });
@@ -177,7 +193,7 @@ export function resumableBranchIds(runObj, snap) {
 export function stepPlanModel(plan) {
   const lines = [];
   if (plan.reason) lines.push(plan.reason);
-  lines.push(plan.ci && plan.ci !== 'UNKNOWN' ? `CI: ${plan.ci}` : 'CI: bilinmiyor (yeşil varsayılmaz)');
+  lines.push(plan.ci && plan.ci !== 'UNKNOWN' ? ciLineModel(plan.ci).text : 'CI: bilinmiyor (yeşil varsayılmaz)');
   if (plan.review) lines.push(`İnceleme: ${plan.review}`);
   const refLabel = plan.pr > 0 ? `#${plan.pr}` : (plan.branch || '');
   if (plan.action === 'merge') lines.push(plan.pr > 0
@@ -381,7 +397,7 @@ function renderPlan(plan, errorText) {
     appendText(head, 'span', it.pr > 0 ? `#${it.pr} ${it.branch}` : it.branch, 'queue-branch mono');
     appendText(head, 'span', m.status.text, `chip ${m.status.tone}`.trim());
     step.appendChild(head);
-    m.details.forEach((d) => appendText(step, 'div', d, 'queue-detail'));
+    m.details.forEach((d) => appendText(step, 'div', d, d === m.ciLine && m.ciTone ? `queue-detail ${m.ciTone}` : 'queue-detail'));
     const rowActs = queueItemActions(it, { teamMode: Boolean(state.snapshot?.repo?.teamMode) });
     const hasStepBtn = it.position === 1 && (it.pr > 0 || isNonGitHubLive(state.snapshot));
     if (hasStepBtn || rowActs.length) {

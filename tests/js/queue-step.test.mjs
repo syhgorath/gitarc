@@ -22,6 +22,8 @@ test('decision table matches the Go engine (decideQueueStep)', () => {
     [{ prState: 'OPEN', ci: 'SUCCESS', update: upd('ready', 2) }, 'update'],
     [{ prState: 'OPEN', ci: 'RUNNING', update: upd('ready', 2) }, 'update'],
     [{ prState: 'OPEN', ci: 'FAILURE', update: upd('ready', 2) }, 'blocked'],
+    [{ prState: 'OPEN', ci: 'CANCELLED', update: upd('up_to_date', 0) }, 'blocked'],
+    [{ prState: 'OPEN', ci: 'CANCELLED', update: upd('ready', 2) }, 'blocked'],
     [{ prState: 'OPEN', ci: 'RUNNING', update: upd('up_to_date', 0) }, 'wait'],
     [{ prState: 'OPEN', ci: 'UNKNOWN', update: upd('up_to_date', 0) }, 'wait'],
     [{ prState: 'OPEN', ci: '', update: upd('up_to_date', 0) }, 'wait'],
@@ -380,4 +382,17 @@ test('strict-off skips the update (same rule as Go skipUpdate); strict-on or unk
   assert.equal(at({ strictKnown: true, strict: false, ghMergeable: 'UNKNOWN' }).action, 'update');
   assert.equal(at({ strictKnown: true, strict: false, ghMergeable: 'MERGEABLE' }).action, 'merge');
   assert.equal(eng.queueStepDecide(base, { prState: 'OPEN', ci: 'SUCCESS', update: upd('conflict', 1), strictKnown: true, strict: false }).action, 'blocked');
+});
+
+test('iptal edilmiş CI: kuyruk durur ama gerekçe test hatası demez (Go cancelledCIReason ile aynı metin)', () => {
+  const eng = loadEngine();
+  const p = eng.queueStepDecide(base, { prState: 'OPEN', ci: 'CANCELLED', cancelledChecks: ['macOS (Apple Silicon)'], update: upd('up_to_date', 0) });
+  assert.equal(p.action, 'blocked');
+  assert.equal(p.fingerprint, '');
+  assert.equal(p.reason, 'CI iptal edildi (çoğu kez GitHub runner kapasitesi; test hatası değil) — iptal olan: macOS (Apple Silicon). İptal olan işi yeniden koşturun (gh run rerun <koşu> --failed) ve kuyruğu yeniden başlatın');
+  assert.doesNotMatch(p.reason, /testleri düzeltin/);
+  const noName = eng.queueStepDecide(base, { prState: 'OPEN', ci: 'CANCELLED', update: upd('up_to_date', 0) });
+  assert.match(noName.reason, /^CI iptal edildi \(çoğu kez GitHub runner kapasitesi; test hatası değil\)\. İptal olan/);
+  // Gerçek hata eskisi gibi.
+  assert.equal(eng.queueStepDecide(base, { prState: 'OPEN', ci: 'FAILURE', update: upd('up_to_date', 0) }).reason, 'CI başarısız; kuyruk durur, önce testleri düzeltin');
 });

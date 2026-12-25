@@ -41,9 +41,11 @@ type queueStepInput struct {
 	PRState   string // "OPEN" bekleniyor; boşsa bilinmiyor
 	Draft     bool
 	GHHeadSHA string // GitHub'ın bildirdiği dal ucu (boşsa karşılaştırılmaz)
-	CI        string // SUCCESS | FAILURE | RUNNING | UNKNOWN
-	Review    string
-	Update    model.BranchUpdatePlan
+	CI        string // SUCCESS | FAILURE | CANCELLED | RUNNING | UNKNOWN
+	// CancelledChecks: iptal edilen kontrollerin adları (yalnız CI=="CANCELLED" iken mesajda gösterilir; boş olabilir).
+	CancelledChecks []string
+	Review          string
+	Update          model.BranchUpdatePlan
 	// StrictKnown/Strict: "dal güncel olmalı" kuralının durumu. Kural KAPALIYSA (bilinen) dalı main'e göre güncellemek zorunlu
 	// değildir; güncelleme yalnızca CI'ı boşuna yeniden koşturur. Bilinmiyorsa (okunamadı) güvenli yol: güncelle.
 	StrictKnown bool
@@ -83,6 +85,9 @@ func decideQueueStep(plan model.QueueStepPlan, in queueStepInput) model.QueueSte
 		return block("inceleme onayı gerekli")
 	case plan.CI == "FAILURE":
 		return block("CI başarısız; kuyruk durur, önce testleri düzeltin")
+	case plan.CI == "CANCELLED":
+		// İptal edilmiş CI yeşil sayılmaz (kuyruk yine durur) ama test hatası da değildir: GitHub çoğu kez runner bulamayıp işi iptal eder.
+		return block(cancelledCIReason(in.CancelledChecks))
 	}
 	skipUpdate := false
 	if up.Status == "ready" {
@@ -117,23 +122,73 @@ func decideQueueStep(plan model.QueueStepPlan, in queueStepInput) model.QueueSte
 	return plan
 }
 
-// rollupCIState: gh `statusCheckRollup` → SUCCESS | FAILURE | RUNNING | UNKNOWN (tanınmayan/boş = UNKNOWN, asla SUCCESS değil).
-func rollupCIState(checks []ghRollupCheck) string {
-	known, pending, unrecognised := 0, 0, 0
+// cancelledCIReason: CI iptal edildiğinde kuyruğun durma gerekçesi. web/fallback.js `queueStepDecide` ile AYNI metin.
+func cancelledCIReason(names []string) string {
+	msg := "CI iptal edildi (çoğu kez GitHub runner kapasitesi; test hatası değil)"
+	if len(names) > 0 {
+		msg += " — iptal olan: " + strings.Join(names, ", ")
+	}
+	return msg + ". İptal olan işi yeniden koşturun (gh run rerun <koşu> --failed) ve kuyruğu yeniden başlatın"
+}
+
+// rollupConclusion: bir kontrolün (CheckRun ya da StatusContext) büyük harfli sonucu; tamamlanmış ama sonucu yoksa ok=false.
+func rollupConclusion(c ghRollupCheck) (conc, st string, ok bool) {
+	conc = strings.ToUpper(c.Conclusion)
+	st = strings.ToUpper(c.Status)
+	state := strings.ToUpper(c.State)
+	if conc == "" && state != "" {
+		conc = state
+	}
+	if conc == "" && st == "COMPLETED" {
+		return "", st, false
+	}
+	return conc, st, true
+}
+
+// cancelledCheckNames: iptal edilen kontrollerin adları (iş akışı adıyla birlikte, yinelenmeden).
+func cancelledCheckNames(checks []ghRollupCheck) []string {
+	var out []string
+	seen := map[string]bool{}
 	for _, c := range checks {
-		conc := strings.ToUpper(c.Conclusion)
-		st := strings.ToUpper(c.Status)
-		state := strings.ToUpper(c.State)
-		if conc == "" && state != "" {
-			conc = state
+		conc, _, ok := rollupConclusion(c)
+		if !ok || conc != "CANCELLED" {
+			continue
 		}
-		if conc == "" && st == "COMPLETED" {
+		name := strings.TrimSpace(c.Name)
+		if name == "" {
+			name = strings.TrimSpace(c.Context)
+		}
+		if name == "" {
+			continue
+		}
+		if wf := strings.TrimSpace(c.WorkflowName); wf != "" && wf != name {
+			name = wf + " / " + name
+		}
+		if !seen[name] {
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// rollupCIState: gh `statusCheckRollup` → SUCCESS | FAILURE | CANCELLED | RUNNING | UNKNOWN (tanınmayan/boş = UNKNOWN, asla SUCCESS değil).
+// Gerçek hata (failure/timed_out/error/startup_failure/action_required) hemen FAILURE verir. İptal edilmiş kontrol (CANCELLED) test hatası
+// değildir (çoğu kez GitHub runner bulamadı): gerçek hata yoksa, hâlâ bekleyen kontrol varsa RUNNING (iptal edilen yeniden koşturulmuş
+// olabilir; beklemek güvenli), bekleyen yoksa CANCELLED. İptal edilmiş CI hiçbir zaman SUCCESS sayılmaz.
+func rollupCIState(checks []ghRollupCheck) string {
+	known, pending, unrecognised, cancelled := 0, 0, 0, 0
+	for _, c := range checks {
+		conc, st, ok := rollupConclusion(c)
+		if !ok {
 			unrecognised++ // tamamlanmış ama sonucu yok: başarı sayılmaz
 			continue
 		}
 		switch conc {
-		case "FAILURE", "TIMED_OUT", "CANCELLED", "ERROR", "STARTUP_FAILURE", "ACTION_REQUIRED":
+		case "FAILURE", "TIMED_OUT", "ERROR", "STARTUP_FAILURE", "ACTION_REQUIRED":
 			return "FAILURE"
+		case "CANCELLED":
+			cancelled++
 		case "SUCCESS", "NEUTRAL", "SKIPPED":
 			known++
 		case "PENDING", "EXPECTED":
@@ -149,6 +204,8 @@ func rollupCIState(checks []ghRollupCheck) string {
 	switch {
 	case pending > 0:
 		return "RUNNING"
+	case cancelled > 0:
+		return "CANCELLED"
 	case unrecognised > 0 || known == 0:
 		return "UNKNOWN"
 	}
@@ -159,6 +216,10 @@ type ghRollupCheck struct {
 	Status     string `json:"status"`
 	State      string `json:"state"`
 	Conclusion string `json:"conclusion"`
+	// Ad alanları yalnızca iptal mesajında kullanılır: CheckRun `name`+`workflowName`, StatusContext `context`.
+	Name         string `json:"name"`
+	WorkflowName string `json:"workflowName"`
+	Context      string `json:"context"`
 }
 
 type ghPRStepView struct {
@@ -245,7 +306,7 @@ func buildLiveQueueStepPlan(ctx context.Context, repoPath, defBranch, remoteName
 	}
 	in := queueStepInput{
 		PRState: strings.ToUpper(view.State), Draft: view.IsDraft, GHHeadSHA: view.HeadRefOid,
-		CI: rollupCIState(view.StatusCheckRollup), Review: strings.ToUpper(view.ReviewDecision), Update: up,
+		CI: rollupCIState(view.StatusCheckRollup), CancelledChecks: cancelledCheckNames(view.StatusCheckRollup), Review: strings.ToUpper(view.ReviewDecision), Update: up,
 	}
 	in.GHMergeable = strings.ToUpper(strings.TrimSpace(view.Mergeable))
 	if in.GHMergeable == "" {
@@ -362,7 +423,7 @@ func simQueueStepPlanLocked(ws *simWorkspace, branchID string) (model.QueueStepP
 	for _, b := range ws.branches {
 		if b.ID == up.BranchID && b.PR != nil && b.PR.CI != nil {
 			switch b.PR.CI.State {
-			case "SUCCESS", "FAILURE":
+			case "SUCCESS", "FAILURE", "CANCELLED":
 				ci = b.PR.CI.State
 			default:
 				ci = "RUNNING"

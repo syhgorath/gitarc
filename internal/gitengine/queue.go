@@ -224,6 +224,8 @@ func assembleQueuePlan(mode, baseBranch string, items []model.QueueItem, strict 
 		switch it.CI {
 		case "FAILURE":
 			plan.Notes = append(plan.Notes, fmt.Sprintf("%s: CI kırmızı; birleşmeden önce düzeltilmeli.", queueLabel(it)))
+		case "CANCELLED":
+			plan.Notes = append(plan.Notes, fmt.Sprintf("%s: CI iptal edildi (test hatası değil); iptal olan işi yeniden koşturun.", queueLabel(it)))
 		case "RUNNING":
 			plan.Notes = append(plan.Notes, fmt.Sprintf("%s: CI sürüyor.", queueLabel(it)))
 		case "":

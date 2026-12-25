@@ -104,7 +104,7 @@ test('CI that is not known is never assumed green; strict protection counts CI r
   assert.equal(strict.ciRounds, strict.items.length);
 });
 
-import { queueCandidates, queueCandidatesAll, queueBatchSummary, queueStepModel, queueSummaryText, queueItemActions, buildQueueStudioContext, resumableBranchIds } from '../../web/modules/queue.js';
+import { queueCandidates, queueCandidatesAll, queueBatchSummary, queueStepModel, ciLineModel, queueSummaryText, queueItemActions, buildQueueStudioContext, resumableBranchIds } from '../../web/modules/queue.js';
 
 test('window model: candidates are open PRs by number; step badges, details and the summary sentence', () => {
   const snap = { branches: [
@@ -285,4 +285,20 @@ test('queueCandidates lists open non-long-lived remote branches on non-GitHub li
     repo: { ...many.repo, totalRemoteBranches: 200 },
   };
   assert.deepEqual(queueBatchSummary(huge), { batch: 20, windowTotal: 25, total: 200, hasMore: true, tabBadge: '20/25/200' });
+});
+
+test('CANCELLED CI: sarı uyarı satırı, kırmızı hata değil; yalnız Tekrar Dene; bilinmeyen değer hata vermez', () => {
+  const cancelled = queueStepModel({ status: 'clean', ci: 'CANCELLED' });
+  assert.equal(cancelled.ciTone, 'warn');
+  assert.match(cancelled.ciLine, /iptal edildi \(test hatası değil/);
+  assert.ok(cancelled.details.includes(cancelled.ciLine));
+  // FAILURE hâlâ kırmızı
+  assert.equal(queueStepModel({ status: 'clean', ci: 'FAILURE' }).ciTone, 'danger');
+  assert.equal(queueStepModel({ status: 'clean', ci: 'SUCCESS' }).ciTone, '');
+  assert.equal(queueStepModel({ status: 'clean', ci: '' }).ciLine, 'CI: bilinmiyor (yeşil varsayılmaz)');
+  // Bilinmeyen/yeni değer: düz metin, hata yok
+  assert.deepEqual(ciLineModel('SOMETHING_NEW'), { text: 'CI: SOMETHING_NEW', tone: '' });
+  // Eylemler: iptalde yalnızca yeniden koştur (AI istemi / dala geç yok)
+  assert.deepEqual(queueItemActions({ status: 'clean', ci: 'CANCELLED' }).map((a) => a.kind), ['rerun']);
+  assert.deepEqual(queueItemActions({ status: 'clean', ci: 'CANCELLED' }, { teamMode: true }).map((a) => a.kind), ['rerun']);
 });
