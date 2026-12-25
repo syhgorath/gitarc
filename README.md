@@ -165,6 +165,7 @@ The `🔌 MCP` modal generates a ready-to-paste config using the running binary 
 | `gitarc_queue_step_plan` / `gitarc_queue_step` | Plan & apply a single queue step (**opt-in:** `GITARC_MCP_ALLOW_QUEUE=1` + plan `fingerprint`) |
 | `gitarc_queue_run_plan` / `gitarc_queue_run` | Plan & start background auto-merge queue (**opt-in:** `GITARC_MCP_ALLOW_QUEUE_RUN=1` + plan `fingerprint`) |
 | `gitarc_queue_run_status` / `gitarc_queue_run_stop` | Inspect or stop an active queue run (stop is always allowed) |
+| `gitarc_fast_merge_plan` / `gitarc_fast_merge_run` | Plan & run fast merge using required checks only (no branch update, no CI wait, stops on first 409/422, remote-only optional delete; **opt-in:** `GITARC_MCP_ALLOW_FAST_MERGE=1` + plan `fingerprint`) |
 | `gitarc_conflict_plan` / `gitarc_resolve_conflict` | Read-only conflict inspection & isolated worktree resolution (**opt-in:** `GITARC_MCP_ALLOW_RESOLVE=1` + plan `fingerprint`) |
 | `gitarc_propose_commit` | Sends a Commit & PR Proposal Card to the UI for human review (never commits directly) |
 | `gitarc_cleanup_candidates` | Lists prunable merged/gone branches with proof (read-only) |

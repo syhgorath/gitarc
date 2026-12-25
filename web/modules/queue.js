@@ -6,6 +6,7 @@ import { apiCall } from './api.js';
 import { showToast, runWithBtnBusy } from './utils.js';
 import { t, getLang } from './i18n.js';
 import { loadPublishTab } from './publish.js';
+import { loadFastMergeTab, resetFastMergeState } from './fast-merge.js';
 import { openConflictStudio } from './conflict-studio.js';
 import { buildCIFailurePrompt } from './dock.js';
 
@@ -23,7 +24,7 @@ export function publishCandidatesCount(snap) {
 
 /** Pencere açılırken hangi sekmenin öne geleceği (saf karar): aktif koşu veya açık PR varsa ② Merge Queue; yoksa ve yayınlanacak yerel dal varsa ① Publish. */
 export function defaultQueueTab(snap, opts = {}) {
-  if (opts.tab === 'publish' || opts.tab === 'merge') return opts.tab;
+  if (opts.tab === 'publish' || opts.tab === 'merge' || opts.tab === 'fast') return opts.tab;
   if (opts.only || opts.autoPlan || snap?.repo?.queueRun?.status === 'running') return 'merge';
   if (queueCandidates(snap).length > 0) return 'merge';
   if (publishCandidatesCount(snap) > 0) return 'publish';
@@ -726,7 +727,12 @@ function renderRun(runObj, opts = {}) {
 
 /** Koşu bitti/durdu: anlık görüntüyü tazele ve kuyruk planını BİR kez yeniden hesapla (koşu sürerken plan yenilenmez). */
 async function finishRunUI() {
-  try { const snap = await apiCall('/api/snapshot'); if (view.onApply) view.onApply(snap); } catch { /* çevrimdışı */ }
+  try {
+    const snap = state.offlineMode && window.LocalFallbackEngine
+      ? window.LocalFallbackEngine.snapshot()
+      : await apiCall('/api/snapshot');
+    if (view.onApply && snap) view.onApply(snap);
+  } catch { /* çevrimdışı */ }
   updateQueueTabCounts();
   refreshQueuePlan();
 }
@@ -863,25 +869,38 @@ export async function refreshQueuePlan() {
 function updateQueueTabCounts() {
   if (el.queueTabPublishCount) el.queueTabPublishCount.textContent = String(publishCandidatesCount(state.snapshot));
   if (el.queueTabMergeCount) el.queueTabMergeCount.textContent = queueBatchSummary(state.snapshot).tabBadge;
+  if (el.queueTabFastCount) {
+    const openPRCount = (state.snapshot?.branches || []).filter((b) => b.state === 'open' && !b.historyOnly && b.pr && b.pr.number > 0).length;
+    el.queueTabFastCount.textContent = String(openPRCount);
+  }
 }
 
 export function switchQueueTab(tab) {
-  const next = tab === 'publish' ? 'publish' : 'merge';
+  const next = tab === 'publish' || tab === 'fast' ? tab : 'merge';
   view.activeTab = next;
   const isPub = next === 'publish';
+  const isMerge = next === 'merge';
+  const isFast = next === 'fast';
   if (el.queueTabPublish) {
     el.queueTabPublish.classList.toggle('active', isPub);
     el.queueTabPublish.setAttribute('aria-selected', String(isPub));
   }
   if (el.queueTabMerge) {
-    el.queueTabMerge.classList.toggle('active', !isPub);
-    el.queueTabMerge.setAttribute('aria-selected', String(!isPub));
+    el.queueTabMerge.classList.toggle('active', isMerge);
+    el.queueTabMerge.setAttribute('aria-selected', String(isMerge));
+  }
+  if (el.queueTabFast) {
+    el.queueTabFast.classList.toggle('active', isFast);
+    el.queueTabFast.setAttribute('aria-selected', String(isFast));
   }
   if (el.queuePanePublish) el.queuePanePublish.hidden = !isPub;
-  if (el.queuePaneMerge) el.queuePaneMerge.hidden = isPub;
+  if (el.queuePaneMerge) el.queuePaneMerge.hidden = !isMerge;
+  if (el.queuePaneFast) el.queuePaneFast.hidden = !isFast;
   updateQueueTabCounts();
   if (isPub) {
     loadPublishTab(view.onApply, { onSwitchToMerge: () => switchQueueTab('merge') });
+  } else if (isFast) {
+    loadFastMergeTab(view.onApply);
   } else {
     const cands = queueCandidates(state.snapshot);
     view.order = cands.map((b) => b.id);
@@ -901,21 +920,34 @@ export function openQueueModal(onApplySnapshot = null, opts = {}) {
   if (el.queueModal) el.queueModal.hidden = false;
   const tab = defaultQueueTab(state.snapshot, opts);
   updateQueueTabCounts();
-  if (tab === 'publish') {
-    switchQueueTab('publish');
+  if (tab === 'publish' || tab === 'fast') {
+    switchQueueTab(tab);
     return;
   }
   view.activeTab = 'merge';
   if (el.queueTabPublish) { el.queueTabPublish.classList.remove('active'); el.queueTabPublish.setAttribute('aria-selected', 'false'); }
   if (el.queueTabMerge) { el.queueTabMerge.classList.add('active'); el.queueTabMerge.setAttribute('aria-selected', 'true'); }
+  if (el.queueTabFast) { el.queueTabFast.classList.remove('active'); el.queueTabFast.setAttribute('aria-selected', 'false'); }
   if (el.queuePanePublish) el.queuePanePublish.hidden = true;
   if (el.queuePaneMerge) el.queuePaneMerge.hidden = false;
+  if (el.queuePaneFast) el.queuePaneFast.hidden = true;
   renderCandidates();
   // Önce süren bir koşu var mı bak: varsa plan hesaplanmaz (renderRunNote), yoksa bir kez hesaplanır.
   restoreRun().then(async () => {
     await refreshQueuePlan();
     if (opts.autoPlan && !run.active && view.included.size) showRunPlan();
   });
+}
+
+export function resetQueueState() {
+  stopRunPolling();
+  run.active = false;
+  run.shownId = '';
+  run.dismissed.clear();
+  run.expanded.clear();
+  run.seq++;
+  run.planSeq++;
+  resetFastMergeState();
 }
 
 export function closeQueueModal() {

@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -278,19 +277,11 @@ func (m *Manager) updateBranchLive(live *repoEntry, branchID, confirm string) (m
 		return fail(b.Name, err)
 	}
 
-	wtDir, err := os.MkdirTemp("", "gitarc-upd-*")
+	wtDir, wtCleanup, err := openTempWorktree(ctx, live.path, "gitarc-upd-*", plan.HeadSHA, "")
 	if err != nil {
 		return fail(b.Name, err)
 	}
-	defer func() {
-		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cleanCancel()
-		_, _, _ = runCmd(cleanCtx, live.path, "git", "worktree", "remove", "--force", wtDir)
-		_ = os.RemoveAll(wtDir)
-	}()
-	if out, _, err := runCmd(ctx, live.path, "git", "worktree", "add", "--detach", wtDir, plan.HeadSHA); err != nil {
-		return fail(b.Name, fmt.Errorf("izole worktree oluşturulamadı: %s", shortErr(out, err)))
-	}
+	defer wtCleanup()
 	identity := buildGitIdentityArgs(ctx, live.path)
 	mergeArgs := append(append([]string{}, identity...), "merge", "--no-edit", "--no-ff", "-m",
 		fmt.Sprintf("Merge %s into %s (GitArc merge kuyruğu)", plan.BaseRef, b.Name), plan.BaseSHA)
@@ -319,26 +310,16 @@ func (m *Manager) updateBranchLive(live *repoEntry, branchID, confirm string) (m
 }
 
 // advanceLocalBranch: yerel dal yalnızca uzakla (güncellemeden önceki uç) AYNI noktadaysa ilerletilir; yerel-only
-// commit'ler ya da kaydedilmemiş değişiklikler varsa yerel dala dokunulmaz.
+// commit'ler ya da kaydedilmemiş değişiklikler varsa yerel dala dokunulmaz. Bağlı worktree ve -team moduna duyarlıdır.
 func (m *Manager) advanceLocalBranch(ctx context.Context, repoPath string, b *model.BranchArc, oldHead, newSHA string, dirty int) string {
+	_ = dirty
 	localSHA, err := revParse(ctx, repoPath, "refs/heads/"+b.Name)
 	if err != nil || localSHA != oldHead {
 		return " (yerel dal uzakla aynı noktada değildi, dokunulmadı)"
 	}
-	if b.IsHEAD {
-		if m.IsTeamMode() {
-			return " (Team Server modunda aktif yerel HEAD değiştirilmedi)"
-		}
-		if dirty > 0 {
-			return " (aktif dalda kaydedilmemiş değişiklik var, yerel dal ilerletilmedi)"
-		}
-		if _, _, err := runCmd(ctx, repoPath, "git", "merge", "--ff-only", newSHA); err != nil {
-			return " (yerel dal ilerletilemedi)"
-		}
-		return ""
-	}
-	if _, _, err := runCmd(ctx, repoPath, "git", "branch", "-f", b.Name, newSHA); err != nil {
+	res, err := advanceLocalBranchSafe(ctx, repoPath, b.Name, newSHA, m.IsTeamMode())
+	if err != nil {
 		return " (yerel dal ilerletilemedi)"
 	}
-	return ""
+	return res.Note
 }

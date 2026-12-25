@@ -2,6 +2,7 @@ package main
 
 import (
 	"os/exec"
+	"path/filepath"
 	"testing"
 )
 
@@ -12,7 +13,15 @@ func TestCanvasGeometryJS(t *testing.T) {
 	if err != nil {
 		t.Skip("node not installed")
 	}
-	out, err := exec.Command(node, "--test", "tests/js/").CombinedOutput()
+	files, err := filepath.Glob("tests/js/*.test.mjs")
+	if err != nil {
+		t.Fatalf("glob tests/js/*.test.mjs: %v", err)
+	}
+	if len(files) == 0 {
+		t.Fatal("no JS test files found in tests/js/*.test.mjs")
+	}
+	args := append([]string{"--test"}, files...)
+	out, err := exec.Command(node, args...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("node tests failed: %v\n%s", err, out)
 	}

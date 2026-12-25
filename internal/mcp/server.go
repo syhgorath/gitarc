@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
-	"regexp"
 	"strings"
 
 	"gitarc/internal/gitengine"
@@ -318,7 +316,7 @@ func listTools() []toolDefinition {
 			},
 		},
 	}
-	return append(append(append(append(base, conflictToolDefs()...), protectionToolDefs()...), queueToolDefs()...), releaseToolDefs()...)
+	return append(append(append(append(append(base, conflictToolDefs()...), protectionToolDefs()...), queueToolDefs()...), releaseToolDefs()...), fastMergeToolDefs()...)
 }
 
 func callTool(params toolCallParams, mgr *gitengine.Manager) toolResult {
@@ -336,6 +334,9 @@ func callTool(params toolCallParams, mgr *gitengine.Manager) toolResult {
 		return res
 	}
 	if res, ok := callQueueTool(params.Name, params.Arguments, mgr); ok {
+		return res
+	}
+	if res, ok := callFastMergeTool(params.Name, params.Arguments, mgr); ok {
 		return res
 	}
 	switch params.Name {
@@ -530,77 +531,14 @@ func buildScanSecretsPayload(paths []string, mgr *gitengine.Manager) map[string]
 		}
 	}
 
-	type finding struct {
-		Path    string `json:"path"`
-		Pattern string `json:"pattern"`
-		Reason  string `json:"reason"`
+	cfg := gitengine.DefaultGuardConfig
+	if mode == "live" && snap.Repo.Path != "" {
+		cfg = gitengine.LoadGuardConfig(snap.Repo.Path)
 	}
-
-	var findings []finding
-	userHomePattern := regexp.MustCompile(`/(?:Users|home)/[a-zA-Z0-9._-]+`)
-
-	repoPath := snap.Repo.Path
-	if repoPath == "" {
-		repoPath = "."
-	}
-
-	for _, p := range paths {
-		base := filepath.Base(p)
-		if strings.HasPrefix(base, ".env") && !strings.HasSuffix(base, ".example") {
-			findings = append(findings, finding{
-				Path:    p,
-				Pattern: ".env*",
-				Reason:  "Ortam değişkenleri dosyası (.env) gizli parolalar/anahtarlar barındırabilir; repoya eklenmemelidir.",
-			})
-		}
-		if strings.HasSuffix(base, ".pem") || strings.HasSuffix(base, ".key") || strings.HasSuffix(base, ".p12") {
-			findings = append(findings, finding{
-				Path:    p,
-				Pattern: "*.pem|*.key|*.p12",
-				Reason:  "Kriptografik özel anahtar / sertifika dosyası.",
-			})
-		}
-		if base == ".mcp.json" {
-			findings = append(findings, finding{
-				Path:    p,
-				Pattern: ".mcp.json",
-				Reason:  "MCP yapılandırması hassas API anahtarları veya çevre değişkenleri içerebilir.",
-			})
-		}
-
-		fullPath, pathErr := gitengine.SafeRepoPath(repoPath, p)
-		if pathErr != nil {
-			findings = append(findings, finding{
-				Path:    p,
-				Pattern: "path-traversal",
-				Reason:  "GÜVENLİK ENGELİ: Depo dışındaki dosya yolları taranamaz.",
-			})
-			continue
-		}
-		if data, err := os.ReadFile(fullPath); err == nil {
-			content := string(data)
-			keyMarker := strings.Join([]string{"BEGIN", "PRIVATE", "KEY"}, " ")
-			keySSHMarker := strings.Join([]string{"BEGIN", "OPENSSH", "PRIVATE", "KEY"}, " ")
-			keyRSAMarker := strings.Join([]string{"BEGIN", "RSA", "PRIVATE", "KEY"}, " ")
-			if strings.Contains(content, keySSHMarker) || strings.Contains(content, keyRSAMarker) || strings.Contains(content, keyMarker) {
-				findings = append(findings, finding{
-					Path:    p,
-					Pattern: "BEGIN * PRIVATE KEY",
-					Reason:  "Dosya içeriğinde özel SSH/RSA anahtarı tespit edildi!",
-				})
-			}
-			if loc := userHomePattern.FindString(content); loc != "" {
-				findings = append(findings, finding{
-					Path:    p,
-					Pattern: "User Home Path Leak",
-					Reason:  fmt.Sprintf("Kişisel kullanıcı dosya yolu sızıntısı (%s). Kodda taşınabilir/göreceli yollar kullanılmalıdır.", loc),
-				})
-			}
-		}
-	}
-
+	res := gitengine.ScanPathsForSecrets(snap.Repo.Path, mode == "live", paths, cfg)
+	findings := res.Findings
 	clean := len(findings) == 0
-	summary := "✓ Taranan dosyalarda secret, özel anahtar veya kişisel dosya yolu bulunamadı (Temiz)."
+	summary := "✓ Taranan dosyalarda secret, özel anahtar, API token veya kişisel dosya yolu bulunamadı (Temiz)."
 	if !clean {
 		summary = fmt.Sprintf("⚠️ DİKKAT: %d adet güvenlik/gizlilik bulgusu tespit edildi!", len(findings))
 	}
@@ -608,7 +546,7 @@ func buildScanSecretsPayload(paths []string, mgr *gitengine.Manager) map[string]
 	return map[string]any{
 		"mode":     mode,
 		"clean":    clean,
-		"scanned":  len(paths),
+		"scanned":  res.Scanned,
 		"summary":  summary,
 		"findings": findings,
 	}
@@ -975,6 +913,7 @@ func mcpServerInstructions() string {
 - Özyinelemeli Merge Kuyruğu & Zero-Touch Çakışma Stüdyosu: gitarc_queue_plan, gitarc_conflict_plan ve izole worktree çözümü çalışma ağacına dokunmadan çalışır.
 - 4 Adımlı Canlı Release Takibi: Release PR -> main CI -> Tag Actions -> Yayın/Hazır durumu (repo.mainCI, repo.latestRelease).
 - Release Planı ve Yayını: gitarc_release_plan (salt okunur; kanallar main/beta/staging, önerilen sürüm, engeller, fingerprint) ve gitarc_release_apply (varsayılan KAPALI: GITARC_MCP_ALLOW_RELEASE=1 + plan fingerprint'i). Kararlı kanal düz sürüm, diğer kanallar ön-sürüm (v1.2.3-beta.1) üretir.
+- Hızlı Birleştirme (Fast Merge): gitarc_fast_merge_plan (salt okunur; yalnız zorunlu kontrolleri denetler) ve gitarc_fast_merge_run (varsayılan KAPALI: GITARC_MCP_ALLOW_FAST_MERGE=1 + plan fingerprint'i; dal güncellemez, CI beklemez, ilk 409/422'de durur).
 - MCP Prompts (Yerleşik Skill'ler): prompts/list ve prompts/get ile ci-fix ve gitarc-workflow talimatları tüm AI araçlarına (Claude, Gemini, Cursor, Codex) kurulum gerektirmeden sunulur.
 - Güvenlik Kapıları: Uzağa yazan araçlar varsayılan KAPALI (GITARC_MCP_ALLOW_* gerekir) ve parmak izi onayı zorunludur. Güncel özellik ve kapı listesi için gitarc_capabilities çağırın.`)
 }
@@ -1095,6 +1034,7 @@ func buildCapabilitiesPayload(snap model.CockpitSnapshot) map[string]any {
 			"recursive_merge_queue: sıralı bellek-içi merge-tree simülasyonu, virtualBase çakışma stüdyosu ve duraklatma sonrası devam et",
 			"non_github_local_queue: GitHub-dışı yerel bare / self-hosted depolarda izole worktree ile kuyruk birleştirme",
 			"release_pipeline_status: PR -> main CI -> Tag Actions -> Release Hazır 4 adımlı canlı yayın takibi",
+			"fast_merge: yalnız zorunlu kontrolleri denetleyip dal güncellemeden/CI beklemeden sıralı PR birleştirme (plan salt okunur, run kapılı)",
 			"zero_touch_worktree: çakışma algılama ve çözümünde kullanıcının aktif çalışma ağacına sıfır dokunuş",
 		},
 		"repo": map[string]any{
@@ -1106,14 +1046,20 @@ func buildCapabilitiesPayload(snap model.CockpitSnapshot) map[string]any {
 		},
 		"openArcsHealth": buildOpenArcsHealth(snap),
 		"writeGates": map[string]bool{
-			"resolveConflict": os.Getenv("GITARC_MCP_ALLOW_RESOLVE") == "1",
-			"protectionApply": os.Getenv("GITARC_MCP_ALLOW_PROTECTION") == "1",
-			"updateBranch":    os.Getenv("GITARC_MCP_ALLOW_UPDATE") == "1",
-			"queueStep":       os.Getenv("GITARC_MCP_ALLOW_QUEUE") == "1",
-			"queueRun":        os.Getenv("GITARC_MCP_ALLOW_QUEUE_RUN") == "1",
-			"releaseApply":    os.Getenv("GITARC_MCP_ALLOW_RELEASE") == "1",
+			"resolveConflict": isEnvGateEnabled("GITARC_MCP_ALLOW_RESOLVE"),
+			"protectionApply": isEnvGateEnabled("GITARC_MCP_ALLOW_PROTECTION"),
+			"updateBranch":    isEnvGateEnabled("GITARC_MCP_ALLOW_UPDATE"),
+			"queueStep":       isEnvGateEnabled("GITARC_MCP_ALLOW_QUEUE"),
+			"queueRun":        isEnvGateEnabled("GITARC_MCP_ALLOW_QUEUE_RUN"),
+			"releaseApply":    isEnvGateEnabled("GITARC_MCP_ALLOW_RELEASE"),
+			"fastMergeRun":    isEnvGateEnabled(envAllowFastMerge),
 		},
 	}
+}
+
+func isEnvGateEnabled(name string) bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv(name)))
+	return v == "1" || v == "true"
 }
 
 // buildBranchDetailPayload: tek dalın tam bilgisi (ad ya da kimlik; aynı adlı birden çok kayıtta açık olan tercih edilir).

@@ -126,6 +126,16 @@ jobs:
             tar -czf "release-artifacts/winget-manifests-${TAG}.tar.gz" -C winget-manifests .
           fi
 
+      - name: Generate desktop SHA256 checksums
+        run: |
+          (
+            cd release-artifacts
+            find . -type f \( -name '*.deb' -o -name '*.dmg' -o -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' \) -print0 \
+              | sort -z \
+              | xargs -0 -r -I{} sh -c 'sha256sum "$1" | sed "s#  .*/#  #"' _ {} \
+              > DESKTOP_SHA256SUMS.txt
+          )
+
       - name: Upload desktop bundles to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -137,23 +147,27 @@ jobs:
           fi
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             if [ "$IS_PRERELEASE" = "true" ]; then
-              gh release create "$TAG" --title "GitArc $TAG" --generate-notes --draft --prerelease
+              gh release create "$TAG" --title "GitArc $TAG" --generate-notes --draft --prerelease || true
             else
-              gh release create "$TAG" --title "GitArc $TAG" --generate-notes --draft
+              gh release create "$TAG" --title "GitArc $TAG" --generate-notes --draft || true
             fi
           fi
           find release-artifacts -type f -print0 | xargs -0 gh release upload "$TAG" --clobber
           if [ "$IS_PRERELEASE" = "true" ]; then
             gh release edit "$TAG" --draft=false --prerelease --latest=false
             # Update floating beta-latest manifest so Beta-channel desktop apps receive this pre-release
-            if ! gh release view beta-latest >/dev/null 2>&1; then
-              gh release create beta-latest release-artifacts/latest-beta.json \
-                --title "GitArc Beta Channel Manifest" \
-                --notes "Rolling updater manifest (latest-beta.json) for Beta channel desktop users. Latest beta: $TAG" \
-                --prerelease --latest=false
+            if [ -f release-artifacts/latest-beta.json ]; then
+              if ! gh release view beta-latest >/dev/null 2>&1; then
+                gh release create beta-latest release-artifacts/latest-beta.json \
+                  --title "GitArc Beta Channel Manifest" \
+                  --notes "Rolling updater manifest (latest-beta.json) for Beta channel desktop users. Latest beta: $TAG" \
+                  --prerelease --latest=false
+              else
+                gh release upload beta-latest release-artifacts/latest-beta.json --clobber
+                gh release edit beta-latest --notes "Rolling updater manifest (latest-beta.json) for Beta channel desktop users. Latest beta: $TAG" --prerelease --latest=false
+              fi
             else
-              gh release upload beta-latest release-artifacts/latest-beta.json --clobber
-              gh release edit beta-latest --notes "Rolling updater manifest (latest-beta.json) for Beta channel desktop users. Latest beta: $TAG" --prerelease --latest=false
+              echo "No signed latest-beta.json generated (signing key missing?); skipping beta-latest manifest update."
             fi
           else
             gh release edit "$TAG" --draft=false --latest

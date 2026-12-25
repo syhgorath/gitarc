@@ -3,7 +3,9 @@ package gitengine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -33,6 +35,7 @@ var DefaultGuardConfig = GuardConfig{
 		"*.env",
 		"*.pem",
 		"*.key",
+		"*.p12",
 		"id_*",
 		"id_rsa*",
 		"id_ed25519*",
@@ -42,10 +45,185 @@ var DefaultGuardConfig = GuardConfig{
 		"BEGIN " + "OPENSSH PRIVATE KEY",
 		"BEGIN " + "RSA PRIVATE KEY",
 		"BEGIN " + "EC PRIVATE KEY",
+		"BEGIN " + "ENCRYPTED PRIVATE KEY",
 		"BEGIN " + "PRIVATE KEY",
 		"BEGIN " + "DSA PRIVATE KEY",
 		"PRIVATE " + "KEY-----",
 	},
+}
+
+const maxSecretScanBytes int64 = 32 * 1024 * 1024
+
+type secretTokenRule struct {
+	name string
+	re   *regexp.Regexp
+}
+
+// Parçalı yazım: guard_config.go kendi kendini gizli token sanıp engellemesin.
+var secretTokenRules = []secretTokenRule{
+	{name: "GitHub Token (ghp_)", re: regexp.MustCompile(`\bgh` + `p_[A-Za-z0-9]{20,}\b`)},
+	{name: "GitHub PAT (github_pat_)", re: regexp.MustCompile(`\bgithub_` + `pat_[A-Za-z0-9_]{20,}\b`)},
+	{name: "GitHub Token (gh*_)", re: regexp.MustCompile(`\bgh[ousr]` + `_[A-Za-z0-9]{20,}\b`)},
+	{name: "AWS Access Key (AKIA)", re: regexp.MustCompile(`\bAK` + `IA[0-9A-Z]{16}\b`)},
+	{name: "API Secret Key (sk-)", re: regexp.MustCompile(`\bsk` + `-(?:proj-|ant-api\d+-|live_|test_)?[A-Za-z0-9_-]{20,}\b`)},
+}
+
+var userHomeLeakRe = regexp.MustCompile(`/(?:Users|home)/[a-zA-Z0-9._-]+`)
+
+func matchSecretToken(content string) string {
+	for _, rule := range secretTokenRules {
+		if rule.re.MatchString(content) {
+			return rule.name
+		}
+	}
+	return ""
+}
+
+// SecretFinding represents a single finding from unified secret/privacy scanning.
+type SecretFinding struct {
+	Path    string `json:"path"`
+	Pattern string `json:"pattern"`
+	Reason  string `json:"reason"`
+}
+
+// SecretScanResult summarizes a unified ScanPathsForSecrets run.
+type SecretScanResult struct {
+	Scanned  int
+	Findings []SecretFinding
+}
+
+func normalizeRelRepoPath(relPath string) string {
+	raw := strings.TrimSpace(relPath)
+	if raw == "" {
+		return ""
+	}
+	norm := filepath.ToSlash(filepath.Clean(raw))
+	norm = strings.TrimPrefix(norm, "./")
+	return norm
+}
+
+func isExactTrackedFile(ctx context.Context, repoPath, cleanRel string) (exact bool, hasChildren bool) {
+	out, _, err := runCmd(ctx, repoPath, "git", "ls-files", "--", cleanRel)
+	if err != nil {
+		return false, false
+	}
+	for _, line := range strings.Split(out, "\n") {
+		p := normalizeRelRepoPath(line)
+		if p == "" || p == "." {
+			continue
+		}
+		if p == cleanRel {
+			exact = true
+		} else if strings.HasPrefix(p, cleanRel+"/") {
+			hasChildren = true
+		}
+	}
+	return exact, hasChildren
+}
+
+// ValidateExplicitRepoFilePath ensures relPath refers to a single safe file inside repoPath
+// (rejecting directories, root ".", trailing slashes, traversal, outside symlinks, and untracked missing paths).
+// Deleted tracked single files remain allowed (deletedTracked=true).
+func ValidateExplicitRepoFilePath(ctx context.Context, repoPath, relPath string) (cleanRel, fullPath string, deletedTracked bool, err error) {
+	raw := strings.TrimSpace(relPath)
+	if raw == "" || strings.HasSuffix(raw, "/") || strings.HasSuffix(raw, "\\") {
+		return "", "", false, fmt.Errorf("GÜVENLİK ENGELİ: klasör veya kök dizin yolu ('%s') kabul edilmez; her dosya açıkça belirtilmelidir", relPath)
+	}
+	cleanRel = normalizeRelRepoPath(raw)
+	if cleanRel == "" || cleanRel == "." || cleanRel == ".." {
+		return "", "", false, fmt.Errorf("GÜVENLİK ENGELİ: klasör veya kök dizin yolu ('%s') kabul edilmez; her dosya açıkça belirtilmelidir", relPath)
+	}
+	fullPath, err = SafeRepoPath(repoPath, raw)
+	if err != nil {
+		return "", "", false, fmt.Errorf("GÜVENLİK ENGELİ: %v", err)
+	}
+	st, lstatErr := os.Lstat(fullPath)
+	if lstatErr == nil {
+		if st.IsDir() {
+			return "", "", false, fmt.Errorf("GÜVENLİK ENGELİ: '%s' bir klasördür; yalnızca tekil dosya yollarına izin verilir", cleanRel)
+		}
+		if st.Mode()&os.ModeSymlink != 0 {
+			if targetSt, statErr := os.Stat(fullPath); statErr == nil && targetSt.IsDir() {
+				return "", "", false, fmt.Errorf("GÜVENLİK ENGELİ: '%s' bir klasördür; yalnızca tekil dosya yollarına izin verilir", cleanRel)
+			}
+		}
+		return cleanRel, fullPath, false, nil
+	}
+	if errors.Is(lstatErr, os.ErrNotExist) {
+		exact, hasChildren := isExactTrackedFile(ctx, repoPath, cleanRel)
+		if exact {
+			return cleanRel, fullPath, true, nil
+		}
+		if hasChildren {
+			return "", "", false, fmt.Errorf("GÜVENLİK ENGELİ: '%s' bir klasördür; yalnızca tekil dosya yollarına izin verilir", cleanRel)
+		}
+		return "", "", false, fmt.Errorf("'%s' dosyası çalışma ağacında bulunamadı ve git tarafından izlenmiyor", cleanRel)
+	}
+	return "", "", false, fmt.Errorf("'%s' dosyası denetlenemedi: %w", cleanRel, lstatErr)
+}
+
+func scanFileContentStream(fullPath string, contentPatterns []string, userHomeRe *regexp.Regexp) (secretPat string, homeLeak string, err error) {
+	st, err := os.Stat(fullPath)
+	if err != nil {
+		return "", "", err
+	}
+	if st.IsDir() {
+		return "", "", fmt.Errorf("klasör yolu içerik taraması için geçerli değil")
+	}
+	if st.Size() > maxSecretScanBytes {
+		return "", "", fmt.Errorf("dosya 32 MB tarama sınırını aşıyor; taranamadı")
+	}
+	f, err := os.Open(fullPath)
+	if err != nil {
+		return "", "", err
+	}
+	defer f.Close()
+
+	const (
+		chunkSize   = 64 * 1024
+		overlapSize = 256
+	)
+	buf := make([]byte, chunkSize)
+	var tail []byte
+	var totalRead int64
+	for {
+		n, readErr := f.Read(buf)
+		if n > 0 {
+			totalRead += int64(n)
+			if totalRead > maxSecretScanBytes {
+				return "", "", fmt.Errorf("dosya 32 MB tarama sınırını aşıyor; taranamadı")
+			}
+			window := make([]byte, len(tail)+n)
+			copy(window, tail)
+			copy(window[len(tail):], buf[:n])
+			contentStr := string(window)
+			for _, pat := range contentPatterns {
+				if strings.Contains(contentStr, pat) {
+					return pat, homeLeak, nil
+				}
+			}
+			if tokPat := matchSecretToken(contentStr); tokPat != "" {
+				return tokPat, homeLeak, nil
+			}
+			if userHomeRe != nil && homeLeak == "" {
+				if loc := userHomeRe.FindString(contentStr); loc != "" {
+					homeLeak = loc
+				}
+			}
+			if len(window) > overlapSize {
+				tail = append(tail[:0], window[len(window)-overlapSize:]...)
+			} else {
+				tail = append(tail[:0], window...)
+			}
+		}
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			return "", "", readErr
+		}
+	}
+	return "", homeLeak, nil
 }
 
 // LoadGuardConfig reads .gitarc or .gitarc.json from repoPath or returns DefaultGuardConfig.
@@ -168,27 +346,138 @@ func SafeRepoPath(repoPath, relPath string) (string, error) {
 	return full, nil
 }
 
-// CheckFileContentForSecrets inspects file content for sensitive private key headers.
-func CheckFileContentForSecrets(repoPath, relPath string, contentPatterns []string) (bool, string) {
+// CheckFileContentForSecretsStrict inspects the full file content (streaming, up to 32 MB)
+// for sensitive private key headers and common API token formats, returning scan errors instead of swallowing them.
+func CheckFileContentForSecretsStrict(repoPath, relPath string, contentPatterns []string) (bool, string, error) {
 	fullPath, err := SafeRepoPath(repoPath, relPath)
 	if err != nil {
-		return false, ""
+		return false, "", err
 	}
-	data, err := os.ReadFile(fullPath)
+	secretPat, _, err := scanFileContentStream(fullPath, contentPatterns, nil)
+	if err != nil {
+		return false, "", err
+	}
+	if secretPat != "" {
+		return true, secretPat, nil
+	}
+	return false, "", nil
+}
+
+// CheckFileContentForSecrets inspects file content for sensitive private key headers and API tokens.
+func CheckFileContentForSecrets(repoPath, relPath string, contentPatterns []string) (bool, string) {
+	hasSec, pat, err := CheckFileContentForSecretsStrict(repoPath, relPath, contentPatterns)
 	if err != nil {
 		return false, ""
 	}
-	// Limit content scan to first 512KB for performance
-	if len(data) > 512*1024 {
-		data = data[:512*1024]
-	}
-	contentStr := string(data)
-	for _, pat := range contentPatterns {
-		if strings.Contains(contentStr, pat) {
-			return true, pat
+	return hasSec, pat
+}
+
+// ScanPathsForSecrets runs the exact same secret path/content/token rules used by the commit shield,
+// plus user home path leak checks, and never silently reports missing/unreadable/directory paths as clean.
+func ScanPathsForSecrets(repoPath string, liveMode bool, paths []string, cfg GuardConfig) SecretScanResult {
+	var res SecretScanResult
+	for _, rawPath := range paths {
+		raw := strings.TrimSpace(rawPath)
+		norm := normalizeRelRepoPath(raw)
+		if raw == "" || norm == "" || norm == "." || norm == ".." || strings.HasSuffix(raw, "/") || strings.HasSuffix(raw, "\\") {
+			res.Findings = append(res.Findings, SecretFinding{
+				Path:    rawPath,
+				Pattern: "directory-unscanned",
+				Reason:  "Klasör yolu doğrudan taranamaz; tekil dosya yolları verilmelidir (temiz sayılmaz).",
+			})
+			continue
 		}
+
+		if liveMode && repoPath != "" {
+			fullPath, pathErr := SafeRepoPath(repoPath, raw)
+			if pathErr != nil {
+				res.Findings = append(res.Findings, SecretFinding{
+					Path:    rawPath,
+					Pattern: "path-traversal",
+					Reason:  "GÜVENLİK ENGELİ: Depo dışındaki dosya yolları taranamaz.",
+				})
+				continue
+			}
+			if isSec, pat := IsSecretPath(norm, cfg.SecretPatterns); isSec {
+				res.Findings = append(res.Findings, SecretFinding{
+					Path:    rawPath,
+					Pattern: pat,
+					Reason:  fmt.Sprintf("Gizli/korumalı dosya deseni eşleşti (%s); repoya eklenmemelidir.", pat),
+				})
+			}
+			st, lstatErr := os.Lstat(fullPath)
+			if lstatErr != nil {
+				if errors.Is(lstatErr, os.ErrNotExist) {
+					res.Findings = append(res.Findings, SecretFinding{
+						Path:    rawPath,
+						Pattern: "missing-file",
+						Reason:  "Dosya bulunamadı; taranamadı (temiz sayılmaz).",
+					})
+				} else {
+					res.Findings = append(res.Findings, SecretFinding{
+						Path:    rawPath,
+						Pattern: "unreadable-file",
+						Reason:  fmt.Sprintf("Dosya bilgisi okunamadı (%v); taranamadı (temiz sayılmaz).", lstatErr),
+					})
+				}
+				continue
+			}
+			if st.IsDir() {
+				res.Findings = append(res.Findings, SecretFinding{
+					Path:    rawPath,
+					Pattern: "directory-unscanned",
+					Reason:  "Klasör yolu doğrudan taranamaz; tekil dosya yolları verilmelidir (temiz sayılmaz).",
+				})
+				continue
+			}
+			if st.Mode()&os.ModeSymlink != 0 {
+				if targetSt, statErr := os.Stat(fullPath); statErr == nil && targetSt.IsDir() {
+					res.Findings = append(res.Findings, SecretFinding{
+						Path:    rawPath,
+						Pattern: "directory-unscanned",
+						Reason:  "Klasör yolu doğrudan taranamaz; tekil dosya yolları verilmelidir (temiz sayılmaz).",
+					})
+					continue
+				}
+			}
+			secretPat, homeLeak, scanErr := scanFileContentStream(fullPath, cfg.ContentPatterns, userHomeLeakRe)
+			if scanErr != nil {
+				res.Findings = append(res.Findings, SecretFinding{
+					Path:    rawPath,
+					Pattern: "unreadable-file",
+					Reason:  fmt.Sprintf("Dosya taranamadı (%v); temiz sayılmaz.", scanErr),
+				})
+				continue
+			}
+			res.Scanned++
+			if secretPat != "" {
+				res.Findings = append(res.Findings, SecretFinding{
+					Path:    rawPath,
+					Pattern: secretPat,
+					Reason:  "Dosya içeriğinde gizli anahtar veya token tespit edildi!",
+				})
+			}
+			if homeLeak != "" {
+				res.Findings = append(res.Findings, SecretFinding{
+					Path:    rawPath,
+					Pattern: "User Home Path Leak",
+					Reason:  fmt.Sprintf("Kişisel kullanıcı dosya yolu sızıntısı (%s). Kodda taşınabilir/göreceli yollar kullanılmalıdır.", homeLeak),
+				})
+			}
+			continue
+		}
+
+		// Simulation mode: check secret filename patterns without disk I/O.
+		if isSec, pat := IsSecretPath(norm, cfg.SecretPatterns); isSec {
+			res.Findings = append(res.Findings, SecretFinding{
+				Path:    rawPath,
+				Pattern: pat,
+				Reason:  fmt.Sprintf("Gizli/korumalı dosya deseni eşleşti (%s); repoya eklenmemelidir.", pat),
+			})
+		}
+		res.Scanned++
 	}
-	return false, ""
+	return res
 }
 
 // StageSafeFiles stages only safe, non-ignored, non-secret files using explicit "git add -- <file>".
@@ -196,7 +485,7 @@ func CheckFileContentForSecrets(repoPath, relPath string, contentPatterns []stri
 func StageSafeFiles(ctx context.Context, repoPath string, requestedFiles []string, cfg GuardConfig) ([]string, error) {
 	candidates := requestedFiles
 	if len(candidates) == 0 {
-		statusOut, _, err := runCmd(ctx, repoPath, "git", "status", "--porcelain")
+		statusOut, _, err := runCmd(ctx, repoPath, "git", "status", "--porcelain", "-uall")
 		if err != nil {
 			return nil, fmt.Errorf("git status okunamadı: %v", err)
 		}
@@ -212,7 +501,7 @@ func StageSafeFiles(ctx context.Context, repoPath string, requestedFiles []strin
 	stagedDeleted := map[string]bool{}
 	if delOut, _, err := runCmd(ctx, repoPath, "git", "diff", "--cached", "--name-only", "--diff-filter=D"); err == nil {
 		for _, line := range strings.Split(delOut, "\n") {
-			p := strings.TrimPrefix(filepath.ToSlash(filepath.Clean(strings.TrimSpace(line))), "./")
+			p := normalizeRelRepoPath(line)
 			if p != "" && p != "." {
 				stagedDeleted[p] = true
 			}
@@ -221,15 +510,19 @@ func StageSafeFiles(ctx context.Context, repoPath string, requestedFiles []strin
 
 	var safeFiles []string
 	var keptDeletions int
-	for _, f := range candidates {
-		f = filepath.ToSlash(filepath.Clean(f))
-		f = strings.TrimPrefix(f, "./")
-		if f == "" {
-			continue
-		}
-		if stagedDeleted[f] {
+	for _, rawFile := range candidates {
+		norm := normalizeRelRepoPath(rawFile)
+		if norm != "" && norm != "." && stagedDeleted[norm] {
+			if _, pathErr := SafeRepoPath(repoPath, rawFile); pathErr != nil {
+				return nil, fmt.Errorf("GÜVENLİK ENGELİ: %v", pathErr)
+			}
 			keptDeletions++
 			continue
+		}
+
+		f, _, deletedTracked, pathErr := ValidateExplicitRepoFilePath(ctx, repoPath, rawFile)
+		if pathErr != nil {
+			return nil, pathErr
 		}
 
 		// 1. Check if git ignores this file (e.g. via .gitignore)
@@ -247,9 +540,15 @@ func StageSafeFiles(ctx context.Context, repoPath string, requestedFiles []strin
 			return nil, fmt.Errorf("GÜVENLİK ENGELİ: Gizli/korumalı dosya tespit edildi: '%s' (eşleşen kural: %s). Commit durduruldu!", f, pat)
 		}
 
-		// 3. Secret content check
-		if hasSecret, pat := CheckFileContentForSecrets(repoPath, f, cfg.ContentPatterns); hasSecret {
-			return nil, fmt.Errorf("GÜVENLİK ENGELİ: '%s' dosyası içinde özel anahtar içeriği (%s) tespit edildi. Commit engellendi!", f, pat)
+		// 3. Secret content check (for existing files on disk)
+		if !deletedTracked {
+			hasSecret, pat, scanErr := CheckFileContentForSecretsStrict(repoPath, f, cfg.ContentPatterns)
+			if scanErr != nil {
+				return nil, fmt.Errorf("GÜVENLİK ENGELİ: '%s' dosyası taranamadı (%v). Commit durduruldu!", f, scanErr)
+			}
+			if hasSecret {
+				return nil, fmt.Errorf("GÜVENLİK ENGELİ: '%s' dosyası içinde özel anahtar veya token (%s) tespit edildi. Commit engellendi!", f, pat)
+			}
 		}
 
 		safeFiles = append(safeFiles, f)

@@ -7,6 +7,18 @@ import { buildCIFailurePrompt } from './dock.js';
 
 const view = { version: '', action: '', channel: '', plan: null, seq: 0, onApply: null, running: null, progress: null, lastResult: null, watchTimer: null };
 
+export function resetReleaseState() {
+  if (view.watchTimer) {
+    clearInterval(view.watchTimer);
+    view.watchTimer = null;
+  }
+  view.running = null;
+  view.progress = null;
+  view.lastResult = null;
+  view.plan = null;
+  view.seq++;
+}
+
 export function canApplyRelease(plan) {
   return Boolean(plan && plan.ready && plan.fingerprint);
 }

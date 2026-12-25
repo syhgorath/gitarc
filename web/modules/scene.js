@@ -528,6 +528,13 @@ function renderPassiveRailsAndLinks(snap, bounds, nodes, callbacks) {
       ev.stopPropagation();
       if (callbacks.onSetBaseBranch) callbacks.onSetBaseBranch(tr.name);
     });
+    labelG.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (callbacks.onSetBaseBranch) callbacks.onSetBaseBranch(tr.name);
+      }
+    });
     g.appendChild(labelG);
 
     const pNodes = tr.nodes || [];

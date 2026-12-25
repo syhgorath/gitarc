@@ -3,7 +3,6 @@ package gitengine
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -277,17 +276,9 @@ func scriptInCommit(ctx context.Context, repoPath, sha, scriptRel string) bool {
 
 // addChannelWorktree: kanal ucunda (detached) izole bir çalışma klasörü açar; temizleyici ile birlikte döner.
 func addChannelWorktree(ctx context.Context, repoPath, sha string) (dir string, cleanup func(), err error) {
-	dir, err = os.MkdirTemp("", "gitarc-release-channel-*")
+	dir, cleanup, err = openTempWorktree(ctx, repoPath, "gitarc-release-channel-*", sha, "")
 	if err != nil {
-		return "", nil, err
-	}
-	if out, _, werr := runCmd(ctx, repoPath, "git", "worktree", "add", "--detach", dir, sha); werr != nil {
-		_ = os.RemoveAll(dir)
-		return "", nil, fmt.Errorf("kanal ucu için izole çalışma klasörü açılamadı: %s", strings.TrimSpace(out))
-	}
-	cleanup = func() {
-		_, _, _ = runCmd(context.Background(), repoPath, "git", "worktree", "remove", "--force", dir)
-		_ = os.RemoveAll(dir)
+		return "", nil, fmt.Errorf("kanal ucu için izole çalışma klasörü açılamadı: %v", err)
 	}
 	return dir, cleanup, nil
 }
