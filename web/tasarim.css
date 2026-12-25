@@ -4600,6 +4600,21 @@ body.no-project .loading-hint {
 .rel-raw-details { margin-top: 6px; }
 .rel-raw-details summary { font-size: 10.5px; color: var(--muted); cursor: pointer; }
 .rel-output { margin: 4px 0 0; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--surface); color: var(--text-2); font-size: 10.5px; max-height: 120px; overflow: auto; white-space: pre-wrap; }
+.rel-setup-details { border: 1px dashed var(--border); border-radius: var(--radius-sm); background: var(--surface); padding: 6px 9px; }
+.rel-setup-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; cursor: pointer; list-style: none; user-select: none; font-size: 11.5px; font-weight: 600; color: var(--text); }
+.rel-setup-summary::-webkit-details-marker { display: none; }
+.rel-setup-sum-left { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rel-setup-body { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.rel-setup-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rel-setup-files { display: flex; flex-direction: column; gap: 5px; }
+.rel-setup-file { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); padding: 6px 8px; }
+.rel-setup-file-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; }
+.rel-setup-file-summary { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+.rel-setup-file-pre { margin-top: 5px; }
+.rel-setup-file-pre summary { font-size: 10.5px; color: var(--muted); cursor: pointer; }
+.rel-setup-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.rel-setup-prompt-details summary { font-size: 10.5px; color: var(--muted); cursor: pointer; }
+.rel-setup-prompt { margin: 4px 0 0; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--bg); border: 1px solid var(--border); color: var(--text-2); font-size: 10.5px; max-height: 160px; overflow: auto; white-space: pre-wrap; }
 
 /* Hata Radarı: işlem hatası kartları (günlükteki hatalar) */
 .radar-card.action-failure .rc-count { font-family: var(--mono); font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--warn-border); color: var(--warn); background: var(--warn-weak); }

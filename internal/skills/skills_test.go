@@ -15,8 +15,10 @@ func TestEmbeddedSkillsHaveNameDescriptionAndContent(t *testing.T) {
 			t.Fatalf("Get(%q) tutarsız", s.Name)
 		}
 	}
-	if _, ok := Get("ci-fix"); !ok {
-		t.Fatal("ci-fix gömülü olmalı")
+	for _, name := range []string{"ci-fix", "release-setup"} {
+		if _, ok := Get(name); !ok {
+			t.Fatalf("%s gömülü olmalı", name)
+		}
 	}
 }
 

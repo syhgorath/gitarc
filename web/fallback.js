@@ -1075,6 +1075,110 @@
         sim.releaseConfig = { ...(config || {}) };
         return this.releasePlan('', 'run_script');
       },
+      releaseSetupPlan(stack, style) {
+        const detectedStack = 'go';
+        const normStack = ['go', 'node', 'python', 'rust', 'generic'].includes(String(stack || '').toLowerCase())
+          ? String(stack).toLowerCase()
+          : detectedStack;
+        const normStyle = String(style || '').toLowerCase() === 'custom_script' ? 'custom_script' : 'tag_workflow';
+        const repoName = sim.repo.name || 'demo-repo';
+        const defaultBranch = sim.repo.defaultBranch || 'main';
+        const latestTag = `v${sim.repo.appVersion || '0.10.0'}`;
+        const hasConfig = Boolean(sim.releaseConfig && (sim.releaseConfig.mode || sim.releaseConfig.script));
+        const cfgObj = normStyle === 'custom_script'
+          ? {
+            mode: 'run_script',
+            script: './scripts/create-release.sh',
+            changelog: 'CHANGELOG.md',
+            preCheck: normStack === 'go' ? 'go vet ./... && go test -race ./...' : '',
+            params: [{ key: 'DRY_RUN', label: 'Dry-Run (push/yayın yapmadan test et)', type: 'boolean', default: 'true' }],
+          }
+          : {
+            mode: 'tag_release',
+            changelog: 'CHANGELOG.md',
+            preCheck: normStack === 'go' ? 'go vet ./... && go test -race ./...' : '',
+          };
+        const files = [
+          hasConfig
+            ? { path: '.gitarc.json', action: 'keep', summary: `Mevcut release ayarı korunuyor (mode=${sim.releaseConfig.mode || ''}).` }
+            : { path: '.gitarc.json', action: 'create', summary: 'GitArc Release Stüdyosu yapılandırması oluşturulur.', content: `${JSON.stringify({ release: cfgObj }, null, 2)}\n` },
+          { path: 'CHANGELOG.md', action: 'create', summary: 'Keep a Changelog biçiminde ## [Yayımlanmamış] başlığı oluşturulur.', content: '# Changelog\n\n## [Yayımlanmamış]\n\n- İlk sürüm hazırlığı.\n' },
+          normStyle === 'custom_script'
+            ? {
+              path: 'scripts/create-release.sh',
+              action: 'create',
+              executable: true,
+              summary: `${normStack} için ::step:: ve DRY_RUN destekli yayın betiği oluşturulur (chmod +x).`,
+              content: '#!/bin/sh\nset -eu\nVERSION="${GITARC_RELEASE_VERSION:-${1:-}}"\necho "::step::Version ${VERSION} verified"\n',
+            }
+            : {
+              path: '.github/workflows/release.yml',
+              action: 'create',
+              summary: `${normStack} için v*.*.* etiketinde taslak GitHub Release oluşturan workflow.`,
+              content: 'name: Release\non:\n  push:\n    tags:\n      - \'v*.*.*\'\npermissions:\n  contents: write\n',
+            },
+        ];
+        const writable = files.filter((f) => f.action === 'create' || f.action === 'update').length;
+        const aiPrompt = [
+          'Bu depoyu GitArc Release Stüdyosu ile uyumlu hale getir.',
+          '',
+          `Depo: ${repoName}`,
+          `Varsayılan dal: ${defaultBranch}`,
+          `Teknoloji: ${normStack}`,
+          `Kurulum tipi: ${normStyle}`,
+          `Son sürüm etiketi: ${latestTag}`,
+          '',
+          'Sözleşme: tag_release (.github/workflows/release.yml + CHANGELOG.md) veya run_script (.gitarc.json + GITARC_RELEASE_VERSION / GITARC_RELEASE_NOTES / ::step:: / DRY_RUN).',
+          'Betik konumu: yeni betik oluşturacaksan scripts/create-release.sh altına koy; depoda zaten bir release betiği varsa yerini değiştirmeden .gitarc.json içindeki release.script ile bağla.',
+        ].join('\n');
+        const ready = writable > 0;
+        const fp = ready ? `offline-setup-${normStack}-${normStyle}-${hasConfig ? '1' : '0'}` : '';
+        return {
+          mode: 'offline',
+          repoName,
+          defaultBranch,
+          detectedStack,
+          stack: normStack,
+          style: normStyle,
+          hasConfig,
+          hasChangelog: false,
+          hasReleaseWorkflow: false,
+          hasReleaseScript: false,
+          existingWorkflows: [],
+          discoveredScripts: ['./scripts/create-release.sh'],
+          latestTag,
+          files,
+          aiPrompt,
+          ready,
+          blockers: [],
+          fingerprint: fp,
+        };
+      },
+      applyReleaseSetup(stack, style, confirm) {
+        const plan = this.releaseSetupPlan(stack, style);
+        if (!plan.ready) throw new Error('tüm şablon dosyaları zaten mevcut; üzerine yazılmadı');
+        if (!confirm || confirm !== plan.fingerprint) throw new Error('kurulum planı değişti veya onaylanmadı; yeniden önizleyin');
+        const writtenFiles = plan.files.filter((f) => f.action === 'create' || f.action === 'update').map((f) => f.path);
+        const skippedFiles = plan.files.filter((f) => f.action === 'keep').map((f) => f.path);
+        if (plan.style === 'custom_script') {
+          sim.releaseConfig = {
+            mode: 'run_script',
+            script: './scripts/create-release.sh',
+            changelog: 'CHANGELOG.md',
+            params: [{ key: 'DRY_RUN', label: 'Dry-Run (push/yayın yapmadan test et)', type: 'boolean', default: 'true' }],
+          };
+        } else {
+          sim.releaseConfig = { mode: 'tag_release', changelog: 'CHANGELOG.md', params: [] };
+        }
+        return {
+          ok: true,
+          writtenFiles,
+          skippedFiles,
+          message: `✓ Demo: ${writtenFiles.length} şablon dosyası simüle edildi (${writtenFiles.join(', ')})`,
+          plan: this.releasePlan('', ''),
+          snapshot: recompute(),
+        };
+      },
       applyRelease(version, action, notes, confirm, params, channel) {
         const plan = this.releasePlan(version, action, channel);
         if (!plan.ready) throw new Error(`release uygulanamaz: ${plan.blockers.join('; ')}`);

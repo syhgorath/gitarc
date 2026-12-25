@@ -914,7 +914,7 @@ func mcpServerInstructions() string {
 - 4 Adımlı Canlı Release Takibi: Release PR -> main CI -> Tag Actions -> Yayın/Hazır durumu (repo.mainCI, repo.latestRelease).
 - Release Planı ve Yayını: gitarc_release_plan (salt okunur; kanallar main/beta/staging, önerilen sürüm, engeller, fingerprint) ve gitarc_release_apply (varsayılan KAPALI: GITARC_MCP_ALLOW_RELEASE=1 + plan fingerprint'i). Kararlı kanal düz sürüm, diğer kanallar ön-sürüm (v1.2.3-beta.1) üretir.
 - Hızlı Birleştirme (Fast Merge): gitarc_fast_merge_plan (salt okunur; yalnız zorunlu kontrolleri denetler) ve gitarc_fast_merge_run (varsayılan KAPALI: GITARC_MCP_ALLOW_FAST_MERGE=1 + plan fingerprint'i; dal güncellemez, CI beklemez, ilk 409/422'de durur).
-- MCP Prompts (Yerleşik Skill'ler): prompts/list ve prompts/get ile ci-fix ve gitarc-workflow talimatları tüm AI araçlarına (Claude, Gemini, Cursor, Codex) kurulum gerektirmeden sunulur.
+- MCP Prompts (Yerleşik Skill'ler): prompts/list ve prompts/get ile ci-fix, release-setup ve gitarc-workflow talimatları tüm AI araçlarına (Claude, Gemini, Cursor, Codex) kurulum gerektirmeden sunulur.
 - Güvenlik Kapıları: Uzağa yazan araçlar varsayılan KAPALI (GITARC_MCP_ALLOW_* gerekir) ve parmak izi onayı zorunludur. Güncel özellik ve kapı listesi için gitarc_capabilities çağırın.`)
 }
 

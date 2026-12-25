@@ -5,7 +5,11 @@ import { esc, showToast, runWithBtnBusy, appConfirm } from './utils.js';
 import { t, getLang } from './i18n.js';
 import { buildCIFailurePrompt } from './dock.js';
 
-const view = { version: '', action: '', channel: '', plan: null, seq: 0, onApply: null, running: null, progress: null, lastResult: null, watchTimer: null };
+const view = {
+  version: '', action: '', channel: '', plan: null, seq: 0, onApply: null,
+  running: null, progress: null, lastResult: null, watchTimer: null,
+  setupPlan: null, setupStack: '', setupStyle: 'tag_workflow', setupOpen: null, setupSeq: 0,
+};
 
 export function resetReleaseState() {
   if (view.watchTimer) {
@@ -16,7 +20,33 @@ export function resetReleaseState() {
   view.progress = null;
   view.lastResult = null;
   view.plan = null;
+  view.setupPlan = null;
+  view.setupStack = '';
+  view.setupStyle = 'tag_workflow';
+  view.setupOpen = null;
+  view.setupSeq++;
   view.seq++;
+}
+
+/** Saf: proje henüz hiç Release yapılandırması (`.gitarc.json`, release workflow veya betik) taşımıyorsa kurulum sihirbazı açık gelir. */
+export function shouldAutoExpandReleaseSetup(setupPlan) {
+  return Boolean(setupPlan && !setupPlan.hasConfig && !setupPlan.hasReleaseWorkflow && !setupPlan.hasReleaseScript);
+}
+
+/** Saf: kurulum sihirbazı uygulama düğmesinin durumu. */
+export function releaseSetupApplyModel(setupPlan) {
+  const files = Array.isArray(setupPlan?.files) ? setupPlan.files : [];
+  const writableCount = files.filter((f) => f.action === 'create' || f.action === 'update').length;
+  const allPresent = Boolean(setupPlan && writableCount === 0 && (setupPlan.blockers || []).length === 0);
+  const enabled = Boolean(setupPlan && setupPlan.ready && setupPlan.fingerprint && writableCount > 0);
+  return { enabled, writableCount, allPresent };
+}
+
+/** Saf: kurulum önizlemesindeki dosya eylem rozeti. */
+export function releaseSetupFileBadge(action) {
+  if (action === 'create') return { label: t('rel.setup.file.create'), tone: 'ok' };
+  if (action === 'update') return { label: t('rel.setup.file.update'), tone: 'warn' };
+  return { label: t('rel.setup.file.keep'), tone: '' };
 }
 
 export function canApplyRelease(plan) {
@@ -139,6 +169,176 @@ async function applyCall(version, action, notes, confirm, params, channel = '') 
     return window.LocalFallbackEngine.applyRelease(version, action, notes, confirm, params, channel);
   }
   return apiCall('/api/release/apply', 'POST', { version, action, notes, confirm, params, channel });
+}
+
+async function setupPlanCall(stack, style) {
+  if (state.offlineMode && window.LocalFallbackEngine?.releaseSetupPlan) {
+    return window.LocalFallbackEngine.releaseSetupPlan(stack, style);
+  }
+  return apiCall('/api/release/setup/plan', 'POST', { stack, style });
+}
+
+async function setupApplyCall(stack, style, confirm) {
+  if (state.offlineMode && window.LocalFallbackEngine?.applyReleaseSetup) {
+    return window.LocalFallbackEngine.applyReleaseSetup(stack, style, confirm);
+  }
+  return apiCall('/api/release/setup/apply', 'POST', { stack, style, confirm });
+}
+
+function renderReleaseSetupHtml(sp) {
+  if (!sp) return '';
+  const needsSetup = shouldAutoExpandReleaseSetup(sp);
+  const open = view.setupOpen === null ? needsSetup : Boolean(view.setupOpen);
+  const model = releaseSetupApplyModel(sp);
+  const badgeCls = needsSetup ? 'warn' : 'ok';
+  const badgeText = needsSetup ? t('rel.setup.badge.needed') : t('rel.setup.badge.ready');
+  const stackOpts = [
+    ['go', 'Go'],
+    ['node', 'Node.js'],
+    ['python', 'Python'],
+    ['rust', 'Rust'],
+    ['generic', t('rel.setup.stack.generic')],
+  ].map(([val, lbl]) => `<option value="${val}" ${sp.stack === val ? 'selected' : ''}>${esc(lbl)}</option>`).join('');
+  const styleOpts = [
+    ['tag_workflow', t('rel.setup.style.tag')],
+    ['custom_script', t('rel.setup.style.script')],
+  ].map(([val, lbl]) => `<option value="${val}" ${sp.style === val ? 'selected' : ''}>${esc(lbl)}</option>`).join('');
+  const filesHtml = (sp.files || []).map((f) => {
+    const b = releaseSetupFileBadge(f.action);
+    const preview = f.content
+      ? `<details class="rel-setup-file-pre"><summary>${esc(t('rel.setup.preview'))}</summary><pre class="rel-output mono">${esc(f.content)}</pre></details>`
+      : '';
+    return `<div class="rel-setup-file">
+      <div class="rel-setup-file-head">
+        <code class="mono">${esc(f.path)}</code>
+        <span class="chip ${b.tone} sm">${esc(b.label)}</span>
+      </div>
+      <div class="rel-setup-file-summary">${esc(f.summary || '')}</div>
+      ${preview}
+    </div>`;
+  }).join('');
+  const blockersHtml = (sp.blockers || []).length
+    ? `<div class="rel-box danger"><ul>${sp.blockers.map((b) => `<li>${esc(b)}</li>`).join('')}</ul></div>`
+    : '';
+  const hintHtml = model.allPresent
+    ? `<div class="rel-hint">${esc(t('rel.setup.allPresent'))}</div>`
+    : '';
+  return `
+    <details class="rel-setup-details" id="rel-setup-details"${open ? ' open' : ''}>
+      <summary class="rel-setup-summary">
+        <span class="rel-setup-sum-left">
+          <span>${esc(t('rel.setup.title'))}</span>
+          <span class="chip ${badgeCls} sm">${esc(badgeText)}</span>
+        </span>
+        <button type="button" class="btn ghost sm" id="rel-setup-copy-quick">${esc(t('rel.setup.copyQuick'))}</button>
+      </summary>
+      <div class="rel-setup-body">
+        <div class="rel-setup-controls">
+          <label class="rel-inline-field">
+            <span class="rel-field-lbl">${esc(t('rel.setup.stack'))}</span>
+            <select id="rel-setup-stack" class="select-control sm">${stackOpts}</select>
+          </label>
+          <label class="rel-inline-field">
+            <span class="rel-field-lbl">${esc(t('rel.setup.style'))}</span>
+            <select id="rel-setup-style" class="select-control sm">${styleOpts}</select>
+          </label>
+        </div>
+        <div class="rel-setup-files">${filesHtml}</div>
+        ${blockersHtml}
+        ${hintHtml}
+        <div class="rel-setup-actions">
+          <button type="button" class="btn primary sm" id="rel-setup-apply-btn" ${model.enabled ? '' : 'disabled'}>${esc(t('rel.setup.apply'))}</button>
+          <button type="button" class="btn ghost sm" id="rel-setup-copy-prompt-btn">${esc(t('rel.setup.copyPrompt'))}</button>
+        </div>
+        <details class="rel-setup-prompt-details">
+          <summary>${esc(t('rel.setup.promptPreview'))}</summary>
+          <pre class="rel-setup-prompt mono">${esc(sp.aiPrompt || '')}</pre>
+        </details>
+      </div>
+    </details>
+  `;
+}
+
+async function copySetupPrompt(sp) {
+  if (!sp || !sp.aiPrompt) return;
+  try {
+    await navigator.clipboard.writeText(sp.aiPrompt);
+    showToast(t('rel.setup.copied'), 'ok');
+  } catch {
+    showToast(t('rel.setup.copyFail'), 'warn');
+  }
+}
+
+function wireReleaseSetupEvents(slot) {
+  if (!slot) return;
+  const det = slot.querySelector('#rel-setup-details');
+  det?.addEventListener('toggle', () => {
+    view.setupOpen = det.open;
+  });
+  slot.querySelector('#rel-setup-copy-quick')?.addEventListener('click', (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    copySetupPrompt(view.setupPlan);
+  });
+  slot.querySelector('#rel-setup-copy-prompt-btn')?.addEventListener('click', () => {
+    copySetupPrompt(view.setupPlan);
+  });
+  slot.querySelector('#rel-setup-stack')?.addEventListener('change', (ev) => {
+    view.setupStack = ev.currentTarget.value || '';
+    refreshReleaseSetup();
+  });
+  slot.querySelector('#rel-setup-style')?.addEventListener('change', (ev) => {
+    view.setupStyle = ev.currentTarget.value || 'tag_workflow';
+    refreshReleaseSetup();
+  });
+  slot.querySelector('#rel-setup-apply-btn')?.addEventListener('click', async (ev) => {
+    const sp = view.setupPlan;
+    const model = releaseSetupApplyModel(sp);
+    if (!model.enabled) return;
+    const toWrite = (sp.files || []).filter((f) => f.action === 'create' || f.action === 'update').map((f) => f.path);
+    const ok = await appConfirm(`${t('rel.setup.confirmIntro')}\n\n• ${toWrite.join('\n• ')}`, {
+      title: t('rel.setup.confirmTitle'),
+      okLabel: t('rel.setup.confirmOk'),
+    });
+    if (!ok) return;
+    const btn = ev.currentTarget;
+    await runWithBtnBusy(btn, t('rel.setup.applying'), async () => {
+      try {
+        const res = await setupApplyCall(sp.stack, sp.style, sp.fingerprint);
+        if (res.snapshot && view.onApply) view.onApply(res.snapshot);
+        showToast(res.message || '✓ Release setup completed', 'ok');
+        if (res.plan) {
+          view.plan = res.plan;
+          view.action = res.plan.action || view.action;
+        }
+        view.setupOpen = false;
+        await Promise.all([refreshReleasePlan(), refreshReleaseSetup()]);
+      } catch (err) {
+        showToast(err.message, 'danger');
+      }
+    });
+  });
+}
+
+function paintReleaseSetupSlot() {
+  const slot = document.getElementById('rel-setup-slot');
+  if (!slot) return;
+  slot.innerHTML = renderReleaseSetupHtml(view.setupPlan);
+  wireReleaseSetupEvents(slot);
+}
+
+export async function refreshReleaseSetup() {
+  const mySeq = ++view.setupSeq;
+  try {
+    const sp = await setupPlanCall(view.setupStack, view.setupStyle);
+    if (mySeq !== view.setupSeq) return;
+    view.setupPlan = sp;
+    if (!view.setupStack && sp?.stack) view.setupStack = sp.stack;
+    if (sp?.style) view.setupStyle = sp.style;
+    paintReleaseSetupSlot();
+  } catch {
+    // kurulum önerisi ana Release akışını asla engellemez
+  }
 }
 
 function renderChannelPicker(plan) {
@@ -438,6 +638,7 @@ function renderPlan(plan) {
       <div class="rel-steps-inline mono">${esc((plan.steps || []).join(' · '))}</div>
       <button type="button" class="btn emerald sm" id="rel-apply-btn" ${releaseApplyEnabled(plan, view.running) ? '' : 'disabled'}>${esc(view.running ? t('rel.running') : releaseActionLabel(plan))}</button>
     </div>
+    <div id="rel-setup-slot"></div>
     <div id="rel-result" class="rel-result" hidden></div>
   `;
 
@@ -497,6 +698,7 @@ function renderPlan(plan) {
   const applyBtn = host.querySelector('#rel-apply-btn');
   applyBtn?.addEventListener('click', () => applyShownRelease(applyBtn));
   wireLiveBannerEvents(host.querySelector('#rel-live-banner-slot'));
+  paintReleaseSetupSlot();
   repaintResultBox();
 }
 
@@ -787,9 +989,14 @@ export function openReleaseModal(onApply) {
   view.action = '';
   view.channel = '';
   view.plan = null;
+  view.setupPlan = null;
+  view.setupStack = '';
+  view.setupStyle = 'tag_workflow';
+  view.setupOpen = null;
   el['release-modal'].hidden = false;
   renderPlan(null);
   refreshReleasePlan();
+  refreshReleaseSetup();
   resumeRunningRelease(); // modal kapatılıp açıldıysa süren release kaldığı yerden görünür, düğme kilitli kalır
 }
 

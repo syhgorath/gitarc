@@ -208,6 +208,41 @@ func (a *App) handleReleaseProgress(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, a.mgr.ReleaseProgress())
 }
 
+// handleReleaseSetupPlan: aktif repo için salt okunur Release kurulum planı (şablon dosyaları + AI promptu).
+func (a *App) handleReleaseSetupPlan(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Stack string `json:"stack"`
+		Style string `json:"style"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	plan, err := a.mgr.ReleaseSetupPlan(req.Stack, req.Style)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, plan)
+}
+
+// handleReleaseSetupApply: parmak iziyle doğrulanan Release şablon dosyalarını oluşturur/günceller.
+func (a *App) handleReleaseSetupApply(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Stack   string `json:"stack"`
+		Style   string `json:"style"`
+		Confirm string `json:"confirm"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	res, err := a.mgr.ApplyReleaseSetup(req.Stack, req.Style, req.Confirm)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
 func (a *App) handleCreateChannel(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name string `json:"name"`

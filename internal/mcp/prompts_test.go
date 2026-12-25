@@ -38,7 +38,7 @@ func TestMCPPromptsListAndGetI18nFix(t *testing.T) {
 	for _, p := range list.Result.Prompts {
 		names[p.Name] = true
 	}
-	for _, want := range []string{"gitarc-workflow", "ci-fix", i18nFixPromptName} {
+	for _, want := range []string{"gitarc-workflow", "ci-fix", "release-setup", i18nFixPromptName} {
 		if !names[want] {
 			t.Errorf("prompts/list içinde %q yok: %v", want, names)
 		}

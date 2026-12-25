@@ -175,6 +175,7 @@ GitArc, son kullanıcının Git iç işleyişini veya sırasını ezberlemek zor
 - **Tamamlanan `QueueRun` Geçici `b.PR == nil` Düzeltmesi:** `queueStepPlanWithKnownPR` ve `lookupOpenPRNumberForBranch` ile `InvalidateGHCache` sonrası önbellek boşluğunda koşunun yanlışlıkla `"açık PR'ı yok"` diyerek kesilmesi giderildi.
 - **Tamamlanan Hızlı Birleştirme (Fast Merge):** MCP araçları (`gitarc_fast_merge_plan`, `gitarc_fast_merge_run`, `GITARC_MCP_ALLOW_FAST_MERGE=1`), HTTP API (`/api/queue/fast-merge/{plan,run}`), Kuyruk penceresi 3. sekmesi (`⚡ Hızlı Birleştir`), `fallback.js` eşliği, 7 kabul testi + `fast-merge.test.mjs` eklendi; MCP araç sayısı 25 → 27.
 
+- **Tamamlanan Release Kurulum Sihirbazı + AI Promptu + `release-setup` Skill'i:** `internal/gitengine/release_setup.go` (`POST /api/release/setup/{plan,apply}`), `internal/model/release_setup.go`, `internal/skills/data/release-setup/SKILL.md` (MCP `prompts/list`), Release Stüdyosu'nda teknoloji algılama + mevcut dosyaları ezmeden şablon üretimi + projeye özel AI kurulum promptu ve `fallback.js` eşliği eklendi.
 - **Tamamlanan Ortak Yardımcı Sadeleştirmesi (`git_ops.go`) + Linked-Worktree `git branch -f` Düzeltmesi:** Tekrar eden 4 çekirdek blok (`openTempWorktree`, `advanceLocalBranchSafe`, `createGitHubPR`, `classifyCheckStatus`) tek merkeze toplandı; canlıda yakalanan `sshpocket-ci-haftalik` (`fatal: cannot force update the branch '...' used by worktree`) hatası bağlı worktree kontrolüyle 4 çağrı noktasında birden çözüldü.
 
 ### P1 — Ürün Geliştirmeleri
