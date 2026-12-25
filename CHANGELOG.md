@@ -4,6 +4,8 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+## [0.10.19] - 2026-12-22
+
 ### Eklenenler
 - **Güncelleme denetimi artık seçilen kanala (Stable/Beta) göre çalışıyor:** önceden kanal yalnızca ekranda görünüyordu, "Yeni sürüm var mı?" ve `⬆ Güncelle` hep yalnızca kararlı sürüme bakıyordu; bu yüzden Beta seçili olsa da `v0.10.19-beta.1` önerilmiyordu. Beta kanalında kararlı sürüm ile beta güncelleme dosyasındaki (`latest-beta.json`) en yenisi seçilir (ön-sürüm sıralaması SemVer'e uygun: `0.10.19-beta.1` < `0.10.19`); kararlı kanal beta'ya hiç bakmaz. Kanal değişince eski kanalın "güncelleme var" bilgisi silinir ve yeni kanal hemen denetlenir; beta kuruluyken kararlıya geçince "geri sürüme düşülmez" nedeni yazılır; beta bilgisi okunamazsa bu söylenir (sessizce "güncel" denmez). `gitarc update` da seçili kanalı kullanır. Masaüstünde beta kurulabilirliği güncelleme dosyasındaki platform girdisine bakar (kurulumu Tauri yapar); çevrimdışı demoda denetim zaten "denetlenemez" der.
 - **Release Stüdyosu'na "Yeniden Kes" eklendi ve kesimden önce hangi commit'ten kesileceği gösteriliyor:** paketleri düşmüş TASLAK sürümde (örn. `v0.10.19-beta.1`) banner'daki ♻️ düğme tek onayla taslağı geri alır (Durdur & Sil ile aynı plan ve parmak izi) ve aynı sürümü kanalın güncel ucundan yeniden keser; geri alma yarıda kalırsa kesim başlamaz. Plan artık "Şu commit'ten kesilecek: sha · konu" satırını gösterir; kesilecek commit zaten başka bir sürüm etiketini taşıyorsa (eski commit'te kalmış çalışma klasöründen kesim) sürüm ENGELLENİR, çalışma klasörü hiçbir dalda değilse uyarılır. Yedek (çevrimdışı) motorda gerçek commit/etiket olmadığından bu denetim yalnızca canlı motordadır.
