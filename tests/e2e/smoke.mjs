@@ -368,6 +368,8 @@ try {
     await click('#queue-tab-publish');
     await expect(visible('#queue-pane-publish'), '① Publish sekmesi açılmadı');
     await expect(`document.querySelectorAll('#publish-body .publish-row').length >= 2 && !!document.querySelector('#publish-body .publish-go') && !document.querySelector('#publish-body .publish-go').disabled`, 'aday dallar ya da etkin "Yayınla" düğmesi yok');
+    await expect(`document.querySelector('input[name="publish-mode"][value="serial"]')?.checked === true && document.querySelectorAll('input[name="publish-mode"]').length === 3`, 'yayın kip seçenekleri eksik ya da varsayılan serial değil');
+    await click('input[name="publish-mode"][value="pr_only"]');
     // bir dalı çıkarınca plan yeniden hesaplanır (düğme metni dal sayısını söyler)
     await expect(`/2 (branch|dal)/i.test(document.querySelector('#publish-body .publish-go').textContent)`, 'düğme metni 2 dalı söylemiyor');
     await b.eval(`document.querySelector('#publish-body .publish-row input[type=checkbox]').click()`);

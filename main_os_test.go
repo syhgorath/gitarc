@@ -39,10 +39,11 @@ func stubBin(t *testing.T, name, script string) string {
 }
 
 type child struct {
-	cmd  *exec.Cmd
-	base string
-	out  *bufio.Reader
-	in   io.WriteCloser
+	cmd     *exec.Cmd
+	base    string
+	authURL string
+	out     *bufio.Reader
+	in      io.WriteCloser
 }
 
 // startGitArc re-executes the test binary as the real program (see TestMain).
@@ -72,9 +73,9 @@ func startGitArc(t *testing.T, args string, extraEnv ...string) *child {
 	return c
 }
 
-var readyRe = regexp.MustCompile(`http://(\S+?)/`)
+var readyRe = regexp.MustCompile(`(http://([^/\s]+))(/\S*)?`)
 
-// waitReady reads stdout until the "hazır" banner and records the base URL.
+// waitReady reads stdout until the "hazır" banner and records the base and auth URLs.
 func (c *child) waitReady(t *testing.T) {
 	t.Helper()
 	done := make(chan string, 1)
@@ -97,7 +98,12 @@ func (c *child) waitReady(t *testing.T) {
 		if m == nil {
 			t.Fatalf("no URL in banner %q", line)
 		}
-		c.base = "http://" + m[1]
+		c.base = m[1]
+		path := m[3]
+		if path == "" {
+			path = "/"
+		}
+		c.authURL = m[1] + path
 	case <-time.After(20 * time.Second):
 		t.Fatal("GitArc did not print its ready banner in time")
 	}
@@ -124,7 +130,11 @@ func (c *child) snapshot(t *testing.T) model.CockpitSnapshot {
 	t.Helper()
 	jar, _ := cookiejar.New(nil)
 	client := &http.Client{Jar: jar, Timeout: 15 * time.Second}
-	resp, err := client.Get(c.base + "/") // root issues the session cookie
+	authURL := c.authURL
+	if authURL == "" {
+		authURL = c.base + "/"
+	}
+	resp, err := client.Get(authURL) // root (or ?t=<token> in -team mode) issues the session cookie
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,6 +209,24 @@ func TestMainFallsBackToFreePortWhenAddressIsBusy(t *testing.T) {
 func TestMainTeamFlagEnablesTeamMode(t *testing.T) {
 	c := startGitArc(t, "-repo sim -open=false -team -addr 127.0.0.1:0")
 	c.waitReady(t)
+	if !strings.Contains(c.authURL, "?t=") {
+		t.Fatalf("-team ready banner must expose token URL, got %q", c.authURL)
+	}
+	unauthJar, _ := cookiejar.New(nil)
+	unauth := &http.Client{Jar: unauthJar, Timeout: 15 * time.Second}
+	resp, err := unauth.Get(c.base + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	resp, err = unauth.Get(c.base + "/api/snapshot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("-team without ?t= token must return 401 on /api/snapshot, got %d", resp.StatusCode)
+	}
 	if !c.snapshot(t).Repo.TeamMode {
 		t.Fatal("-team must enable team server mode")
 	}
