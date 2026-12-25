@@ -33,7 +33,7 @@ jobs:
       - name: Run JS syntax & unit tests
         run: |
           for f in web/*.js web/modules/*.js; do node --check "$f"; done
-          node --test tests/js
+          node --test tests/js/*.test.mjs
 
       - name: Run go vet
         run: go vet ./...
