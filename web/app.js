@@ -23,10 +23,12 @@ import {
 import { startCockpitTour, closeTour, nextTourStep, prevTourStep, refreshTourLanguage } from './modules/tour.js';
 import { openMCPConnectModal, closeMCPConnectModal, buildMCPConfigText } from './modules/mcp-modal.js';
 import { openDiffViewer, closeDiffViewer, initDiffViewerListeners } from './modules/diff-viewer.js';
-import { refreshProtectionPlan, applyShownProtection } from './modules/protection.js';
+import { refreshProtectionPlan, applyShownProtection, resetProtectionState } from './modules/protection.js';
 import { openCompareModal, closeCompareModal, swapCompare, runCompare } from './modules/compare.js';
-import { openQueueModal, closeQueueModal, switchQueueTab, refreshQueuePlan } from './modules/queue.js';
-import { openReleaseModal, closeReleaseModal, refreshReleaseLiveBanner, renderReleasePipelineHtml } from './modules/release.js';
+import { openQueueModal, closeQueueModal, switchQueueTab, refreshQueuePlan, resetQueueState } from './modules/queue.js';
+import { openDashboardModal, closeDashboardModal, refreshDashboardAll } from './modules/dashboard.js';
+import { openReleaseModal, closeReleaseModal, refreshReleaseLiveBanner, renderReleasePipelineHtml, resetReleaseState } from './modules/release.js';
+import { resetCheckDetailState } from './modules/check-detail.js';
 import { mergeBranch } from './modules/merge.js';
 import { promoteCopy } from './modules/inspector-model.js';
 
@@ -313,7 +315,13 @@ export function applySnapshot(snap) {
   // "Uzağa gidiyor" izi için önceki görüntü ve önceki yerleşim (alt ray konumu) saklanır.
   const prevSnap = state.snapshot;
   const prevApex = state.apexLayout ? new Map(state.apexLayout) : null;
-  if (prevSnap?.repo?.id && snap?.repo?.id && prevSnap.repo.id !== snap.repo.id) resetProjectScopedState();
+  if (prevSnap?.repo?.id && snap?.repo?.id && prevSnap.repo.id !== snap.repo.id) {
+    resetProjectScopedState();
+    resetProtectionState();
+    resetReleaseState();
+    resetQueueState();
+    resetCheckDetailState();
+  }
   state.snapshot = snap;
   state.lastSig = snapshotSignature(snap);
 
@@ -487,14 +495,13 @@ async function bootstrap() {
     setTimeout(() => window.location.reload(), 1400);
   });
 
-  // Repo / Project Switcher
-  el.repoSelect?.addEventListener('change', async () => {
-    const targetRepoId = el.repoSelect.value;
-    if (!targetRepoId || targetRepoId === state.snapshot?.repo?.id) return;
-
-    // Süren kuyruk koşusu kendi projesine sabittir ve arka planda sürer: onay sorulmaz, geçişten sonra kısa bir not gösterilir.
+  async function switchToRepo(targetRepoId, { openQueue = false } = {}) {
+    if (!targetRepoId) return;
+    if (targetRepoId === state.snapshot?.repo?.id) {
+      if (openQueue) openQueueModal(applySnapshot);
+      return;
+    }
     const switchNotice = projectSwitchNotice(state.snapshot);
-
     showToast('⏳ Proje yükleniyor...', 'info');
     try {
       let snap;
@@ -507,12 +514,18 @@ async function bootstrap() {
       applySnapshot(snap);
       showToast(`✓ Proje değiştirildi: ${snap.repo.name}`, 'ok');
       if (switchNotice) showToast(switchNotice, 'info');
+      if (openQueue) openQueueModal(applySnapshot);
     } catch (err) {
       showToast(`Proje değiştirilemedi: ${err.message}`, 'danger');
       if (el.repoSelect && state.snapshot?.repo?.id) {
         el.repoSelect.value = state.snapshot.repo.id;
       }
     }
+  }
+
+  // Repo / Project Switcher
+  el.repoSelect?.addEventListener('change', () => {
+    switchToRepo(el.repoSelect.value);
   });
 
   // Project Modal
@@ -684,7 +697,18 @@ async function bootstrap() {
   ['compare-base', 'compare-head'].forEach((id) => document.getElementById(id)?.addEventListener('change', runCompare));
   el.queueTabPublish?.addEventListener('click', () => switchQueueTab('publish'));
   el.queueTabMerge?.addEventListener('click', () => switchQueueTab('merge'));
+  el.queueTabFast?.addEventListener('click', () => switchQueueTab('fast'));
   ['queue-close', 'queue-close-btn'].forEach((id) => document.getElementById(id)?.addEventListener('click', closeQueueModal));
+
+  // Dashboard Modal (Canvas'tan tamamen ayrı çoklu-proje genel bakış)
+  el.btnDashboard?.addEventListener('click', () => openDashboardModal({
+    onSwitchRepo: (repoId) => switchToRepo(repoId),
+    onOpenQueue: (repoId) => switchToRepo(repoId, { openQueue: true }),
+    onAddProject: () => openAddProjectModal(),
+  }));
+  ['dashboard-close', 'dashboard-close-btn'].forEach((id) => document.getElementById(id)?.addEventListener('click', closeDashboardModal));
+  el.dashboardRefreshAll?.addEventListener('click', () => refreshDashboardAll());
+  el.dashboardAddProject?.addEventListener('click', () => { closeDashboardModal(); openAddProjectModal(); });
 
   // MCP Connect Modal Events
   document.getElementById('btn-mcp-connect')?.addEventListener('click', openMCPConnectModal);
@@ -715,6 +739,7 @@ async function bootstrap() {
       if (el.addProjectModal && !el.addProjectModal.hidden) closeAddProjectModal();
       if (el.mcpModal && !el.mcpModal.hidden) closeMCPConnectModal();
       if (el['queue-modal'] && !el['queue-modal'].hidden) closeQueueModal();
+      if (el.dashboardModal && !el.dashboardModal.hidden) closeDashboardModal();
       if (!document.getElementById('compare-modal')?.hidden) closeCompareModal();
       if (el['release-modal'] && !el['release-modal'].hidden) closeReleaseModal();
       if (el.logsModal && !el.logsModal.hidden) el.logsModal.hidden = true;

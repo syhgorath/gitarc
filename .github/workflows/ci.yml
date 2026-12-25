@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main, beta, develop]
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     name: Go Vet & Test
@@ -20,6 +24,16 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run JS syntax & unit tests
+        run: |
+          for f in web/*.js web/modules/*.js; do node --check "$f"; done
+          node --test tests/js
 
       - name: Run go vet
         run: go vet ./...

@@ -15,9 +15,10 @@ type QueueStepPlan struct {
 	// şimdilik yapılacak bir şey yok) | "blocked" (insan müdahalesi gerekir; Reason'a bakın).
 	Action string `json:"action"`
 	Reason string `json:"reason"`
-	// CI: SUCCESS | FAILURE | RUNNING | UNKNOWN. Bilinmiyorsa asla SUCCESS değildir.
-	CI            string   `json:"ci"`
-	Review        string   `json:"review,omitempty"`
+	// CI: SUCCESS | FAILURE | CANCELLED | RUNNING | UNKNOWN. Bilinmiyorsa asla SUCCESS değildir.
+	CI              string   `json:"ci"`
+	CancelledRunIDs []string `json:"cancelledRunIds,omitempty"`
+	Review          string   `json:"review,omitempty"`
 	ConflictFiles []string `json:"conflictFiles,omitempty"`
 	// Fingerprint: yalnızca Action "update" ya da "merge" iken dolu (dal ucu + ana dal ucu + eylem + CI durumu).
 	Fingerprint string   `json:"fingerprint,omitempty"`

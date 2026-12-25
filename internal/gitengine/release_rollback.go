@@ -64,6 +64,10 @@ func (m *Manager) ReleaseRollbackPlan(version string) (model.ReleaseRollbackPlan
 
 func (m *Manager) rollbackPlanLive(ctx context.Context, repoPath, version string) model.ReleaseRollbackPlan {
 	plan := model.ReleaseRollbackPlan{Mode: "live", Version: version}
+	if m.IsTeamMode() {
+		plan.Blockers = append(plan.Blockers, "Team Server modunda release geri alma kapalıdır")
+		return plan
+	}
 	remote := pushRemoteFor(ctx, repoPath, "")
 	if remote == "" {
 		remote = "origin"
@@ -204,6 +208,9 @@ func activeReleaseRuns(ctx context.Context, repoPath, remote, tag string) []mode
 
 // ReleaseRollback: planı uygular. confirm, ReleaseRollbackPlan'ın Fingerprint'i olmalıdır.
 func (m *Manager) ReleaseRollback(version, confirm string) (model.ReleaseRollbackResult, error) {
+	if m.IsTeamMode() {
+		return model.ReleaseRollbackResult{}, fmt.Errorf("Team Server modunda release geri alma kapalıdır")
+	}
 	plan, err := m.ReleaseRollbackPlan(version)
 	if err != nil {
 		return model.ReleaseRollbackResult{}, err
@@ -248,16 +255,20 @@ func (m *Manager) applyRollbackLive(ctx context.Context, repoPath string, plan m
 	if err := stopReleaseRuns(ctx, repoPath, remote, plan.Version, plan.Runs, &res); err != nil {
 		return res, err
 	}
-	// 3) Taslak sürümü sil: yalnızca HÂLÂ taslaksa (beklerken yayımlanmış olabilir).
+	// 3) Taslak sürümü sil: yalnızca HÂLÂ taslaksa (beklerken yayımlanmış olabilir; doğrulanamazsa FAIL-CLOSED).
 	if plan.ReleaseExists {
 		out, _, err := runGH(ctx, repoPath, remote, "release", "view", plan.Version, "--json", "isDraft")
-		if err == nil {
-			var rv struct {
-				IsDraft bool `json:"isDraft"`
-			}
-			if json.Unmarshal([]byte(strings.TrimSpace(out)), &rv) == nil && !rv.IsDraft {
-				return res, fmt.Errorf("%s bu arada YAYINLANMIŞ; GitArc yayınlanmış sürümü silmez. Taslak silinmedi; etiketlere de dokunulmadı", plan.Version)
-			}
+		if err != nil {
+			return res, fmt.Errorf("%s taslak durumu yeniden doğrulanamadı (%s); güvenlik için hiçbir şey silinmedi", plan.Version, firstLine(out))
+		}
+		var rv struct {
+			IsDraft bool `json:"isDraft"`
+		}
+		if jsonErr := json.Unmarshal([]byte(strings.TrimSpace(out)), &rv); jsonErr != nil {
+			return res, fmt.Errorf("%s taslak durumu çözümlenemedi; güvenlik için hiçbir şey silinmedi", plan.Version)
+		}
+		if !rv.IsDraft {
+			return res, fmt.Errorf("%s bu arada YAYINLANMIŞ; GitArc yayınlanmış sürümü silmez. Taslak silinmedi; etiketlere de dokunulmadı", plan.Version)
 		}
 		if out, _, err := runGH(ctx, repoPath, remote, "release", "delete", plan.Version, "--yes"); err != nil {
 			return res, fmt.Errorf("taslak sürüm silinemedi: %s", firstLine(out))

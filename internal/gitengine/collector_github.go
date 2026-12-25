@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -78,9 +79,57 @@ type repoBG struct {
 	// remoteDefault: uzak deponun BİLDİRDİĞİ varsayılan dal (`git ls-remote --symref <uzak> HEAD`; son başarılı okuma, "" = bilinmiyor).
 	// Yerel `origin/HEAD` klonlama anında yazılır ve `git fetch` onu güncellemez: GitHub'da varsayılan dal değişince eski kalır.
 	remoteDefault string
+	defaultBranch string // mainCI/protection/latestRelease hangi omurga dalı için tutuldu
+	byBranch      map[string]repoBranchCache
 
 	steps   map[string]model.SyncStep
 	version uint64 // arka plan sonuçları değiştikçe artar; QuickRepoSignature'a girer
+}
+
+type repoBranchCache struct {
+	mainCI            *model.MainCIStatus
+	latestRelease     *model.ReleaseStatus
+	protectionState   string
+	protectionSummary string
+	requiredChecks    []string
+	rulesetStrict     bool
+}
+
+func (st *repoBG) switchDefaultBranchLocked(defaultBranch string) bool {
+	db := strings.TrimSpace(defaultBranch)
+	if db == "" || st.defaultBranch == db {
+		return false
+	}
+	if st.defaultBranch != "" {
+		if st.byBranch == nil {
+			st.byBranch = map[string]repoBranchCache{}
+		}
+		st.byBranch[st.defaultBranch] = repoBranchCache{
+			mainCI:            st.data.mainCI,
+			latestRelease:     st.data.latestRelease,
+			protectionState:   st.data.protectionState,
+			protectionSummary: st.data.protectionSummary,
+			requiredChecks:    append([]string(nil), st.data.requiredChecks...),
+			rulesetStrict:     st.data.rulesetStrict,
+		}
+	}
+	st.defaultBranch = db
+	if cached, ok := st.byBranch[db]; ok {
+		st.data.mainCI = cached.mainCI
+		st.data.latestRelease = cached.latestRelease
+		st.data.protectionState = cached.protectionState
+		st.data.protectionSummary = cached.protectionSummary
+		st.data.requiredChecks = append([]string(nil), cached.requiredChecks...)
+		st.data.rulesetStrict = cached.rulesetStrict
+	} else {
+		st.data.mainCI = nil
+		st.data.latestRelease = nil
+		st.data.protectionState = ""
+		st.data.protectionSummary = ""
+		st.data.requiredChecks = nil
+		st.data.rulesetStrict = false
+	}
+	return true
 }
 
 var (
@@ -109,6 +158,7 @@ func InvalidateGHCache(repoPath string) {
 	st.ghAt = time.Time{}
 	st.fetchAt = time.Time{}
 	st.forceFresh = true
+	st.byBranch = nil
 	st.mu.Unlock()
 	// Bir mutasyondan (merge, push, PR) sonra "birleşmiş PR yok" yanıtları bayatlamış olabilir: olumsuzları sil.
 	prefix := filepath.Clean(repoPath) + "|"
@@ -274,11 +324,12 @@ func fetchGHMetadataCached(ctx context.Context, repoPath, remoteName, defaultBra
 	spineKey := spineKeyOf(nodes)
 
 	st.mu.Lock()
+	branchChanged := st.switchDefaultBranchLocked(defaultBranch)
 	ttl := ghCacheTTL
 	if st.ghTTL > ttl {
 		ttl = st.ghTTL
 	}
-	fresh := st.haveData && time.Since(st.ghAt) < ttl
+	fresh := !branchChanged && st.haveData && time.Since(st.ghAt) < ttl
 	if !fresh && !st.ghBusy {
 		st.ghBusy = true
 		st.ghDone = make(chan struct{})
@@ -434,7 +485,10 @@ func (st *repoBG) refreshGH(repoPath, defaultBranch string, nodes []model.Commit
 	if latestRel != nil {
 		st.data.latestRelease = latestRel
 	}
-	st.data.protectionState, st.data.protectionSummary = protState, protSm
+	// Okunamayan (zaman aşımı/ağ hatası) "unknown" koruma sonucu, önceden bilinen "active"/"none" bilgisini ezmesin.
+	if protState != "unknown" || (st.data.protectionState != "active" && st.data.protectionState != "none") {
+		st.data.protectionState, st.data.protectionSummary = protState, protSm
+	}
 	st.haveData = true
 	if reqOK { // okunamayan (gh hatası) sonuç önceki bilgiyi ezmez
 		st.data.requiredChecks, st.data.rulesetStrict = reqChecks, reqStrict
@@ -553,7 +607,7 @@ func fetchRequiredChecks(ctx context.Context, repoPath, branch string) (checks [
 	}
 	rCtx, cancel := context.WithTimeout(ctx, ghProtTimeout)
 	defer cancel()
-	if out, _, err := runGH(rCtx, repoPath, "", "api", "repos/:owner/:repo/rules/branches/"+branch); err == nil {
+	if out, _, err := runGH(rCtx, repoPath, "", "api", "repos/:owner/:repo/rules/branches/"+url.PathEscape(branch)); err == nil {
 		ok = true
 		var rules []struct {
 			Type       string `json:"type"`
@@ -580,12 +634,34 @@ func fetchRequiredChecks(ctx context.Context, repoPath, branch string) (checks [
 	}
 	cCtx, cCancel := context.WithTimeout(ctx, ghProtTimeout)
 	defer cCancel()
-	if out, _, err := runGH(cCtx, repoPath, "", "api", fmt.Sprintf("repos/:owner/:repo/branches/%s/protection", branch), "--jq", ".required_status_checks.contexts"); err == nil {
+	if out, _, err := runGH(cCtx, repoPath, "", "api", fmt.Sprintf("repos/:owner/:repo/branches/%s/protection", url.PathEscape(branch))); err == nil {
 		ok = true
+		trimmed := strings.TrimSpace(out)
 		var names []string
-		if json.Unmarshal([]byte(strings.TrimSpace(out)), &names) == nil {
+		if json.Unmarshal([]byte(trimmed), &names) == nil {
 			for _, n := range names {
 				add(n)
+			}
+		} else {
+			var prot struct {
+				RequiredStatusChecks *struct {
+					Strict   bool     `json:"strict"`
+					Contexts []string `json:"contexts"`
+					Checks   []struct {
+						Context string `json:"context"`
+					} `json:"checks"`
+				} `json:"required_status_checks"`
+			}
+			if json.Unmarshal([]byte(trimmed), &prot) == nil && prot.RequiredStatusChecks != nil {
+				for _, n := range prot.RequiredStatusChecks.Contexts {
+					add(n)
+				}
+				for _, c := range prot.RequiredStatusChecks.Checks {
+					add(c.Context)
+				}
+				if prot.RequiredStatusChecks.Strict {
+					strict = true
+				}
 			}
 		}
 	}
@@ -649,7 +725,7 @@ func fetchGHBranchProtection(ctx context.Context, repoPath, defaultBranch string
 	defer cancel()
 
 	// 1. Klasik branch protection denetimi
-	out, _, err := runGH(ghCtx, repoPath, "", "api", fmt.Sprintf("repos/:owner/:repo/branches/%s/protection", defaultBranch), "--jq", ".required_status_checks.strict")
+	out, _, err := runGH(ghCtx, repoPath, "", "api", fmt.Sprintf("repos/:owner/:repo/branches/%s/protection", url.PathEscape(defaultBranch)), "--jq", ".required_status_checks.strict")
 	if err == nil {
 		return "active", fmt.Sprintf("Aktif (strict checks: %s)", strings.TrimSpace(out))
 	}
@@ -754,8 +830,9 @@ func fetchGHPRs(ctx context.Context, repoPath string) (map[string]model.PRStatus
 				DetailsURL: detURL,
 			})
 
-			switch {
-			case conc == "FAILURE" || conc == "TIMED_OUT" || conc == "CANCELLED" || conc == "STARTUP_FAILURE" || conc == "ACTION_REQUIRED" || ctxSt == "FAILURE" || ctxSt == "ERROR":
+			norm, _ := classifyCheckStatus(st, ctxSt, conc)
+			switch norm {
+			case "FAILURE", "CANCELLED":
 				hasFailure = true
 				if failedStep == "" {
 					failedStep = chkName
@@ -766,11 +843,11 @@ func fetchGHPRs(ctx context.Context, repoPath string) (map[string]model.PRStatus
 						runID = extractRunIDFromURL(chk.TargetURL)
 					}
 				}
-			case (st != "" && st != "COMPLETED") || ctxSt == "PENDING" || ctxSt == "EXPECTED" || conc == "EXPECTED":
+			case "PENDING":
 				hasRunning = true
-			case conc == "SUCCESS":
+			case "SUCCESS":
 				hasSuccess = true
-			case conc == "SKIPPED" || conc == "NEUTRAL":
+			case "SKIPPED":
 				// nötr / atlandı — tek başına yeşil sayılmaz
 			default:
 				if conc != "" || st != "" {

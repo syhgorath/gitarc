@@ -109,13 +109,26 @@ export function studioActionsHtml(b) {
         <button type="button" class="btn ghost sm" id="studio-act-diff">${esc(t('studio.diff'))}</button>
       </div>
     `;
+  } else if (b.id === 'local-spine-unpushed') {
+    actionButtonsHtml = `
+      <div class="studio-actions-grid">
+        <button type="button" class="btn ghost sm" id="studio-act-diff">🔍 Diff İncele</button>
+      </div>
+    `;
+  } else if (b.parentBranch) {
+    actionButtonsHtml = `
+      <div class="studio-actions-grid">
+        <button type="button" class="btn primary sm" id="studio-act-promote">⬆ Pushla (PR güncellenir)</button>
+        <button type="button" class="btn ghost sm" id="studio-act-diff">🔍 Diff İncele</button>
+      </div>
+    `;
   } else {
     actionButtonsHtml = `
       <div class="studio-actions-grid">
         ${!isHead ? '<button type="button" class="btn primary sm" id="studio-act-checkout">🎯 Dala Geç</button>' : '<button type="button" class="btn ok sm" id="studio-act-checkout-main">🌿 main\'e Geç</button>'}
         ${hasPR ? '<button type="button" class="btn ok sm" id="studio-act-merge">⚡ Merge Et</button>' : '<button type="button" class="btn primary sm" id="studio-act-promote">🚀 Push &amp; PR</button>'}
         <button type="button" class="btn ghost sm" id="studio-act-diff">🔍 Diff İncele</button>
-        <button type="button" class="btn danger sm" id="studio-act-del">🗑️ Dalı Sil</button>
+        ${b.longLived ? '' : '<button type="button" class="btn danger sm" id="studio-act-del">🗑️ Dalı Sil</button>'}
       </div>
     `;
   }

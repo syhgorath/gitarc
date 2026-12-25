@@ -36,13 +36,16 @@ test('mutating and project-specific requests carry the id of the project the tab
 });
 
 test('project-independent endpoints are exempt (the tab learns / changes the project through them)', async () => {
-  for (const p of ['/api/snapshot', '/api/repo/switch', '/api/repo/add', '/api/repo/remove', '/api/system/git-status-ping?x=1', '/api/system/update-check']) {
+  for (const p of ['/api/snapshot', '/api/repo/switch', '/api/repo/add', '/api/repo/remove', '/api/dashboard', '/api/dashboard/refresh', '/api/system/git-status-ping?x=1', '/api/system/update-check']) {
     assert.equal(isRepoBindingExempt(p), true, p);
   }
   assert.equal(isRepoBindingExempt('/api/branch/delete'), false);
+  assert.equal(isRepoBindingExempt('/api/logs/clear'), false, 'clearing logs targets the active project');
   assert.equal(isRepoBindingExempt('/api/repo/protect'), false, 'a path that merely starts with /api/repo/ is not exempt');
   await apiCall('/api/snapshot');
   assert.equal(calls[0].opts.headers['X-GitArc-Repo'], undefined);
+  await apiCall('/api/logs/clear', 'POST', {});
+  assert.equal(calls[1].opts.headers['X-GitArc-Repo'], 'proj-a');
 });
 
 test('no header before the first snapshot (nothing to bind to)', async () => {

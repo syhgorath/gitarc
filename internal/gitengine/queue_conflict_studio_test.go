@@ -252,7 +252,7 @@ func TestCurrentIsLongLivedAndQueueRunSkipsAlreadyMerged(t *testing.T) {
 	out := runQueueLoop(t.Context(), items, queueRunDeps{
 		plan: func(id string) (model.QueueStepPlan, error) {
 			if id == "b1" {
-				return model.QueueStepPlan{Action: "blocked", Branch: "feat/already-merged", Reason: "dal açık değil (birleşmiş ya da silinmiş)"}, nil
+				return model.QueueStepPlan{Action: "blocked", Branch: "feat/already-merged", Reason: "PR açık değil (MERGED)"}, nil
 			}
 			return model.QueueStepPlan{Action: "merge", Branch: "feat/next-clean", Fingerprint: "fp2"}, nil
 		},

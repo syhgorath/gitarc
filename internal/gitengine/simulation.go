@@ -573,6 +573,18 @@ func (m *Manager) CheckoutBranch(branchID string) (model.CockpitSnapshot, error)
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	defBranch := m.simRepo.repo.DefaultBranch
+	if defBranch == "" {
+		defBranch = "main"
+	}
+	if branchID == defBranch || branchID == "main" {
+		for i := range m.simRepo.branches {
+			m.simRepo.branches[i].IsHEAD = false
+		}
+		m.simRepo.repo.CurrentBranch = defBranch
+		m.recordLogLocked("ok", "Dala Geçiş", defBranch, "Aktif çalışma dalı ana dala alındı", "")
+		return m.buildSimSnapshotLocked(m.repoOptionsLocked()), nil
+	}
 	found := false
 	for i := range m.simRepo.branches {
 		if m.simRepo.branches[i].ID == branchID {
@@ -818,6 +830,19 @@ func (m *Manager) PromoteBranchWithMeta(branchID, prTitle, prBody string) (model
 	for i := range m.simRepo.branches {
 		b := &m.simRepo.branches[i]
 		if b.ID == branchID {
+			// Eşlik kartı (parentBranch): yeni sahte PR açılmaz; üst PR güncellenir ve kart kalkar.
+			if b.ParentBranch != "" {
+				parentName := b.ParentBranch
+				for j := range m.simRepo.branches {
+					if m.simRepo.branches[j].Name == parentName {
+						m.simRepo.branches[j].RemoteAhead = 0
+						m.simRepo.branches[j].UncommittedCount = 0
+					}
+				}
+				m.simRepo.branches = append(m.simRepo.branches[:i], m.simRepo.branches[i+1:]...)
+				m.recordLogLocked("ok", "Push (PR Güncellendi)", parentName, fmt.Sprintf("%s üst PR dalına pushlandı", parentName), "")
+				return m.buildSimSnapshotLocked(m.repoOptionsLocked()), nil
+			}
 			if b.Hemisphere == "upper" && b.PR != nil {
 				return m.buildSimSnapshotLocked(m.repoOptionsLocked()), nil
 			}

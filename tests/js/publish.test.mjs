@@ -66,3 +66,40 @@ test('publishCandidatesCount ve defaultQueueTab: açık PR varsa ② Merge Queue
   assert.equal(defaultQueueTab(withOpenPR, { tab: 'publish' }), 'publish');
   assert.equal(defaultQueueTab(onlyLocal, { only: 'p1' }), 'merge');
 });
+
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { normalizePublishMode } from '../../web/modules/publish.js';
+
+test('normalizePublishMode ve serial/pr_only/batch_queue aksiyon metinleri', () => {
+  assert.equal(normalizePublishMode(true), 'batch_queue');
+  assert.equal(normalizePublishMode(false), 'pr_only');
+  assert.equal(normalizePublishMode('serial'), 'serial');
+  assert.equal(normalizePublishMode('unknown'), 'serial');
+
+  const plan = { publishable: true, items: [{ action: 'push_pr' }, { action: 'push' }] };
+  const serial = publishActionModel(plan, 'serial');
+  assert.equal(serial.enabled, true);
+  assert.match(serial.label, /One-by-One|Tek Tek/);
+  assert.match(serial.label, /1 PR\/CI/);
+
+  const prOnly = publishActionModel(plan, 'pr_only');
+  assert.ok(!prOnly.label.includes('queue') && !prOnly.label.includes('kuyruk'));
+});
+
+test('fallback.js publishRun supports serial, pr_only, and batch_queue modes', () => {
+  const code = fs.readFileSync(new URL('../../web/fallback.js', import.meta.url), 'utf8');
+  const ctx = { window: {}, console, Date, Math, Set, Map, JSON, Object, Array, String, Number, Boolean, RegExp, Error, Promise, setTimeout: () => 0, clearTimeout: () => {} };
+  vm.createContext(ctx);
+  vm.runInContext(code, ctx);
+  const eng = ctx.window.LocalFallbackEngine;
+
+  const plan = eng.publishPlan([]);
+  assert.equal(plan.publishable, true);
+  assert.ok(plan.items.length >= 1);
+
+  const res = eng.publishRun([plan.items[0].branchId], eng.publishPlan([plan.items[0].branchId]).fingerprint, 'serial');
+  assert.equal(res.completed, true);
+  assert.equal(res.queueStarted, true);
+  assert.match(res.queueNote, /Tek-tek/);
+});

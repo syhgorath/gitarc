@@ -131,10 +131,23 @@ const repoBindingHeader = "X-GitArc-Repo"
 // da: sekme yeni etkin projeyi bunlarla öğrenir).
 func repoBindingExempt(path string) bool {
 	switch path {
-	case "/api/snapshot", "/api/repo/switch", "/api/repo/add", "/api/repo/remove", "/api/logs/clear":
+	case "/api/snapshot", "/api/repo/switch", "/api/repo/add", "/api/repo/remove", "/api/dashboard", "/api/dashboard/refresh":
 		return true
 	}
 	return strings.HasPrefix(path, "/api/system/")
+}
+
+func isLoopbackListenHost(host string) bool {
+	h := host
+	if parsed, _, err := net.SplitHostPort(host); err == nil {
+		h = parsed
+	}
+	h = strings.Trim(strings.ToLower(strings.TrimSpace(h)), "[]")
+	if h == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
 }
 
 func (a *App) guard(next http.HandlerFunc) http.HandlerFunc {
@@ -201,8 +214,9 @@ func (a *App) root(static http.Handler) http.Handler {
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
-		// Issue a session cookie on initial root page navigation for local loopback UX
-		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+		// Issue a session cookie on initial root page navigation only for local non-team loopback UX.
+		// Non-loopback (LAN/0.0.0.0) and Team Server deployments require ?t=<token>.
+		if (r.URL.Path == "/" || r.URL.Path == "/index.html") && isLoopbackListenHost(a.host) && !a.mgr.IsTeamMode() {
 			c, err := r.Cookie(cookieName)
 			if err != nil || !a.sessionValid(c.Value) {
 				http.SetCookie(w, &http.Cookie{
@@ -244,6 +258,8 @@ func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", a.root(http.FileServer(http.FS(sub))))
 	mux.HandleFunc("/api/snapshot", a.guard(a.handleSnapshot))
+	mux.HandleFunc("/api/dashboard", a.guard(a.handleDashboard))
+	mux.HandleFunc("/api/dashboard/refresh", a.guard(a.handleDashboardRefresh))
 	mux.HandleFunc("/api/repo/switch", a.guard(a.handleSwitchRepo))
 	mux.HandleFunc("/api/repo/add", a.guard(a.handleAddProject))
 	mux.HandleFunc("/api/repo/remove", a.guard(a.handleRemoveProject))
@@ -299,6 +315,8 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/queue/run/start", a.guard(a.handleQueueRunStart))
 	mux.HandleFunc("/api/queue/run/stop", a.guard(a.handleQueueRunStop))
 	mux.HandleFunc("/api/queue/run/status", a.guard(a.handleQueueRunStatus))
+	mux.HandleFunc("/api/queue/fast-merge/plan", a.guard(a.handleFastMergePlan))
+	mux.HandleFunc("/api/queue/fast-merge/run", a.guard(a.handleFastMergeRun))
 	mux.HandleFunc("/api/system/choose-folder", a.guard(a.handleChooseFolder))
 	mux.HandleFunc("/api/system/git-status-ping", a.guard(a.handleGitStatusPing))
 	mux.HandleFunc("/api/simulation/reset", a.guard(a.handleResetSimulation))
@@ -407,7 +425,11 @@ func main() {
 	}
 
 	url := fmt.Sprintf("http://%s/?t=%s", host, app.token)
-	fmt.Printf("GitArc Kokpit hazır: http://%s/\n", host)
+	if !isLoopbackListenHost(host) || *teamMode {
+		fmt.Printf("GitArc Kokpit hazır (token gerekli): %s\n", url)
+	} else {
+		fmt.Printf("GitArc Kokpit hazır: http://%s/\n", host)
+	}
 	if *openUI {
 		openBrowser(url)
 	}

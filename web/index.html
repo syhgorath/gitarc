@@ -27,6 +27,7 @@
         <select id="repo-select" class="select-control" aria-label="Depo seçici"></select>
         <button type="button" class="btn ghost sm" id="btn-add-project" data-i18n="topbar.addProject" title="Yeni yerel Git deposu ekle">➕ Proje</button>
         <button type="button" class="btn ghost sm" id="btn-remove-project" title="Seçili projeyi GitArc listesinden kaldır (yerel dosyalarınız silinmez)">🗑️</button>
+        <button type="button" class="btn ghost sm" id="btn-dashboard" data-i18n="topbar.dashboard" title="Multi-project overview: all repositories, live operations, and summary metrics">📊 Dashboard</button>
         <span class="head-chip" id="head-chip" hidden></span>
       </div>
 
@@ -411,10 +412,10 @@
           <pre class="terminal-box studio-mcp-json" id="mcp-config-snippet"></pre>
           <div class="layer-line">Ekledikten sonra AI aracınızı (oturumu) yeniden başlatın; MCP süreci oturum başında açılır.</div>
 
-          <div class="prot-step" data-i18n="modal.mcp.step2">2 · Tools (25)</div>
+          <div class="prot-step" data-i18n="modal.mcp.step2">2 · Tools (27)</div>
           <div class="diag-card mcp-group">
             <h4><span data-i18n="modal.mcp.readTitle">✅ Read &amp; plan</span><span class="chip ok" data-i18n="modal.mcp.alwaysOn">always on</span></h4>
-            <div class="layer-line mcp-tools"><code>gitarc_capabilities</code> <code>gitarc_status</code> <code>gitarc_check_conflicts</code> <code>gitarc_ci_failure_digest</code> <code>gitarc_conflict_plan</code> <code>gitarc_release_plan</code> <code>gitarc_queue_plan</code> <code>gitarc_update_branch_plan</code> <code>gitarc_queue_step_plan</code> <code>gitarc_queue_run_plan</code> <code>gitarc_queue_run_status</code> <code>gitarc_protection_status</code> <code>gitarc_protection_plan</code> <code>gitarc_cleanup_candidates</code> <code>gitarc_scan_secrets</code> <code>gitarc_audit_log</code></div>
+            <div class="layer-line mcp-tools"><code>gitarc_capabilities</code> <code>gitarc_status</code> <code>gitarc_check_conflicts</code> <code>gitarc_ci_failure_digest</code> <code>gitarc_conflict_plan</code> <code>gitarc_release_plan</code> <code>gitarc_fast_merge_plan</code> <code>gitarc_queue_plan</code> <code>gitarc_update_branch_plan</code> <code>gitarc_queue_step_plan</code> <code>gitarc_queue_run_plan</code> <code>gitarc_queue_run_status</code> <code>gitarc_protection_status</code> <code>gitarc_protection_plan</code> <code>gitarc_cleanup_candidates</code> <code>gitarc_scan_secrets</code> <code>gitarc_audit_log</code></div>
           </div>
           <div class="diag-card mcp-group">
             <h4><span data-i18n="modal.mcp.safeWriteTitle">✋ Safe write</span><span class="chip" data-i18n="modal.mcp.alwaysOn">always on</span></h4>
@@ -472,6 +473,10 @@
               <span data-i18n="modal.queue.tabMerge">② Merge Queue (PR → main)</span>
               <span class="queue-tab-badge" id="queue-tab-merge-count">0</span>
             </button>
+            <button type="button" class="queue-tab" id="queue-tab-fast" role="tab" aria-selected="false" aria-controls="queue-pane-fast">
+              <span data-i18n="modal.queue.tabFast">⚡ Fast Merge</span>
+              <span class="queue-tab-badge" id="queue-tab-fast-count">0</span>
+            </button>
           </div>
           <div class="queue-pane" id="queue-pane-publish" role="tabpanel" aria-labelledby="queue-tab-publish" hidden>
             <div class="layer-line" data-i18n="modal.publish.desc">Publishes local branches with unpushed commits in one confirmation: pushes each branch, opens a PR if missing, and optionally starts the merge queue. Never force-pushes; stops on the first issue.</div>
@@ -481,6 +486,10 @@
             <div class="layer-line" data-i18n="modal.queue.desc">Simulates merging the selected PRs onto main in order in memory (each PR is tested on top of earlier ones). The plan never merges, updates, or pushes anything. Steps only apply after your explicit confirmation.</div>
             <div class="queue-candidates" id="queue-candidates" aria-label="PRs to queue"></div>
             <div class="queue-result" id="queue-result" aria-live="polite"></div>
+          </div>
+          <div class="queue-pane" id="queue-pane-fast" role="tabpanel" aria-labelledby="queue-tab-fast" hidden>
+            <div class="layer-line" data-i18n="modal.fastMerge.desc">Merges open PRs whose required status checks are green in order — without updating branches or waiting for CI. Non-required failing or cancelled checks are shown as info and do not block. Stops on the first 409/422 error.</div>
+            <div class="fast-merge-body" id="fast-merge-body" aria-live="polite"></div>
           </div>
           <div class="modal-foot">
             <button type="button" class="btn ghost" id="queue-close-btn" data-i18n="common.close">Close</button>
@@ -611,6 +620,29 @@
             <button type="button" class="btn ghost sm" id="add-proj-cancel" data-i18n="common.cancel">Cancel</button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <!-- MODAL: ÇOKLU-PROJE DASHBOARD (CANVAS'TAN AYRI) -->
+    <div class="modal-backdrop" id="dashboard-modal" hidden>
+      <div class="modal-card modal-xl dash-modal-card" role="dialog" aria-modal="true" aria-labelledby="dashboard-modal-title">
+        <div class="modal-head">
+          <h3 id="dashboard-modal-title"><span class="modal-dot"></span><span data-i18n="modal.dashboard.title">📊 Cockpit Dashboard · All Repositories</span></h3>
+          <button type="button" class="icon-close" id="dashboard-close" aria-label="Close">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="dash-toolbar">
+            <div class="dash-filters" id="dashboard-filters" role="group" aria-label="Filter repositories"></div>
+            <div class="dash-toolbar-actions">
+              <button type="button" class="btn ghost sm" id="dashboard-refresh-all" data-i18n="modal.dashboard.refreshAll">🔄 Refresh GitHub</button>
+              <button type="button" class="btn emerald sm" id="dashboard-add-project" data-i18n="topbar.addProject">➕ Project</button>
+            </div>
+          </div>
+          <div class="dash-body" id="dashboard-body" aria-live="polite"></div>
+          <div class="modal-foot">
+            <button type="button" class="btn ghost sm" id="dashboard-close-btn" data-i18n="common.close">Close</button>
+          </div>
+        </div>
       </div>
     </div>
 

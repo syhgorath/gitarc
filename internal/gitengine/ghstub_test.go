@@ -55,11 +55,26 @@ case "$1" in
     esac ;;
   api)
     case "$all" in
+      *"-X PUT"*pulls/*/merge*)
+        key="api_pr_merge"
+        prnum="$(printf '%s\n' "$all" | sed -n 's|.*pulls/\([0-9][0-9]*\)/merge.*|\1|p')"
+        if [ -n "$prnum" ]; then
+          cat > "$d/api_pr_merge_${prnum}.stdin"
+          if [ -f "$d/api_pr_merge_${prnum}.out" ] || [ -f "$d/api_pr_merge_${prnum}.exit" ] || [ -x "$d/api_pr_merge_${prnum}.hook" ]; then
+            key="api_pr_merge_${prnum}"
+          fi
+        else
+          cat > "$d/$key.stdin"
+        fi
+        ;;
       *"-X PUT"*) key="api_protection_put"; cat > "$d/$key.stdin" ;;
+      *"-X DELETE"*git/refs/heads/*) key="api_ref_delete" ;;
+      *git/ref/heads/*) key="api_git_ref" ;;
       *check-runs*) key="api_check_runs" ;;
       *rules/branches*) key="api_rules_branch" ;;
       *rulesets*) key="api_rulesets" ;;
       *protection*) key="api_protection_get" ;;
+      *repos/*/*) key="api_repo_meta" ;;
     esac ;;
 esac
 if [ -f "$d/$key.sleep" ]; then sleep "$(cat "$d/$key.sleep")"; fi

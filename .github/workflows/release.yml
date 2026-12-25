@@ -41,11 +41,16 @@ jobs:
         run: |
           TAG="${GITHUB_REF_NAME}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -q '\.sig$'; then
-              echo "Release $TAG already has SSH-signed binaries (.sig); skipping unsigned CI upload so signatures are never clobbered."
+            # Yalnızca Go CLI SSH imzalarını kontrol et (Tauri .app.tar.gz.sig / .msi.sig ile çakışmasın).
+            if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Eq '^gitarc-.*-(darwin|linux|windows)-(arm64|amd64)(\.exe)?\.sig$'; then
+              echo "Release $TAG already has SSH-signed CLI binaries (.sig); skipping unsigned CI upload so signatures are never clobbered."
               exit 0
             fi
             gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/* --draft --title "$TAG" --generate-notes
+            if [[ "$TAG" == *-* ]]; then
+              gh release create "$TAG" dist/* --draft --prerelease --latest=false --title "$TAG" --generate-notes || gh release upload "$TAG" dist/* --clobber
+            else
+              gh release create "$TAG" dist/* --draft --title "$TAG" --generate-notes || gh release upload "$TAG" dist/* --clobber
+            fi
           fi
