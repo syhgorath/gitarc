@@ -4,14 +4,19 @@ import { esc, truncate, showToast, appConfirm } from './utils.js';
 import { apiCall } from './api.js';
 import { t, getLang, localizeServerText } from './i18n.js';
 
-// Radar kartındaki CI özeti: önce ayıklanan GERÇEK hata (test adı + dosya:satır + mesaj), yoksa ham logun atlanmamış ilk satırları.
+const RE_FAIL_SNIPPET = /(?:---\s+FAIL:|^\s*FAIL\b|\bFAILED\b|AssertionError|Traceback|##\[error\]|\bError:|not ok\s+\d+|başarısız:\s*[1-9])/i;
+
+// Radar kartındaki CI özeti: önce ayıklanan GERÇEK hata (test adı + dosya:satır + mesaj), yoksa ham logdaki gerçek hata satırları.
 export function ciSnippetOf(ci) {
   if (!ci) return '';
   if (ci.failureSummary) return ci.failureSummary;
   const ex = (ci.extracts || [])[0];
   if (ex) return [ex.symbol, ex.fileLine, ex.message].filter(Boolean).join(' · ');
   if (ci.rawLog && (ci.state === 'FAILURE' || ci.status === 'failure')) {
-    return ci.rawLog.split('\n').filter((l) => l && !l.startsWith('… (')).slice(0, 3).join('\n');
+    const lines = ci.rawLog.split('\n').filter((l) => l && !l.startsWith('… ('));
+    const failLines = lines.filter((l) => RE_FAIL_SNIPPET.test(l));
+    if (failLines.length) return failLines.slice(0, 4).join('\n');
+    return lines.slice(0, 3).join('\n');
   }
   return '';
 }
@@ -251,7 +256,7 @@ export function buildCIFailurePrompt(diag, branch, repo) {
   }
   const rawLog = (ci?.rawLog || ci?.failedLog || '').trim();
   if (rawLog) {
-    const trimmed = rawLog.length > 2000 ? rawLog.slice(-2000) : rawLog;
+    const trimmed = rawLog.length > 3500 ? `${rawLog.slice(0, 2200)}\n…\n${rawLog.slice(-1200)}` : rawLog;
     lines.push('');
     lines.push('### CI Log Excerpt');
     lines.push('```');

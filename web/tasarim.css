@@ -4615,6 +4615,13 @@ body.no-project .loading-hint {
 .rel-setup-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .rel-setup-prompt-details summary { font-size: 10.5px; color: var(--muted); cursor: pointer; }
 .rel-setup-prompt { margin: 4px 0 0; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--bg); border: 1px solid var(--border); color: var(--text-2); font-size: 10.5px; max-height: 160px; overflow: auto; white-space: pre-wrap; }
+.lt-modal-card { max-width: 740px; }
+.lt-body { display: flex; flex-direction: column; gap: 8px; }
+.lt-top-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.lt-presets { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lt-target-field { min-width: 190px; }
+.lt-run-actions { display: inline-flex; align-items: center; gap: 6px; }
+.lt-err-line { margin-top: 4px; font-size: 10.5px; color: var(--danger); }
 
 /* Hata Radarı: işlem hatası kartları (günlükteki hatalar) */
 .radar-card.action-failure .rc-count { font-family: var(--mono); font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--warn-border); color: var(--warn); background: var(--warn-weak); }

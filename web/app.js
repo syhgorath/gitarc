@@ -28,6 +28,7 @@ import { openCompareModal, closeCompareModal, swapCompare, runCompare } from './
 import { openQueueModal, closeQueueModal, switchQueueTab, refreshQueuePlan, resetQueueState } from './modules/queue.js';
 import { openDashboardModal, closeDashboardModal, refreshDashboardAll } from './modules/dashboard.js';
 import { openReleaseModal, closeReleaseModal, refreshReleaseLiveBanner, renderReleasePipelineHtml, resetReleaseState } from './modules/release.js';
+import { openLocalTestModal, closeLocalTestModal, resetLocalTestState } from './modules/local-test.js';
 import { resetCheckDetailState } from './modules/check-detail.js';
 import { mergeBranch } from './modules/merge.js';
 import { promoteCopy } from './modules/inspector-model.js';
@@ -319,6 +320,7 @@ export function applySnapshot(snap) {
     resetProjectScopedState();
     resetProtectionState();
     resetReleaseState();
+    resetLocalTestState();
     resetQueueState();
     resetCheckDetailState();
   }
@@ -690,6 +692,8 @@ async function bootstrap() {
   // Yayınla & Merge kuyruğu 2 sekmeli pencere
   document.getElementById('btn-release')?.addEventListener('click', () => openReleaseModal(applySnapshot));
   ['release-close', 'release-close-btn'].forEach((id) => document.getElementById(id)?.addEventListener('click', closeReleaseModal));
+  document.getElementById('btn-local-test')?.addEventListener('click', () => openLocalTestModal(applySnapshot));
+  ['local-test-close', 'local-test-close-btn'].forEach((id) => document.getElementById(id)?.addEventListener('click', closeLocalTestModal));
   el.btnQueue?.addEventListener('click', () => openQueueModal(applySnapshot));
   document.getElementById('btn-compare')?.addEventListener('click', () => openCompareModal());
   document.getElementById('compare-close')?.addEventListener('click', closeCompareModal);
@@ -742,6 +746,7 @@ async function bootstrap() {
       if (el.dashboardModal && !el.dashboardModal.hidden) closeDashboardModal();
       if (!document.getElementById('compare-modal')?.hidden) closeCompareModal();
       if (el['release-modal'] && !el['release-modal'].hidden) closeReleaseModal();
+      if (el['local-test-modal'] && !el['local-test-modal'].hidden) closeLocalTestModal();
       if (el.logsModal && !el.logsModal.hidden) el.logsModal.hidden = true;
       if (el.tourCard && !el.tourCard.hidden) closeTour();
     }

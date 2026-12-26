@@ -273,6 +273,24 @@ func listTools() []toolDefinition {
 			},
 		},
 		{
+			Name:        "gitarc_compare_branches",
+			Description: "İki dalı (örn. main ile beta) base → head yönünde salt okunur karşılaştırır: yalnızca birinde bulunan commit'ler, içerik olarak değişen dosya listesi (+/- satır) ve içeriklerin birebir aynı olup olmadığı. Çalışma ağacına dokunmaz.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"base": map[string]any{
+						"type":        "string",
+						"description": "Taban dal adı (örn. main).",
+					},
+					"head": map[string]any{
+						"type":        "string",
+						"description": "Karşılaştırılan dal adı (örn. beta).",
+					},
+				},
+				"required": []string{"base", "head"},
+			},
+		},
+		{
 			Name:        "gitarc_cleanup_candidates",
 			Description: "Uzakta birleşmiş (merged) veya silinmiş (gone) olan temizlenebilir yerel ve uzak dalları kanıtlarıyla listeler. Doğrudan silme yapmaz; güvenli silme komutunu metin olarak önerir.",
 			InputSchema: emptySchema,
@@ -396,6 +414,22 @@ func callTool(params toolCallParams, mgr *gitengine.Manager) toolResult {
 			"ahead":         snap.Repo.Ahead,
 			"behind":        snap.Repo.Behind,
 			"nodeCount":     len(snap.Nodes),
+		})
+
+	case "gitarc_compare_branches":
+		base, _ := params.Arguments["base"].(string)
+		head, _ := params.Arguments["head"].(string)
+		base, head = strings.TrimSpace(base), strings.TrimSpace(head)
+		if base == "" || head == "" {
+			return errResult("base ve head dal adları zorunludur")
+		}
+		res, err := mgr.CompareBranches(base, head)
+		if err != nil {
+			return errResult(err.Error())
+		}
+		return jsonTextResult(map[string]any{
+			"mode":    modeOf(mgr),
+			"compare": res,
 		})
 
 	case "gitarc_cleanup_candidates":
@@ -908,13 +942,13 @@ func buildCompactStatusPayload(snap model.CockpitSnapshot) map[string]any {
 
 func mcpServerInstructions() string {
 	return strings.TrimSpace(`GitArc MCP Sunucusu — Parabolik Git & PR Kokpiti yerleşik yetenek rehberi:
-- Çoklu Ortam Kanalları: main / beta / develop / staging / next / current rayları (gitarc_status -> repo.tracks, crossRailLinks). Uzun ömürlü dallar silinmeden korunur; kanallar arası terfi PR'ları (beta -> main) desteklenir.
+- Çoklu Ortam Kanalları: main / beta / develop / staging / next / current rayları (gitarc_status -> repo.tracks, crossRailLinks) ve salt okunur dal/ray karşılaştırma (gitarc_compare_branches). Uzun ömürlü dallar silinmeden korunur; kanallar arası terfi PR'ları (beta -> main) desteklenir.
 - Açık Parabol & Sistem Sağlığı: gitarc_status -> openArcsHealth tüm açık dalların/PR'ların temiz, çakışan, CI kırık ve CI koşan dağılımını verir.
 - Özyinelemeli Merge Kuyruğu & Zero-Touch Çakışma Stüdyosu: gitarc_queue_plan, gitarc_conflict_plan ve izole worktree çözümü çalışma ağacına dokunmadan çalışır.
 - 4 Adımlı Canlı Release Takibi: Release PR -> main CI -> Tag Actions -> Yayın/Hazır durumu (repo.mainCI, repo.latestRelease).
 - Release Planı ve Yayını: gitarc_release_plan (salt okunur; kanallar main/beta/staging, önerilen sürüm, engeller, fingerprint) ve gitarc_release_apply (varsayılan KAPALI: GITARC_MCP_ALLOW_RELEASE=1 + plan fingerprint'i). Kararlı kanal düz sürüm, diğer kanallar ön-sürüm (v1.2.3-beta.1) üretir.
 - Hızlı Birleştirme (Fast Merge): gitarc_fast_merge_plan (salt okunur; yalnız zorunlu kontrolleri denetler) ve gitarc_fast_merge_run (varsayılan KAPALI: GITARC_MCP_ALLOW_FAST_MERGE=1 + plan fingerprint'i; dal güncellemez, CI beklemez, ilk 409/422'de durur).
-- MCP Prompts (Yerleşik Skill'ler): prompts/list ve prompts/get ile ci-fix, release-setup ve gitarc-workflow talimatları tüm AI araçlarına (Claude, Gemini, Cursor, Codex) kurulum gerektirmeden sunulur.
+- MCP Prompts (Yerleşik Skill'ler): prompts/list ve prompts/get ile ci-fix, release-setup, local-test-setup ve gitarc-workflow talimatları tüm AI araçlarına (Claude, Gemini, Cursor, Codex) kurulum gerektirmeden sunulur.
 - Güvenlik Kapıları: Uzağa yazan araçlar varsayılan KAPALI (GITARC_MCP_ALLOW_* gerekir) ve parmak izi onayı zorunludur. Güncel özellik ve kapı listesi için gitarc_capabilities çağırın.`)
 }
 

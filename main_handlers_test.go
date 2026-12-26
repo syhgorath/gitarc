@@ -463,3 +463,55 @@ func TestReleaseSetupHTTPEndpoints(t *testing.T) {
 		t.Fatalf("release workflow not written: %v", err)
 	}
 }
+
+func TestLocalTestHTTPEndpoints(t *testing.T) {
+	repo := tempRepo(t)
+	mgr := gitengine.NewManager(repo)
+	c := newAPIClient(t, mgr)
+
+	if rec := c.do(http.MethodGet, "/api/local-test/plan", ""); rec.Code == http.StatusOK {
+		t.Fatalf("GET plan must be rejected, got %d", rec.Code)
+	}
+	if rec := c.do(http.MethodPost, "/api/local-test/progress", `{}`); rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST progress must be 405, got %d", rec.Code)
+	}
+
+	rec := c.do(http.MethodPost, "/api/local-test/plan", `{"stack":"go","preset":"quick"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("plan failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var plan struct {
+		SetupReady       bool   `json:"setupReady"`
+		SetupFingerprint string `json:"setupFingerprint"`
+		AIPrompt         string `json:"aiPrompt"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &plan); err != nil {
+		t.Fatal(err)
+	}
+	if !plan.SetupReady || plan.SetupFingerprint == "" || !strings.Contains(plan.AIPrompt, "GITARC_TEST_PRESET") {
+		t.Fatalf("unexpected plan: %+v", plan)
+	}
+
+	// Wrong repo header must return 409 repo_mismatch.
+	r := httptest.NewRequest(http.MethodPost, "http://"+c.host+"/api/local-test/plan", bytes.NewBufferString(`{}`))
+	r.Host = c.host
+	r.Header.Set("X-Requested-With", "gitarc")
+	r.Header.Set("X-GitArc-Repo", "other-repo")
+	r.AddCookie(c.cookie)
+	w := httptest.NewRecorder()
+	c.h.ServeHTTP(w, r)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "repo_mismatch") {
+		t.Fatalf("expected 409 repo_mismatch, got %d %s", w.Code, w.Body.String())
+	}
+
+	applyBody := `{"stack":"go","confirm":"` + plan.SetupFingerprint + `"}`
+	if rec := c.do(http.MethodPost, "/api/local-test/setup/apply", applyBody); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"ok":true`) {
+		t.Fatalf("setup apply failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := c.do(http.MethodGet, "/api/local-test/progress", ""); rec.Code != http.StatusOK {
+		t.Fatalf("progress GET failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := c.do(http.MethodPost, "/api/local-test/stop", `{}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("stop with nothing running must be 400, got %d", rec.Code)
+	}
+}
