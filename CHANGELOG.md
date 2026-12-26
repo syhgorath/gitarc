@@ -4,6 +4,7 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+- **Tuvaldeki dallar ve düğmeler ekran okuyuculara ve yardımcı araçlara açıldı:** çizim `role="img"` olduğu için Chrome bütün tuvali tek bir resim sayıyor, içindeki kapsülleri, PR numaralarını ve düğmeleri gizliyordu; artık `role="group"`.
 - **Release Stüdyosu'na tek-tık kurulum sihirbazı, projeye özel AI kurulum promptu ve gömülü `release-setup` skill'i eklendi:** herhangi bir deponun dilini (`go`/`node`/`python`/`rust`/`generic`), mevcut etiket, workflow ve betiklerini tarayıp mevcut dosyaları ezmeden `.gitarc.json`, `CHANGELOG.md` ve `.github/workflows/release.yml` veya `scripts/create-release.sh` iskeleti üretir (`POST /api/release/setup/{plan,apply}`, parmak izi onaylı + simülasyon ve çevrimdışı `fallback.js` eşliği). Ayrıca GitArc Release sözleşmesini (`GITARC_RELEASE_*`, `::step::`, `DRY_RUN`, `--draft`/`--prerelease`) taşıyan projeye özel AI kurulum promptu tek tık kopyalanır ve `internal/skills/data/release-setup/SKILL.md` gömülü skill/MCP prompt olarak sunulur.
 
 ## [0.10.19] - 2026-12-22
