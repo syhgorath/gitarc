@@ -70,3 +70,34 @@ func TestExtractClassifiesMechanicalVersusLogic(t *testing.T) {
 		t.Fatalf("sınıflar: %+v", got)
 	}
 }
+
+func TestCondensePreservesPythonAndCustomFailDetails(t *testing.T) {
+	var b strings.Builder
+	for i := 0; i < 400; i++ {
+		fmt.Fprintf(&b, "step\t2026-12-26T14:00:00Z ok %d passing check noise line padding value\n", i)
+	}
+	b.WriteString("step\t2026-12-26T14:11:53Z   FAIL dizi hicbir ciktida yok\n")
+	for i := 1; i <= 7; i++ {
+		fmt.Fprintf(&b, "step\t2026-12-26T14:11:53Z   detail line %d after fail\n", i)
+	}
+	b.WriteString("step\t2026-12-26T14:11:53Z Traceback (most recent call last):\n")
+	b.WriteString("step\t2026-12-26T14:11:53Z AssertionError: expected secret masked\n")
+	for i := 0; i < 500; i++ {
+		fmt.Fprintf(&b, "step\t2026-12-26T14:15:00Z trailing ok noise line %d padding content\n", i)
+	}
+	b.WriteString("step\t2026-12-26T14:24:03Z Toplam: 92 test dosyası, başarısız: 1\n")
+	b.WriteString("step\t2026-12-26T14:24:03Z   - test/test_access2fa_knock.py\n")
+
+	cond := CondenseCILog(b.String(), 16000)
+	for _, want := range []string{
+		"FAIL dizi hicbir ciktida yok",
+		"detail line 7 after fail",
+		"AssertionError: expected secret masked",
+		"başarısız: 1",
+		"test/test_access2fa_knock.py",
+	} {
+		if !strings.Contains(cond, want) {
+			t.Errorf("condensed log missing %q:\n%s", want, cond)
+		}
+	}
+}

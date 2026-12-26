@@ -84,7 +84,7 @@ const STEPS_EN = [
     posClass: 'tour-pos-top-right',
     title: '🔌 7. AI / MCP Bridge & Language Toggle',
     body: `
-      <p>Connect Antigravity, Claude Desktop, or Cursor via <strong>🔌 MCP</strong> (27 tools; risky mutations stay locked off by default unless you opt in).</p>
+      <p>Connect Antigravity, Claude Desktop, or Cursor via <strong>🔌 MCP</strong> (28 tools; risky mutations stay locked off by default unless you opt in).</p>
       <p>Use the <strong>EN / TR</strong> button anytime to switch interface language, or reopen this guide from the <strong>?</strong> button.</p>`,
   },
 ];
@@ -171,7 +171,7 @@ const STEPS_TR = [
     posClass: 'tour-pos-top-right',
     title: '🔌 7. AI / MCP Bağlantısı & Dil Seçimi',
     body: `
-      <p><strong>🔌 MCP</strong> ile Antigravity, Claude Desktop veya Cursor'a 27 aracı bağlayabilirsin (riskli yazma araçları varsayılan olarak kapalıdır).</p>
+      <p><strong>🔌 MCP</strong> ile Antigravity, Claude Desktop veya Cursor'a 28 aracı bağlayabilirsin (riskli yazma araçları varsayılan olarak kapalıdır).</p>
       <p>Üst çubuktan istediğin zaman <strong>EN / TR</strong> dilini veya temayı değiştirebilir, bu rehberi <strong>?</strong> düğmesinden tekrar açabilirsin.</p>`,
   },
 ];

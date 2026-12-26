@@ -43,6 +43,7 @@
         <span class="toolbar-sep" aria-hidden="true"></span>
         <button type="button" class="btn ghost" id="btn-compare" data-i18n="topbar.compare" title="İki dal/ray arasındaki farkı gör: hangi commit'ler ve dosyalar farklı (salt okunur)">🔀 Karşılaştır</button>
         <button type="button" class="btn ghost" id="btn-queue" title="Yayınla &amp; Merge Kuyruğu: yerel dalları pushlayıp PR açın, açık PR'ları sırayla main'e birleştirin"><span data-i18n="topbar.queue">🚦 Kuyruk</span> <span class="badge-count" id="queue-total-count" hidden>0</span></button>
+        <button type="button" class="btn ghost" id="btn-local-test" data-i18n="topbar.localTest" title="Local Test Studio: run project tests or live preview script">🧪 Test</button>
         <button type="button" class="btn ghost" id="btn-release" data-i18n="topbar.release" title="Release Stüdyosu: SemVer tag, Release PR veya .gitarc.json özel release scripti">🏷️ Release</button>
         <button type="button" class="btn ghost" id="btn-prune-gone" title="Uzakta silinmiş veya birleşmiş dalları temizle"><span data-i18n="topbar.prune">🧹 Temizle</span> <span class="badge-count" id="prune-count">0</span></button>
         <button type="button" class="btn emerald" id="btn-new-branch" data-i18n="topbar.newBranch" title="main omurgasından yeni parabolik dal aç">+ Yeni Dal</button>
@@ -412,10 +413,10 @@
           <pre class="terminal-box studio-mcp-json" id="mcp-config-snippet"></pre>
           <div class="layer-line">Ekledikten sonra AI aracınızı (oturumu) yeniden başlatın; MCP süreci oturum başında açılır.</div>
 
-          <div class="prot-step" data-i18n="modal.mcp.step2">2 · Tools (27)</div>
+          <div class="prot-step" data-i18n="modal.mcp.step2">2 · Tools (28)</div>
           <div class="diag-card mcp-group">
             <h4><span data-i18n="modal.mcp.readTitle">✅ Read &amp; plan</span><span class="chip ok" data-i18n="modal.mcp.alwaysOn">always on</span></h4>
-            <div class="layer-line mcp-tools"><code>gitarc_capabilities</code> <code>gitarc_status</code> <code>gitarc_check_conflicts</code> <code>gitarc_ci_failure_digest</code> <code>gitarc_conflict_plan</code> <code>gitarc_release_plan</code> <code>gitarc_fast_merge_plan</code> <code>gitarc_queue_plan</code> <code>gitarc_update_branch_plan</code> <code>gitarc_queue_step_plan</code> <code>gitarc_queue_run_plan</code> <code>gitarc_queue_run_status</code> <code>gitarc_protection_status</code> <code>gitarc_protection_plan</code> <code>gitarc_cleanup_candidates</code> <code>gitarc_scan_secrets</code> <code>gitarc_audit_log</code></div>
+            <div class="layer-line mcp-tools"><code>gitarc_capabilities</code> <code>gitarc_status</code> <code>gitarc_compare_branches</code> <code>gitarc_check_conflicts</code> <code>gitarc_ci_failure_digest</code> <code>gitarc_conflict_plan</code> <code>gitarc_release_plan</code> <code>gitarc_fast_merge_plan</code> <code>gitarc_queue_plan</code> <code>gitarc_update_branch_plan</code> <code>gitarc_queue_step_plan</code> <code>gitarc_queue_run_plan</code> <code>gitarc_queue_run_status</code> <code>gitarc_protection_status</code> <code>gitarc_protection_plan</code> <code>gitarc_cleanup_candidates</code> <code>gitarc_scan_secrets</code> <code>gitarc_audit_log</code></div>
           </div>
           <div class="diag-card mcp-group">
             <h4><span data-i18n="modal.mcp.safeWriteTitle">✋ Safe write</span><span class="chip" data-i18n="modal.mcp.alwaysOn">always on</span></h4>
@@ -509,6 +510,22 @@
           <div class="release-body" id="release-body" aria-live="polite"></div>
           <div class="modal-foot">
             <button type="button" class="btn ghost sm" id="release-close-btn" data-i18n="common.close">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: LOCAL TEST STUDIO -->
+    <div class="modal-backdrop" id="local-test-modal" hidden>
+      <div class="modal-card modal-lg modal-scroll lt-modal-card" role="dialog" aria-modal="true" aria-labelledby="local-test-modal-title">
+        <div class="modal-head">
+          <h3 id="local-test-modal-title"><span class="modal-dot"></span><span data-i18n="modal.localTest.title">🧪 Local Test Studio</span></h3>
+          <button type="button" class="icon-close" id="local-test-close" aria-label="Close">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="lt-body" id="local-test-body" aria-live="polite"></div>
+          <div class="modal-foot">
+            <button type="button" class="btn ghost sm" id="local-test-close-btn" data-i18n="common.close">Close</button>
           </div>
         </div>
       </div>

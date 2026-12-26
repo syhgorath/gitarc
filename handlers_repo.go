@@ -243,6 +243,99 @@ func (a *App) handleReleaseSetupApply(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
+// handleLocalTestPlan: aktif repo için salt okunur yerel test & kurulum planı.
+func (a *App) handleLocalTestPlan(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Stack  string `json:"stack"`
+		Preset string `json:"preset"`
+		Branch string `json:"branch"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	plan, err := a.mgr.LocalTestPlan(req.Stack, req.Preset, req.Branch)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, plan)
+}
+
+// handleLocalTestConfig: .gitarc.json içindeki yalnızca localTest bölümünü günceller.
+func (a *App) handleLocalTestConfig(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Config model.LocalTestConfig `json:"config"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	plan, err := a.mgr.SaveLocalTestConfig(req.Config)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, plan)
+}
+
+// handleLocalTestSetupApply: parmak iziyle doğrulanan localTest şablon dosyalarını oluşturur.
+func (a *App) handleLocalTestSetupApply(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Stack   string `json:"stack"`
+		Confirm string `json:"confirm"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	res, err := a.mgr.ApplyLocalTestSetup(req.Stack, req.Confirm)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+// handleLocalTestStart: parmak izi doğrulanan yerel test / canlı deneme betiğini başlatır.
+func (a *App) handleLocalTestStart(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Preset  string            `json:"preset"`
+		Branch  string            `json:"branch"`
+		Confirm string            `json:"confirm"`
+		Params  map[string]string `json:"params"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	prog, err := a.mgr.StartLocalTest(req.Preset, req.Branch, req.Confirm, req.Params)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, prog)
+}
+
+// handleLocalTestStop: aktif projede çalışan yerel test betiğini durdurur.
+func (a *App) handleLocalTestStop(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSONError(w, http.StatusMethodNotAllowed, "POST bekleniyor")
+		return
+	}
+	prog, err := a.mgr.StopLocalTest()
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, prog)
+}
+
+// handleLocalTestProgress: aktif projenin canlı yerel test ilerleme/log özetini döner.
+func (a *App) handleLocalTestProgress(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSONError(w, http.StatusMethodNotAllowed, "GET bekleniyor")
+		return
+	}
+	writeJSON(w, http.StatusOK, a.mgr.LocalTestProgress())
+}
+
 func (a *App) handleCreateChannel(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name string `json:"name"`

@@ -1179,6 +1179,115 @@
           snapshot: recompute(),
         };
       },
+      localTestPlan(stack, preset, branch) {
+        const detectedStack = 'go';
+        const normStack = ['go', 'node', 'python', 'rust', 'generic'].includes(String(stack || '').toLowerCase())
+          ? String(stack).toLowerCase()
+          : detectedStack;
+        const defaultPresets = [
+          { id: 'quick', label: '⚡ Hızlı Test', args: ['quick'] },
+          { id: 'full', label: '🧪 Tam Test (CI eşleniği)', args: ['full'] },
+          { id: 'run', label: '▶ Canlı Dene', args: ['run'], longRunning: true },
+        ];
+        const cfg = sim.localTestConfig || {
+          script: './scripts/local-test.sh',
+          presets: defaultPresets,
+          params: normStack === 'go' ? [{ key: 'RACE', label: 'Race detector (-race)', type: 'boolean', default: 'true' }] : [],
+        };
+        const presets = (cfg.presets && cfg.presets.length) ? cfg.presets : defaultPresets;
+        const sel = presets.find((p) => p.id === String(preset || '').trim()) || presets[0];
+        const selBranch = String(branch || '').trim();
+        const headSha = sim.nodes[sim.nodes.length - 1]?.shortSha || '9f10b77';
+        const hasConfig = Boolean(sim.localTestConfig && sim.localTestConfig.script);
+        const setupFiles = [
+          hasConfig
+            ? { path: '.gitarc.json', action: 'keep', summary: 'Mevcut localTest ayarı korunuyor.' }
+            : { path: '.gitarc.json', action: 'create', summary: 'GitArc Local Test yapılandırması oluşturulur.', content: `${JSON.stringify({ localTest: cfg }, null, 2)}\n` },
+          {
+            path: 'scripts/local-test.sh',
+            action: hasConfig ? 'keep' : 'create',
+            executable: true,
+            summary: `${normStack} için quick / full / run kipli ve ::step:: destekli yerel test betiği oluşturulur (chmod +x).`,
+            content: '#!/bin/sh\nset -eu\nPRESET="${GITARC_TEST_PRESET:-${1:-quick}}"\necho "::step::Local test preset: ${PRESET}"\n',
+          },
+        ];
+        const writable = setupFiles.filter((f) => f.action === 'create' || f.action === 'update').length;
+        return {
+          mode: 'offline',
+          repoName: sim.repo.name || 'demo-repo',
+          defaultBranch: sim.repo.defaultBranch || 'main',
+          currentBranch: sim.repo.defaultBranch || 'main',
+          headSha,
+          detectedStack,
+          stack: normStack,
+          hasConfig,
+          hasScript: hasConfig,
+          config: cfg,
+          discoveredScripts: ['./scripts/local-test.sh'],
+          availableBranches: [sim.repo.defaultBranch || 'main', ...sim.branches.filter((b) => b.hasLocal && b.state === 'open').map((b) => b.name)],
+          selectedPreset: sel.id,
+          selectedBranch: selBranch,
+          commandPreview: `${cfg.script} ${(sel.args || [sel.id]).join(' ')}`,
+          canRun: true,
+          blockers: [],
+          fingerprint: `offline-lt-${sel.id}-${selBranch}-${headSha}`,
+          setupFiles,
+          setupReady: writable > 0,
+          setupFingerprint: writable > 0 ? `offline-lt-setup-${normStack}-${hasConfig ? '1' : '0'}` : '',
+          aiPrompt: [
+            'Bu depoyu GitArc Local Test Stüdyosu ile uyumlu hale getir.',
+            'Betik konumu: yeni betik oluşturacaksan scripts/local-test.sh altına koy; depoda zaten bir test betiği varsa yerini değiştirmeden .gitarc.json içindeki localTest.script ile bağla.',
+            'Ortam değişkenleri: GITARC_TEST_PRESET, GITARC_TEST_BRANCH, GITARC_TEST_SHA, GITARC_TEST_WORKTREE, ::step::.',
+          ].join('\n'),
+        };
+      },
+      saveLocalTestConfig(config) {
+        sim.localTestConfig = { ...(config || {}) };
+        return this.localTestPlan('', '', '');
+      },
+      applyLocalTestSetup(stack, confirm) {
+        const plan = this.localTestPlan(stack, '', '');
+        if (!plan.setupReady) throw new Error('tüm localTest şablon dosyaları zaten mevcut; üzerine yazılmadı');
+        if (!confirm || confirm !== plan.setupFingerprint) throw new Error('kurulum planı değişti veya onaylanmadı; yeniden önizleyin');
+        const writtenFiles = plan.setupFiles.filter((f) => f.action === 'create' || f.action === 'update').map((f) => f.path);
+        const skippedFiles = plan.setupFiles.filter((f) => f.action === 'keep').map((f) => f.path);
+        sim.localTestConfig = plan.config;
+        return {
+          ok: true,
+          writtenFiles,
+          skippedFiles,
+          message: `✓ Demo: ${writtenFiles.length} localTest şablon dosyası simüle edildi (${writtenFiles.join(', ')})`,
+          plan: this.localTestPlan(stack, '', ''),
+          snapshot: recompute(),
+        };
+      },
+      startLocalTest(preset, branch, confirm) {
+        const plan = this.localTestPlan('', preset, branch);
+        if (!confirm || confirm !== plan.fingerprint) throw new Error('yerel test planı değişti veya onaylanmadı; yeniden önizleyin');
+        const prog = {
+          running: false,
+          preset: plan.selectedPreset,
+          branch: plan.selectedBranch,
+          script: plan.config.script,
+          done: true,
+          exitCode: 0,
+          steps: [
+            { time: '12:00:00', text: `[Demo] ${plan.commandPreview} çalıştırıldı`, state: 'ok' },
+            { time: '12:00:01', text: 'Tüm kontroller geçti', state: 'ok' },
+          ],
+          logLines: [`$ ${plan.commandPreview}`, '::step::[Demo] testler simüle ediliyor', 'ok  demo/package (0.12s)'],
+        };
+        sim.localTestProgress = prog;
+        return prog;
+      },
+      stopLocalTest() {
+        const prog = { ...(sim.localTestProgress || {}), running: false, done: true, stopped: true };
+        sim.localTestProgress = prog;
+        return prog;
+      },
+      localTestProgress() {
+        return sim.localTestProgress || { running: false };
+      },
       applyRelease(version, action, notes, confirm, params, channel) {
         const plan = this.releasePlan(version, action, channel);
         if (!plan.ready) throw new Error(`release uygulanamaz: ${plan.blockers.join('; ')}`);
