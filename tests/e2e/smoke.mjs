@@ -52,6 +52,13 @@ try {
     await expect(visible('#demo-banner'), 'DEMO şeridi görünmüyor');
   });
   await step('tuvalde dallar çizilir', async () => expect(`document.querySelectorAll('#rail-svg .fo-capsule').length > 2`, 'kapsül çizilmedi'));
+  // role=img içindekileri ekran okuyuculardan ve yardımcı araçlardan gizler: macOS'ta Chrome tuvali tek resim
+  // olarak bildiriyor, 33 düğmenin hiçbiri görünmüyordu. CDP erişilebilirlik ağacı bu gizlemeyi göstermez; kural DOM'da denetlenir.
+  await step('tuvaldeki düğmeler yardımcı araçlardan gizlenmez (role=img içinde düğme yok)', async () => {
+    await expect(`document.querySelectorAll('#rail-svg button, #rail-svg [role="button"]').length > 2`, 'tuvalde düğme yok');
+    const hiddenBtns = await b.eval(`[...document.querySelectorAll('button, a[href], [role="button"]')].filter((e) => e.parentElement?.closest('[role="img"]')).length`);
+    if (hiddenBtns) throw new Error(`${hiddenBtns} düğme role=img içinde`);
+  });
   await step('dil düğmesi: EN kipinde t()’den geçmeyen Türkçe ipuçları çevrilir, TR’ye dönünce özgün metin geri gelir', async () => {
     const start = await b.eval(`document.documentElement.lang`);
     if (start !== 'en') await click('#btn-lang');
