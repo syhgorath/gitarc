@@ -150,6 +150,23 @@ func (a *App) handleQueuePlan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, plan)
 }
 
+// handleSetQueueLimits: proje başına kuyruk çekme ve planlama parti boyutlarını günceller.
+func (a *App) handleSetQueueLimits(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		FetchLimit int `json:"fetchLimit"`
+		BatchSize  int `json:"batchSize"`
+	}
+	if !decodePOST(w, r, &req) {
+		return
+	}
+	snap, err := a.mgr.SetQueueLimits(req.FetchLimit, req.BatchSize)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, snap)
+}
+
 // handlePublishPlan: "Toplu yayınla" planı (SALT OKUNUR). branchIds boşsa tüm yayınlanabilir yerel dallar.
 func (a *App) handlePublishPlan(w http.ResponseWriter, r *http.Request) {
 	var req struct {

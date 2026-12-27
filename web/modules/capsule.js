@@ -33,11 +33,14 @@ export function mergedPillModel(b, isSelected) {
   const className = `cap-merged-pill ${isSelected ? 'selected' : ''} ${hasLocalLeftover ? 'gone' : ''}`;
   const prTxt = b.pr ? `#${b.pr.number} ` : '';
   const authorTxt = b.author ? `<span class="cap-merged-author" title="Geliştirici: @${esc(b.author)}">@${esc(truncate(b.author, 8))}</span>` : '';
+  const isWorktreeLocked = hasLocalLeftover && Boolean(b.worktreePath);
   const localTagHtml = hasLocalLeftover
-    ? `<span class="cap-merged-local-tag" title="Yerelde dal kopyası duruyor">${b.isHead ? 'HEAD·Local' : '💻 Local'}</span>`
+    ? (isWorktreeLocked
+      ? `<span class="cap-merged-local-tag" title="Prune başka klasörde (git worktree) açık olduğu için bu dalı silemedi: ${esc(b.worktreePath)}. Önce 'git worktree remove' ile klasörü kaldırın.">📁 Local</span>`
+      : `<span class="cap-merged-local-tag" title="Yerelde dal kopyası duruyor">${b.isHead ? 'HEAD·Local' : '💻 Local'}</span>`)
     : '';
   const diffBtnHtml = '<button type="button" class="cap-merged-del cap-btn-diff" data-act="diff" title="Birleşen Kod Değişikliklerini Gör (Diff)">🔍</button>';
-  const delBtnHtml = hasLocalLeftover && !b.longLived
+  const delBtnHtml = hasLocalLeftover && !b.longLived && !isWorktreeLocked
     ? '<button type="button" class="cap-merged-del" data-act="delete" title="Kalıntı yerel dalı temizle">🧹</button>'
     : '';
   const html = `

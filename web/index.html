@@ -531,6 +531,22 @@
       </div>
     </div>
 
+    <!-- MODAL: PRUNE & LEFTOVER REPORT -->
+    <div class="modal-backdrop" id="prune-modal" hidden>
+      <div class="modal-card modal-scroll prune-modal-card" role="dialog" aria-modal="true" aria-labelledby="prune-modal-title">
+        <div class="modal-head">
+          <h3 id="prune-modal-title"><span class="modal-dot"></span><span data-i18n="modal.prune.title">🧹 Prune &amp; Leftover Branches</span></h3>
+          <button type="button" class="icon-close" id="prune-close" aria-label="Close">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="prune-body" id="prune-body" aria-live="polite"></div>
+          <div class="modal-foot">
+            <button type="button" class="btn ghost sm" id="prune-close-btn" data-i18n="common.close">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- MODAL: SİSTEM & HATA GÜNLÜĞÜ -->
     <div class="modal-backdrop" id="logs-modal" hidden>
       <div class="modal-card modal-lg" role="dialog" aria-modal="true" aria-labelledby="logs-modal-title">

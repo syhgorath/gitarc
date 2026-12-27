@@ -181,7 +181,7 @@ export function branchHeaderHtml(v) {
       </div>
       <div class="det-badges">
         ${b.isHead ? '<span class="chip ok">HEAD (Aktif Dal)</span>' : ''}
-        ${b.worktreePath ? `<span class="chip warn" title="${esc(b.worktreePath)}">📁 Başka klasörde açık</span>` : ''}
+        ${b.worktreePath ? `<span class="chip warn" title="Prune başka klasörde (git worktree) açık olduğu için bu dalı otomatik silemedi (${esc(b.worktreePath)}). Önce 'git worktree remove' ile klasörü kaldırın.">📁 Başka klasörde açık</span>` : ''}
         ${authorName ? `<span class="chip ${isMe ? 'accent' : 'purple'}" title="Dal/PR Sahibi">👤 @${esc(authorName)} ${isMe ? '(Ben)' : ''}</span>` : ''}
         ${b.pr?.ci ? `<span class="chip ${b.pr.ci.state === 'SUCCESS' ? 'ok' : (b.pr.ci.state === 'FAILURE' ? 'danger' : 'warn')}">CI: ${esc(b.pr.ci.state)}</span>` : ''}
         ${b.originGone ? '<span class="chip warn">origin: gone</span>' : ''}

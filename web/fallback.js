@@ -1297,6 +1297,17 @@
       releaseRollback() {
         throw new Error('simülasyonda geri alınacak gerçek bir release yok');
       },
+      setQueueLimits(fetchLimit, batchSize) {
+        const allowedFetch = [20, 30, 50, 100];
+        const allowedBatch = [10, 20, 30, 50, 100];
+        const fl = Number(fetchLimit);
+        const bs = Number(batchSize);
+        if (!allowedFetch.includes(fl)) throw new Error(`geçersiz çekme limiti (${fetchLimit}); izin verilenler: 20, 30, 50, 100`);
+        if (!allowedBatch.includes(bs)) throw new Error(`geçersiz kuyruk parti boyutu (${batchSize}); izin verilenler: 10, 20, 30, 50, 100`);
+        sim.repo.queueFetchLimit = fl;
+        sim.repo.queueBatchSize = Math.min(bs, fl);
+        return recompute();
+      },
       publishPlan(ids) {
         const defBranch = sim.repo.defaultBranch || 'main';
         let list = Array.isArray(ids) ? ids : [];
