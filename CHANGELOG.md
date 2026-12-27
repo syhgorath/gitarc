@@ -4,6 +4,8 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+- **README Homebrew kurulum komutundan kaldırılan `--no-quarantine` bayrağı temizlendi:** Homebrew 5.0'da `--no-quarantine` kaldırıldığı için `README.md` ve `README.tr.md` içindeki macOS kurulum komutu `brew install --cask syhgorath/tap/gitarc` olarak güncellendi.
+
 - **README/How-To dokümanları, 15 ekran görüntüsü, `ROADMAP.md` ve geliştirici belleği güncellendi:** `docs/screenshots/` altındaki tüm görseller güncel `v0.10.19+` EN arayüzünden (`HOME` izole simülasyonla) yeniden üretildi ve `dashboard.svg`, `local-test.svg`, `compare.svg`, `prune.svg` eklendi; `README.md`, `README.tr.md`, `docs/HOW_TO.md`, `docs/HOW_TO.tr.md`, `AGENTS.md` ve `HANDOVER.md` 3 sekmeli Kuyruk, Dashboard, Local Test Stüdyosu, Karşılaştırma, Prune raporu, dinamik kuyruk limitleri ve 28 MCP aracıyla eşitlendi; Docker/Homelab, Multi-Forge (Gitea/Forgejo, GitLab) ve v2 `GitArc Hub` için `ROADMAP.md` oluşturuldu.
 
 - **Proje başına dinamik kuyruk limitleri (`PR çek: 20/30/50/100`, `Parti planla: 10/20/30/50/100`) eklendi:** ayar `~/.gitarc/queue-limits.json` içinde proje başına saklanır (varsayılan `20 / 20`, `batchSize ≤ fetchLimit`). Kuyruk penceresinin üst şeridinden değiştirildiğinde `gh pr list --limit`, uzak dal penceresi, parti rozeti (`30/45/200`) ve kırpma uyarısı anında güncellenir (`POST /api/queue/limits`, proje bağlamalı + simülasyon ve çevrimdışı `fallback.js` eşliği).
