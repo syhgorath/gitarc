@@ -353,6 +353,7 @@ func CollectLiveRepo(repoID, repoName, repoPath string, repos []model.RepoOption
 	syncSteps := syncStepsFor(repoPath)
 	diags = append(diags, envPrereqDiagnostics(ctx, syncSteps)...)
 
+	ql := savedQueueLimits(repoPath)
 	return model.CockpitSnapshot{
 		Repo: model.RepoMeta{
 			ID:                  repoID,
@@ -376,6 +377,8 @@ func CollectLiveRepo(repoID, repoName, repoPath string, repos []model.RepoOption
 			StrictUpToDate:      protectionIsStrict(protectionSummary) || rulesetStrict,
 			RequiredChecks:      reqChecks,
 			OpenPRsTruncated:    openPRsTruncatedFor(repoPath),
+			QueueFetchLimit:     ql.FetchLimit,
+			QueueBatchSize:      ql.BatchSize,
 			TotalRemoteBranches: countOpenRemoteBranches(ctx, repoPath, remoteName, defaultBranch),
 			ProtectionState:     protectionState,
 			ProtectionSummary:   protectionSummary,

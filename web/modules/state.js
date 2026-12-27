@@ -88,7 +88,8 @@ export function initElements() {
     'diff-target-label', 'diff-viewer-container', 'btn-copy-diff',
     'studio-col-left', 'studio-col-mid',
     'btn-release', 'release-modal', 'release-body', 'release-close', 'release-close-btn',
-    'btn-local-test', 'local-test-modal', 'local-test-body', 'local-test-close', 'local-test-close-btn'
+    'btn-local-test', 'local-test-modal', 'local-test-body', 'local-test-close', 'local-test-close-btn',
+    'prune-modal', 'prune-body', 'prune-close', 'prune-close-btn'
   ];
 
   ids.forEach((id) => {

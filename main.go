@@ -298,6 +298,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/repo/protect", a.guard(a.handleProtectBranch))
 	mux.HandleFunc("/api/repo/protection/plan", a.guard(a.handleProtectionPlan))
 	mux.HandleFunc("/api/queue/plan", a.guard(a.handleQueuePlan))
+	mux.HandleFunc("/api/queue/limits", a.guard(a.handleSetQueueLimits))
 	mux.HandleFunc("/api/publish/plan", a.guard(a.handlePublishPlan))
 	mux.HandleFunc("/api/publish/run", a.guard(a.handlePublishRun))
 	mux.HandleFunc("/api/release/plan", a.guard(a.handleReleasePlan))

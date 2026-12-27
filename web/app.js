@@ -29,6 +29,7 @@ import { openQueueModal, closeQueueModal, switchQueueTab, refreshQueuePlan, rese
 import { openDashboardModal, closeDashboardModal, refreshDashboardAll } from './modules/dashboard.js';
 import { openReleaseModal, closeReleaseModal, refreshReleaseLiveBanner, renderReleasePipelineHtml, resetReleaseState } from './modules/release.js';
 import { openLocalTestModal, closeLocalTestModal, resetLocalTestState } from './modules/local-test.js';
+import { openPruneModal, closePruneModal } from './modules/prune.js';
 import { resetCheckDetailState } from './modules/check-detail.js';
 import { mergeBranch } from './modules/merge.js';
 import { promoteCopy } from './modules/inspector-model.js';
@@ -193,8 +194,8 @@ async function handleDeleteBranch(branchId, btnEl = null) {
   });
 }
 
-async function handlePruneGone() {
-  await runWithBtnBusy(document.getElementById('btn-prune-gone'), '🧹 Temizleniyor...', async () => {
+async function handlePruneGone(btnEl = null) {
+  await runWithBtnBusy(btnEl || document.getElementById('btn-prune-gone'), '🧹 Temizleniyor...', async () => {
     try {
       const res = state.offlineMode
         ? (window.LocalFallbackEngine ? window.LocalFallbackEngine.pruneGone() : state.snapshot)
@@ -448,7 +449,8 @@ async function bootstrap() {
   document.getElementById('btn-canvas-sync')?.addEventListener('click', (ev) => handleSyncSpine(ev.currentTarget));
   document.getElementById('btn-canvas-push-spine')?.addEventListener('click', (ev) => handlePushSpine(ev.currentTarget));
 
-  document.getElementById('btn-prune-gone')?.addEventListener('click', handlePruneGone);
+  document.getElementById('btn-prune-gone')?.addEventListener('click', () => openPruneModal(handlePruneGone));
+  ['prune-close', 'prune-close-btn'].forEach((id) => document.getElementById(id)?.addEventListener('click', closePruneModal));
 
   // New Branch Modal
   document.getElementById('btn-new-branch')?.addEventListener('click', () => {
@@ -747,6 +749,7 @@ async function bootstrap() {
       if (!document.getElementById('compare-modal')?.hidden) closeCompareModal();
       if (el['release-modal'] && !el['release-modal'].hidden) closeReleaseModal();
       if (el['local-test-modal'] && !el['local-test-modal'].hidden) closeLocalTestModal();
+      if (el['prune-modal'] && !el['prune-modal'].hidden) closePruneModal();
       if (el.logsModal && !el.logsModal.hidden) el.logsModal.hidden = true;
       if (el.tourCard && !el.tourCard.hidden) closeTour();
     }

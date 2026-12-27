@@ -515,3 +515,35 @@ func TestLocalTestHTTPEndpoints(t *testing.T) {
 		t.Fatalf("stop with nothing running must be 400, got %d", rec.Code)
 	}
 }
+
+func TestQueueLimitsHTTPEndpoint(t *testing.T) {
+	repo := tempRepo(t)
+	c := newAPIClient(t, gitengine.NewManager(repo))
+
+	if rec := c.do(http.MethodGet, "/api/queue/limits", ""); rec.Code == http.StatusOK {
+		t.Fatalf("GET must be rejected, got %d", rec.Code)
+	}
+	if rec := c.do(http.MethodPost, "/api/queue/limits", `{"fetchLimit":99,"batchSize":20}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid fetchLimit must be 400, got %d", rec.Code)
+	}
+	rec := c.do(http.MethodPost, "/api/queue/limits", `{"fetchLimit":50,"batchSize":30}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("valid POST failed: %d %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, `"queueFetchLimit":50`) || !strings.Contains(body, `"queueBatchSize":30`) {
+		t.Fatalf("expected updated limits in snapshot, got: %s", body)
+	}
+
+	// Wrong repo header must return 409 repo_mismatch.
+	r := httptest.NewRequest(http.MethodPost, "http://"+c.host+"/api/queue/limits", bytes.NewBufferString(`{"fetchLimit":20,"batchSize":20}`))
+	r.Host = c.host
+	r.Header.Set("X-Requested-With", "gitarc")
+	r.Header.Set("X-GitArc-Repo", "other-repo")
+	r.AddCookie(c.cookie)
+	w := httptest.NewRecorder()
+	c.h.ServeHTTP(w, r)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "repo_mismatch") {
+		t.Fatalf("expected 409 repo_mismatch, got %d %s", w.Code, w.Body.String())
+	}
+}

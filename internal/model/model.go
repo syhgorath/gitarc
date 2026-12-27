@@ -85,8 +85,11 @@ type RepoMeta struct {
 	// RequiredChecks: varsayılan dalda birleştirmek için GEÇMESİ ZORUNLU CI kontrol adları (Ruleset + klasik koruma; salt okunur). Boş = zorunlu kontrol yok
 	// ya da okunamadı. Bir PR'ın CI durumu henüz yokken (GitHub kontrolleri birkaç sn geç açar) düz "Merge" yerine "CI bitince" sunmak için kullanılır.
 	RequiredChecks []string `json:"requiredChecks,omitempty"`
-	// OpenPRsTruncated: açık PR listesi sınıra (openPRListLimit) dayandı; daha fazla açık PR olabilir ve kuyruk/kartlarda görünmeyebilir.
+	// OpenPRsTruncated: açık PR listesi sınıra (QueueFetchLimit) dayandı; daha fazla açık PR olabilir ve kuyruk/kartlarda görünmeyebilir.
 	OpenPRsTruncated bool `json:"openPRsTruncated,omitempty"`
+	// QueueFetchLimit / QueueBatchSize: proje başına dinamik kuyruk limitleri (varsayılan 20 / 20).
+	QueueFetchLimit int `json:"queueFetchLimit,omitempty"`
+	QueueBatchSize  int `json:"queueBatchSize,omitempty"`
 	// TotalRemoteBranches: uzak depodaki toplam açık (varsayılan/uzun ömürlü hariç) dal sayısı; 32'lik pencere kesmesinden etkilenmez.
 	TotalRemoteBranches int `json:"totalRemoteBranches,omitempty"`
 	// BaseCandidates: omurga olarak seçilebilecek yerel dallar (yalnızca canlı depoda dolu).
