@@ -163,9 +163,9 @@ Birleşmiş bir dalı seçince GitHub'daki gerçek PR başlığı, açıklaması
 
 - **macOS (Homebrew Cask — önerilen):**
   ```bash
-  brew install --cask --no-quarantine syhgorath/tap/gitarc
+  brew install --cask syhgorath/tap/gitarc
   ```
-  *(Veya Releases'ten `.dmg` indirin; paketler henüz Apple notarization sertifikalı olmadığı için ilk açılışta Gatekeeper uyarısı çıkarsa `GitArc.app` üzerine **sağ tık → Aç** deyin veya `xattr -cr /Applications/GitArc.app` çalıştırın.)*
+  *(Veya Releases'ten `.dmg` indirin. Paketler henüz Apple notarization sertifikalı olmadığı için ilk açılışta Gatekeeper uyarısı çıkarsa `GitArc.app` üzerine **sağ tık → Aç** deyin veya `xattr -cr /Applications/GitArc.app` çalıştırın.)*
 - **Linux (Debian / Ubuntu tek komut `apt` kurulumu):**
   ```bash
   curl -fsSL https://raw.githubusercontent.com/syhgorath/gitarc/main/scripts/install-linux.sh | sh

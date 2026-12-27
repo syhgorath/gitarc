@@ -124,9 +124,9 @@ Download the latest installer from [Releases](https://github.com/syhgorath/gitar
 
 - **macOS (Homebrew Cask — recommended):**
   ```bash
-  brew install --cask --no-quarantine syhgorath/tap/gitarc
+  brew install --cask syhgorath/tap/gitarc
   ```
-  *(Or download `.dmg` from Releases; builds are not Apple-notarized yet, so if Gatekeeper prompts on first launch, right-click `GitArc.app` → **Open** or run `xattr -cr /Applications/GitArc.app`.)*
+  *(Or download `.dmg` from Releases. Because builds are not Apple-notarized yet, if Gatekeeper prompts on first launch, right-click `GitArc.app` → **Open** or run `xattr -cr /Applications/GitArc.app`.)*
 - **Linux (Debian / Ubuntu one-liner via `apt`):**
   ```bash
   curl -fsSL https://raw.githubusercontent.com/syhgorath/gitarc/main/scripts/install-linux.sh | sh
