@@ -1,6 +1,6 @@
 # GitArc — Parabolik Git & PR Yaşam Döngüsü Kokpiti
 
-**[English](README.md)** · **[Türkçe](README.tr.md)** · **[Kullanım Rehberi](docs/HOW_TO.tr.md)**
+**[English](README.md)** · **[Türkçe](README.tr.md)** · **[Kullanım Rehberi](docs/HOW_TO.tr.md)** · **[Yol Haritası](ROADMAP.md)**
 
 [![CI](https://github.com/syhgorath/gitarc/actions/workflows/ci.yml/badge.svg)](https://github.com/syhgorath/gitarc/actions/workflows/ci.yml)
 [![Sürüm](https://img.shields.io/github/v/release/syhgorath/gitarc)](https://github.com/syhgorath/gitarc/releases/latest)
@@ -35,21 +35,43 @@ Dallar kalabalıklaştıkça şerit sayısı sınırsız artar, omurga düğüml
 
 ## Öne çıkanlar
 
-### Yayınla & Merge Kuyruğu (birleşik 2 sekmeli pencere)
-Üst çubuktaki tek **`🚦 Kuyruk`** düğmesi (canlı bekleyen öğe rozetiyle) hem yerel dalları toplu yayınlamayı hem açık PR'ları birleştirmeyi 2 sekmeli tek pencerede toplar:
+### Yayınla & Merge Kuyruğu (birleşik 3 sekmeli pencere)
+Üst çubuktaki tek **`🚦 Kuyruk`** düğmesi (canlı bekleyen öğe rozetiyle) yerel dalları toplu yayınlamayı, denetimli sıralı birleştirmeyi ve hızlı birleştirmeyi geniş 3 sekmeli tek pencerede toplar:
 
-- **Sekme ① — Yayınla (`Yerel → PR`):** Pushlanmamış yerel dalları tek onayla pushlar, eksik PR'ları açar ve istersen hemen ardından merge kuyruğunu başlatır. Açık PR yoksa otomatik bu sekme açılır.
+- **Sekme ① — Yayınla (`Yerel → PR`):** 3 net kip sunar: **⚡ Tek Tek Yayınla & Birleştir** (varsayılan: her dalı önce izole worktree'de güncel ana dal üstüne birleştirir, aynı anda yalnızca 1 PR/CI açar, yeşil olunca `--match-head-commit` ile birleştirip sonrakine geçer), **📤 Yalnızca PR Aç** (ekip incelemesi) ve **🚀 Hepsini Aç → Kuyruğa Al** (paralel CI).
 - **Sekme ② — Merge Kuyruğu (`PR → main`):** Korumalı `main`'de ("dal güncel olmalı" + zorunlu CI) birden çok PR'ı üç kademede birleştirir:
 
-1. **Plan (salt okunur):** Seçtiğiniz PR'ları sırayla `main`'e birleştirilmiş gibi bellekte simüle eder (`git merge-tree`); çalışma ağacınıza, indekse ve ref'lere dokunmaz. Hangi PR'ın çakıştığını, kuyruğun nerede durduğunu ve tahmini CI tur sayısını söyler.
+1. **Plan (salt okunur):** Seçtiğiniz PR'ları sırayla `main`'e birleştirilmiş gibi bellekte simüle eder (özyinelemeli `virtualBase` destekli `git merge-tree`); çalışma ağacınıza, indekse ve ref'lere dokunmaz. Hangi PR'ın çakıştığını, kuyruğun nerede durduğunu ve tahmini CI tur sayısını söyler. **Proje başına dinamik limitler** (`PR çek: 20/30/50/100`, `Parti planla: 10/20/30/50/100`, `~/.gitarc/queue-limits.json` içinde saklanır) ve şeffaf `planlanan/çekilen/toplam` rozetiyle büyük repolara kolayca uyum sağlar.
 2. **Adım adım:** Sıradaki PR için `update` (dalı `main`'e göre güncelle, uzak PR dalına push) / `merge` / `wait` / `blocked` kararını gösterir; siz onaylayınca TEK adımı uygular.
-3. **Otomatik koşu:** Planı onaylarsanız sunucu arka planda her PR için güncelle → CI yeşil olana kadar bekle → `--match-head-commit` ile birleştir → sıradakine geç. **İlk sorunda durur** (çakışma, kırmızı CI, inceleme engeli, dışarıdan değişen dal ucu, zaman aşımı). Koşu kendi projesine sabittir: sürerken arayüzde **başka projeye geçebilirsiniz**, koşu arka planda sürer (proje seçicide ⏳ ile işaretlenir). GitArc kapanırsa koşu kendiliğinden devam etmez.
+3. **Otomatik koşu:** Planı onaylarsanız sunucu arka planda her PR için güncelle → CI yeşil olana kadar bekle → `--match-head-commit` ile birleştir → sıradakine geç. **Runner iptalleri (`CANCELLED`)** gerçek test hatalarından ayrılır ve en fazla 1 kez otomatik yeniden tetiklenir; **ilk gerçek sorunda durur** (çakışma, kırmızı CI, inceleme engeli, dışarıdan değişen dal ucu, zaman aşımı). Koşu kendi projesine sabittir: sürerken arayüzde **başka projeye geçebilirsiniz**, koşu arka planda sürer (proje seçicide ⏳ ile işaretlenir). GitArc kapanırsa koşu kendiliğinden devam etmez.
+
+- **Sekme ③ — ⚡ Hızlı Birleştir:** Zaten yeşil olan PR'lar için bağımsız alternatif. GitHub Ruleset / klasik dal korumasından **yalnız zorunlu kontrolleri** okur (zorunlu olmayan kırmızı/`CANCELLED` işleri bilgi olarak gösterir, engellemez); kurallar okunamazsa veya 0 zorunlu kontrol varsa fail-closed engeller. Dal güncellemez ve CI beklemez; `PUT /pulls/N/merge` çağrısını `sha` kilidi ve depo merge yöntemiyle yapar, ilk 409/422'de durur ve uzak dal silme varsayılan kapalıdır.
 
 Kartlarda koşudaki PR'lar `🚦 Kuyrukta 2/5` / `⏳ İşleniyor · CI bekleniyor` etiketi taşır (CI yeşile dönüp birleşme tamamlanana kadar `⏳ Birleştiriliyor… (İptal)` sabit kalır) ve işlenen PR'a sarı kesik bir "birleşecek" oku çizilir. CI bilinmiyorsa yeşil **varsayılmaz**; koruma atlatılmaz (`--admin` yok).
 
-![Yayınla ve Merge Kuyruğu 2 sekmeli penceresi](docs/screenshots/kuyruk.svg)
+![Yayınla, Merge Kuyruğu ve Hızlı Birleştir 3 sekmeli penceresi](docs/screenshots/kuyruk.svg)
 
 **Tekil PR için de aynı yol:** `⏳ CI Bitince Merge Et` artık sunucuda 1 PR'lık bir koşu başlatır (sayfayı yenileseniz de sürer; ikinci tıklama durdurur). Dal `main`'in gerisinde kaldıysa düğme `↻ Güncelle & Birleştir` olur ve aynı 1 PR'lık koşuyu planlar. Koşu yalnızca **merge commit** yapar.
+
+### Çoklu-Proje Genel Bakış Panosu (`📊 Dashboard`)
+Parabolik SVG tuvalinden tamamen ayrı bir penceredir. Tüm kayıtlı repoların özet metriklerini (sağlık, açık/hazır/bekleyen/kırık PR, canlı kuyruk, kirli dosya, 7 günlük commit), canlı operasyonları ve kart ızgarasını tek ekranda gösterir. GitHub'a ağ bombardımanı yapmadan hızlı yerel Git özeti + önbellekteki GitHub verisini okur; her karttaki `🔄 Tazele` düğmesi aktif tuvali değiştirmeden yalnızca o reponun verisini günceller.
+
+![Çoklu-proje Genel Bakış Panosu](docs/screenshots/dashboard.svg)
+
+### Dal & Kanal Karşılaştırma ve 2.5D Çoklu Ortam Rayları
+Kalıcı ortam rayları (`main`, `beta`, `develop`, `staging`, `next`, `current`) arasında geçiş yapın, `+ Kanal` ile yeni kanal açın ve tek tıkla terfi PR'ı (`🚀 beta → main PR`) oluşturun. **`🔀 Karşılaştır`** penceresi iki dal arasındaki benzersiz commit'leri ve gerçek içerik farkını (`+eklenen / -silinen`) çalışma ağacına dokunmadan gösterir (MCP `gitarc_compare_branches` ile de erişilebilir).
+
+![Dal ve Kanal Karşılaştırma penceresi](docs/screenshots/compare.svg)
+
+### Local Test Stüdyosu (`🧪 Test`)
+Proje testlerini veya canlı önizleme betiklerini doğrudan GitArc'tan üç kipte çalıştırın: **`quick`** (hızlı), **`full`** (CI eşleniği) ve **`run`** (uzun süren canlı deneme + **`🛑 Durdur`**). Aktif çalışma alanında ya da seçili dalın **izole `git worktree`** kopyasında canlı `::step::` ilerlemesi ve akan loglarla çalışır. `.gitarc.json` içinde `localTest` tanımı yoksa kurulum sihirbazı teknolojiyi algılayıp (`go`/`node`/`python`/`rust`/`generic`) mevcut dosyaları ezmeden `scripts/local-test.sh` şablonu ve projeye özel AI kurulum promptu üretir (`local-test-setup` skill'i).
+
+![Local Test Stüdyosu penceresi](docs/screenshots/local-test.svg)
+
+### Temizle & Kalıntı Raporu Penceresi (`🧹 Temizle`)
+**`🧹 Temizle`** düğmesi silmeden önce ayrıntılı rapor açar: temizlenecek dallar, **başka klasörde (`git worktree`) açık olduğu için silinemeyen kalıntılar** (tek tık kopyalanabilir `git worktree remove` komutuyla) ve kaydedilmemiş dosyası olan korunan dallar ayrı ayrı gösterilir. Worktree kilitli birleşmiş kapsüllerde `📁 Local` ipucu nedeni açıklar ve geçersiz `🧹` butonu gizlenir.
+
+![Temizle ve Kalıntı Raporu penceresi](docs/screenshots/prune.svg)
 
 ### Dal koruması (`main Korumalı`)
 `🛡 main Korumalı` düğmesi korumanın durumunu (`Aktif` / `Korumasız` / `Bilinmiyor`) ayrı ayrı gösterir; okunamayan koruma "yok" sayılmaz. Plan **yalnızca güçlendirir**, yönetmediği alanları korur, parmak iziyle onaylanınca uygular.
@@ -64,7 +86,7 @@ Pushlanmamış yeni dal alt yarı-kürede mor kesikli yay olarak durur (`Yarım 
 Alt çekmecedeki **Son İşlemler** sekmesi başarıyla tamamlanan işlemleri, **Hata Radarı** ise reddedilen yazan işlemleri (ör. `Merge başarısız`) kapatılabilir kartlar olarak, tekrar sayacıyla gösterir. Kuyruk koşusunun durması kritik karttır.
 
 ### Hata Radarı ve 2 kolonlu alt çekmece
-Sadeleştirilmiş 2 kolonlu alt çekmecede solda **Dal & CI/CD** hızlı aksiyonları, sağda geniş **Radar & Log** alanı yer alır. PR, `main` ve `v*` sürüm CI hataları, çakışmalar, Cross-PR dosya çarpışmaları, `origin: gone` kalıntıları, unutulmuş `git stash` kayıtları (içerik önizleme & silme), reddedilen işlem hataları ve ortam eksikleri (`gh` CLI, `gh auth login`, `git >= 2.38`) tam genişlikte kartlarla, kopyalanabilir komutlarla, tek tık **`↻ Yeniden Çalıştır`** (`gh run rerun --failed`) ve tek tık **`🤖 AI İstemi Kopyala`** düğmeleriyle listelenir (aynı düğmeler `main CI` ve PR CI detay kartlarında da bulunur).
+Sadeleştirilmiş 2 kolonlu alt çekmecede solda **Dal & CI/CD** hızlı aksiyonları, sağda geniş **Radar & Log** alanı yer alır. PR, `main` ve `v*` sürüm CI hataları **çoklu dil log özetleme** (`Go`, `Python`/`pytest`, `Node`/`tap`, `Ansible`) ile baştaki hata detayını ve sondaki özeti birlikte korur. Çakışmalar, Cross-PR dosya çarpışmaları, `origin: gone` kalıntıları, unutulmuş `git stash` kayıtları (içerik önizleme & silme), reddedilen işlem hataları ve ortam eksikleri (`gh` CLI, `gh auth login`, `git >= 2.38`) tam genişlikte kartlarla, **uygulama içi CI Detay paneli** (canlı yenilemede kapanmaz), tek tık **`↻ Yeniden Çalıştır`** (`gh run rerun --failed`) ve tek tık **`🤖 AI İstemi Kopyala`** düğmeleriyle listelenir.
 
 ![Hata radarı: CI hatası kartı, adımlar ve canlı diff](docs/screenshots/hata-radari.png)
 
@@ -77,7 +99,7 @@ Birleşmiş bir dalı seçince GitHub'daki gerçek PR başlığı, açıklaması
 Üst çubuktaki `main CI` rozeti, omurga ucunda (`origin/<varsayılan>` ve aynı commit'e atılan `v*` etiket iş akışları: `Desktop Packages`, `Release Artifacts`) çalışan testleri adım adım gösterir (`⏳ koşuyor` / `✓` / `❌ kırık`). Kırılırsa Hata Radarı'nda kritik kart belirir ve MCP `gitarc_ci_failure_digest` çıktısına da dahil olur. Veri okunamıyorsa rozet gizlenir; GitArc hiçbir yerde sahte yeşil göstermez.
 
 ### Release Stüdyosu, canlı sürüm takibi ve tek tıkla imzalı güncelleme
-`🏷️ Release` penceresi üç modu destekler: **Tag & GitHub Release**, **Release PR (CHANGELOG)** ve yerel `ssh-ed25519` imzalamalı **Özel Script (`.gitarc.json`)**. **`main` CI kapısı** testler koşarken veya kırıkken yayınlamayı engeller; başarılı sürüm sonrası izole worktree'de otomatik **`chore/changelog-<sürüm>`** arşiv PR'ı açarak bir sonraki sürümde yalnızca yeni değişikliklerin gelmesini sağlar. Son `v*` etiketinin `Draft`/`Published` ve paket iş akışı durumu (`Desktop Packages`, `Release Artifacts`) `main` ilerlese bile Release Stüdyosu üst şeridinde, üst çubukta ve Hata Radarı'nda canlı görünür (tek tık **`↻ Yeniden Çalıştır`** ile). Hem CLI (`internal/selfupdate`) hem Tauri v2 masaüstü uygulaması (`tauri-plugin-updater`, tek tıkla indirip otomatik yeniden başlatma) kurulum öncesi kriptografik imzayı doğrular.
+`🏷️ Release` penceresi üç modu destekler: **Tag & GitHub Release**, **Release PR (CHANGELOG)** ve yerel `ssh-ed25519` imzalamalı **Özel Script (`.gitarc.json`)**. **`main` CI kapısı** testler koşarken veya kırıkken yayınlamayı engeller; başarılı sürüm sonrası izole worktree'de otomatik **`chore/changelog-<sürüm>`** arşiv PR'ı açar, **4 adımlı canlı boru hattını** (`PR → main CI → Actions → Release Hazır`) gösterir ve taslak sürümlerde **Durdur & Sil** geri alması (önce süren koşuları durdurup bekler; yayınlanmış sürümü asla silmez) ile düşmüş taslağı kanalın ucundan **Yeniden Kes** özelliğini sunar. Kurulumu olmayan depolarda tek-tık **Release Kurulum Sihirbazı** mevcut dosyaları ezmeden `.gitarc.json`, `CHANGELOG.md` ve workflow/script iskeleti üretir ve projeye özel AI promptu (`release-setup` skill'i) sunar. Hem CLI (`internal/selfupdate`) hem Tauri v2 masaüstü uygulaması (`tauri-plugin-updater`, tek tıkla indirip otomatik yeniden başlatma) **Stable/Beta güncelleme kanallarını** destekler ve kurulum öncesi kriptografik imzayı doğrular.
 
 ![Release Stüdyosu penceresi](docs/screenshots/release.svg)
 
@@ -199,11 +221,13 @@ Arayüzdeki `🔌 MCP` düğmesi yapılandırmayı (çalışan GitArc ikilisinin
 
 ![MCP penceresi: yapılandırma ve araç grupları](docs/screenshots/mcp.svg)
 
-`./gitarc -mcp -repo .` komutu, sıfır bağımlılıklı bir `stdio` JSON-RPC 2.0 sunucusu açar (Claude Code, Cursor, Antigravity vb.):
+`./gitarc -mcp -repo .` komutu, sıfır bağımlılıklı bir `stdio` JSON-RPC 2.0 sunucusu açar (**28 araç**, `prompts/list` gömülü skill'leri: `ci-fix`, `release-setup`, `local-test-setup`, `gitarc-workflow` ve Claude Code / Gemini / Codex küresel skill kurucusu):
 
 | Araç | Ne yapar |
 | :--- | :--- |
-| `gitarc_status` | Kokpit durumu. **Varsayılan KISA özet** (`detail=compact`: aktif dal, kirli dosyalar, koruma/main CI, açık PR başına tek satır, tanılama, çalışan kuyruk koşusu; ~2 bin karakter). Tek dalın ayrıntısı için `branch=<ad>` (PR gövdesi, dosyalar, taslak PR); bugünkü tam döküm için `detail=full` (~11 kat büyük) |
+| `gitarc_capabilities` | Desteklenen araçları, güvenlik kapılarını ve aktif depo yeteneklerini listeler |
+| `gitarc_status` | Kokpit durumu. **Varsayılan KISA özet** (`detail=compact`: aktif dal, kirli dosyalar, koruma/main CI, kanallar, son sürüm, açık PR başına tek satır, tanılama, çalışan kuyruk koşusu; ~2 bin karakter). Tek dalın ayrıntısı için `branch=<ad>`; tam döküm için `detail=full` |
+| `gitarc_compare_branches` | İki dal/rayı salt okunur karşılaştırır (`base → head`): benzersiz commit listesi, gerçek içerik farkı (`+/-`) ve birebir aynı (`identical`) bayrağı |
 | `gitarc_check_conflicts` | `git merge-tree` çakışma ve Cross-PR kesişim raporu |
 | `gitarc_ci_failure_digest` | Açık PR'lar ve `main`/etiket iş akışları için gürültüsüz CI hata özeti, check durumları ve log kesiti |
 | `gitarc_sync_main` | Çalışma dizinini bozmadan `origin/main` eşitleme |
@@ -230,7 +254,7 @@ Arayüzdeki `🔌 MCP` düğmesi yapılandırmayı (çalışan GitArc ikilisinin
 | `gitarc_protection_plan` | Bir koruma profilinin ne değiştireceği (salt okunur; yalnızca güçlendirir) |
 | `gitarc_protection_apply` | Planı uygular. **Varsayılan KAPALI**: yalnızca sunucu `GITARC_MCP_ALLOW_PROTECTION=1` ile başlatılırsa çalışır ve plandan alınan `fingerprint` ister |
 
-Geri alınması zor ya da güvenlik ayarı olan işlemler (`gitarc_protection_apply`, `gitarc_resolve_conflict`, `gitarc_update_branch`, `gitarc_queue_step`, `gitarc_queue_run`) ajana kendiliğinden bırakılmaz. Çözüm için MCP yapılandırmasına `"env": {"GITARC_MCP_ALLOW_RESOLVE": "1"}` ekleyin; ajan önce `gitarc_conflict_plan`'ı çağırıp kullanıcıya göstermeli ve `fingerprint`'i vermelidir (çakışma değiştiyse reddedilir). `resolved` yalnızca çakışma gerçekten kalktıysa `true` döner; `ours`/`theirs` bir tarafın değişikliğini atar. Dal koruması için de aynısı geçerlidir: Açmak için MCP yapılandırmasına `"env": {"GITARC_MCP_ALLOW_PROTECTION": "1"}` ekleyin. Açıkken bile araç yalnızca **güçlendirir**: mevcut bir kuralı gevşetmez ya da silmez, ve ancak ajanın kullanıcıya gösterdiği planla (`fingerprint`) çalışır.
+Geri alınması zor ya da güvenlik ayarı olan **7** uzak yazma aracı (`gitarc_protection_apply`, `gitarc_resolve_conflict`, `gitarc_update_branch`, `gitarc_queue_step`, `gitarc_queue_run`, `gitarc_fast_merge_run`, `gitarc_release_apply`) ajana kendiliğinden bırakılmaz; ilgili `GITARC_MCP_ALLOW_*=1` ortam değişkeni ve plandan alınan `fingerprint` olmadan çalışmaz. Çözüm için MCP yapılandırmasına `"env": {"GITARC_MCP_ALLOW_RESOLVE": "1"}` ekleyin; ajan önce `gitarc_conflict_plan`'ı çağırıp kullanıcıya göstermeli ve `fingerprint`'i vermelidir (çakışma değiştiyse reddedilir). `resolved` yalnızca çakışma gerçekten kalktıysa `true` döner; `ours`/`theirs` bir tarafın değişikliğini atar. Dal koruması için de aynısı geçerlidir: `"env": {"GITARC_MCP_ALLOW_PROTECTION": "1"}` ekleyin; araç açıkken bile yalnızca **güçlendirir**.
 
 Ayrıntılı mimari şartname için [docs/PLAN.md](docs/PLAN.md) belgesine bakın.
 
@@ -256,7 +280,18 @@ for f in web/*.js web/modules/*.js; do node --check "$f"; done
 - Testler gerçek geçici Git depoları, sahte bir `gh` ikilisi ve yerel bare uzak depolarla çalışır; ağa veya gerçek GitHub hesabına dokunmaz, `~/.gitarc` dizinini de kirletmez.
 - Arayüzün saf kuralları (yerleşim, süzgeç, kapsül kararları, kaydırma/yakınlaştırma) için Node'un yerleşik test koşucusuyla yazılmış testler (`tests/js/`) `go test` içinden de çalışır (node kuruluysa).
 
-Daha fazlası: [HANDOVER.md](HANDOVER.md) (teknik devir teslim ve mimari harita), [AGENTS.md](AGENTS.md) (çalışma kuralları), [CHANGELOG.md](CHANGELOG.md), [docs/PLAN.md](docs/PLAN.md).
+## Yol haritası
+
+Önümüzdeki başlıca hedefler:
+
+- **Docker ve Homelab Sunucusu:** tek kullanıcılı homelab (`-addr 0.0.0.0`) ve paylaşılan kontrol kulesi (`-team`, `?t=<token>` korumalı) için resmî `Dockerfile` ve `docker-compose.yml`.
+- **Çoklu Platform Desteği (`Forge` arayüzü):** sıfır bağımlılıkla GitHub'ın yanına **Gitea / Forgejo** ve **GitLab** REST adaptörleri.
+- **Dağıtık `GitArc Hub` + Yerel İstemciler (v2):** 7/24 çalışan merkez sunucunun tek paylaşılan API önbelleği ve resmî Merge Kuyruğu'nu yürütmesi; yerel masaüstü istemcilerinin kendi WIP/test/worktree akışını koruması.
+- **İş Akışı İyileştirmeleri:** tek tık uçtan uca Release boru hattı, Çakışma Stüdyosu toplu akıllı öneriler, kuyruk satırı içi diff ve yerel masaüstü bildirimleri.
+
+Ayrıntılar için **[ROADMAP.md](ROADMAP.md)** belgesine bakın.
+
+Daha fazlası: [ROADMAP.md](ROADMAP.md), [HANDOVER.md](HANDOVER.md) (teknik devir teslim ve mimari harita), [AGENTS.md](AGENTS.md) (çalışma kuralları), [CHANGELOG.md](CHANGELOG.md), [docs/PLAN.md](docs/PLAN.md).
 
 ## Diğer projeler
 

@@ -1,6 +1,6 @@
 # GitArc How-To Guide (Visual Workflows)
 
-**[English](HOW_TO.md)** · **[Türkçe](HOW_TO.tr.md)** · **[Back to README](../README.md)**
+**[English](HOW_TO.md)** · **[Türkçe](HOW_TO.tr.md)** · **[Roadmap](../ROADMAP.md)** · **[Back to README](../README.md)**
 
 Practical, step-by-step recipes for the most common daily Git & GitHub workflows in GitArc. You can also open the built-in interactive spotlight guide anytime by clicking **`?`** in the top bar.
 
@@ -60,12 +60,12 @@ When a PR's CI check turns red (even after a 20+ minute test run):
 
 ## 5. Publish Local Branches & Merge Multiple PRs (`🚦 Queue`)
 
-![Publish and Merge Queue modal](screenshots/kuyruk.svg)
+![Publish, Merge Queue, and Fast Merge modal](screenshots/kuyruk.svg)
 
 1. Click **`🚦 Queue`** in the top bar (the badge shows total unpushed local branches + open PRs).
-2. **Tab ① (`Publish · Local → PR`)**: Select local branches to push & open PRs in one confirmation (and optionally kick off the merge queue right after).
-3. **Tab ② (`Merge Queue · PR → main`)**: Select and reorder open PRs. GitArc simulates merging them **in order in memory** (`git merge-tree --write-tree`) without modifying any branch, showing exactly which PRs merge cleanly and where a cross-PR conflict would stop the queue.
-4. Confirm step-by-step or start a supervised queue run (stops automatically at the first conflict, CI failure, or external branch change).
+2. **Tab ① (`Publish · Local → PR`)**: Pick one of three modes: **⚡ Serial Publish & Merge** (default, 1 PR/CI at a time), **📤 PR Only**, or **🚀 Open All → Queue**.
+3. **Tab ② (`Merge Queue · PR → main`)**: Select and reorder open PRs and adjust **per-project dynamic limits** (`Fetch PRs` / `Plan batch`). GitArc simulates merging them **in order in memory** (`git merge-tree --write-tree`) without modifying any branch, showing exactly which PRs merge cleanly and where a cross-PR conflict would stop the queue. Confirm step-by-step or start a supervised queue run (handles `CANCELLED` runner cancellations with up to 1 auto-retry; stops on the first real conflict, CI failure, or external branch change).
+4. **Tab ③ (`⚡ Fast Merge`)**: For already-green PRs, checks only required GitHub checks (ignores non-required red/`CANCELLED` checks as info), fails closed if rules are unreadable or 0 required checks exist, and merges with a `sha` lock without updating branches or waiting for CI.
 
 ---
 
@@ -73,13 +73,30 @@ When a PR's CI check turns red (even after a 20+ minute test run):
 
 ![Release Studio modal](screenshots/release.svg)
 
-- **Release Studio (`🏷️ Release`)**: Create a Tag & GitHub Release, open a Release PR, or run your repo's `.gitarc.json` signing script. Enforces a `main` CI gate, auto-opens a `chore/changelog-<ver>` archive PR after publishing, and displays live Draft/Published + workflow status at the top of the modal and in Error Radar.
+- **Release Studio (`🏷️ Release`)**: Create a Tag & GitHub Release, open a Release PR, or run your repo's `.gitarc.json` signing script. Enforces a `main` CI gate, auto-opens a `chore/changelog-<ver>` archive PR after publishing, tracks a **4-step live pipeline**, supports **Stop & Delete** (drafts only) / **Re-cut** on failed drafts, and includes a **1-click Release Setup Wizard** + AI prompt (`release-setup` skill).
 - **Re-run Failed Jobs (`↻ Re-run Failed`)**: Available directly on Radar, `main CI`, PR CI, and Release CI failure cards (`gh run rerun <id> --failed`), right next to **`🤖 Copy AI Prompt`**.
 - **Direct `main` Push (`⬆ Push main`)**: When local `main` is ahead of `origin/main`, both the top-right shortcut and the lower **`main (local)`** parabolic card let you inspect every unpushed commit's diff and push safely.
 
 ---
 
-## 7. Branch Protection, Forgotten Stashes & MCP
+## 7. Multi-Repo Dashboard, Local Test Studio, Compare & Prune
+
+![Multi-Repo Overview Dashboard](screenshots/dashboard.svg)
+
+- **Dashboard (`📊 Dashboard`)**: Separate from the SVG canvas—view health, open/failing PRs, active queues, dirty files, and 7-day commits across all registered repositories without triggering API bombardment. Click `🔄 Refresh` on any card to update that repo alone.
+- **Local Test Studio (`🧪 Test`)**: Run `quick`, `full` (CI equivalent), or `run` (live preview + Stop) on your active workspace or an isolated `git worktree` with live `::step::` streaming and a built-in setup wizard (`scripts/local-test.sh`).
+- **Compare Branches (`🔀 Compare`)**: Read-only comparison of unique commits and true content diffs (`+/-`) between any two branches or environment rails.
+- **Prune Report (`🧹 Prune`)**: Review prunable branches, worktree-locked leftovers (with copyable `git worktree remove` commands), and dirty protected branches before cleaning up.
+
+![Local Test Studio](screenshots/local-test.svg)
+
+![Branch and Channel Compare](screenshots/compare.svg)
+
+![Prune and Leftover Report](screenshots/prune.svg)
+
+---
+
+## 8. Branch Protection, Forgotten Stashes & MCP
 
 ![Branch Protection modal](screenshots/koruma.svg)
 
