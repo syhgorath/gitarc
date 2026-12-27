@@ -52,6 +52,13 @@ try {
     await expect(visible('#demo-banner'), 'DEMO şeridi görünmüyor');
   });
   await step('tuvalde dallar çizilir', async () => expect(`document.querySelectorAll('#rail-svg .fo-capsule').length > 2`, 'kapsül çizilmedi'));
+  // role=img içindekileri ekran okuyuculardan ve yardımcı araçlardan gizler: macOS'ta Chrome tuvali tek resim
+  // olarak bildiriyor, 33 düğmenin hiçbiri görünmüyordu. CDP erişilebilirlik ağacı bu gizlemeyi göstermez; kural DOM'da denetlenir.
+  await step('tuvaldeki düğmeler yardımcı araçlardan gizlenmez (role=img içinde düğme yok)', async () => {
+    await expect(`document.querySelectorAll('#rail-svg button, #rail-svg [role="button"]').length > 2`, 'tuvalde düğme yok');
+    const hiddenBtns = await b.eval(`[...document.querySelectorAll('button, a[href], [role="button"]')].filter((e) => e.parentElement?.closest('[role="img"]')).length`);
+    if (hiddenBtns) throw new Error(`${hiddenBtns} düğme role=img içinde`);
+  });
   await step('dil düğmesi: EN kipinde t()’den geçmeyen Türkçe ipuçları çevrilir, TR’ye dönünce özgün metin geri gelir', async () => {
     const start = await b.eval(`document.documentElement.lang`);
     if (start !== 'en') await click('#btn-lang');
@@ -72,7 +79,7 @@ try {
   await step('MCP penceresi açılır ve kapanır', async () => {
     await click('#btn-mcp-connect');
     await expect(visible('#mcp-connect-modal'), 'MCP penceresi açılmadı');
-    await expect(`document.getElementById('mcp-connect-modal').textContent.includes('gitarc_protection_apply') && document.getElementById('mcp-connect-modal').textContent.includes('gitarc_capabilities') && /(Tools|Araçlar) \\(27\\)/.test(document.getElementById('mcp-connect-modal').textContent) && /(OFF by default|varsayılan KAPALI)/.test(document.getElementById('mcp-connect-modal').textContent)`, 'MCP penceresi koruma araçlarını/27 araç sayısını/kapalı grubu göstermiyor');
+    await expect(`document.getElementById('mcp-connect-modal').textContent.includes('gitarc_protection_apply') && document.getElementById('mcp-connect-modal').textContent.includes('gitarc_capabilities') && /(Tools|Araçlar) \\(28\\)/.test(document.getElementById('mcp-connect-modal').textContent) && /(OFF by default|varsayılan KAPALI)/.test(document.getElementById('mcp-connect-modal').textContent)`, 'MCP penceresi koruma araçlarını/28 araç sayısını/kapalı grubu göstermiyor');
     // Kapalı araç onay kutuları: varsayılan hiçbiri işaretli değil (env yok); işaretleyince yapılandırmaya env girer, kaldırınca çıkar.
     await expect(`document.querySelectorAll('#mcp-gated input[type=checkbox]').length === 7 && ![...document.querySelectorAll('#mcp-gated input')].some((i) => i.checked) && !document.getElementById('mcp-config-snippet').textContent.includes('"env"')`, 'MCP kapalı araç listesi/varsayılan env yok kuralı bozuk');
     await click('#mcp-gated input[type=checkbox]');

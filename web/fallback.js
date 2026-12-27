@@ -1075,6 +1075,219 @@
         sim.releaseConfig = { ...(config || {}) };
         return this.releasePlan('', 'run_script');
       },
+      releaseSetupPlan(stack, style) {
+        const detectedStack = 'go';
+        const normStack = ['go', 'node', 'python', 'rust', 'generic'].includes(String(stack || '').toLowerCase())
+          ? String(stack).toLowerCase()
+          : detectedStack;
+        const normStyle = String(style || '').toLowerCase() === 'custom_script' ? 'custom_script' : 'tag_workflow';
+        const repoName = sim.repo.name || 'demo-repo';
+        const defaultBranch = sim.repo.defaultBranch || 'main';
+        const latestTag = `v${sim.repo.appVersion || '0.10.0'}`;
+        const hasConfig = Boolean(sim.releaseConfig && (sim.releaseConfig.mode || sim.releaseConfig.script));
+        const cfgObj = normStyle === 'custom_script'
+          ? {
+            mode: 'run_script',
+            script: './scripts/create-release.sh',
+            changelog: 'CHANGELOG.md',
+            preCheck: normStack === 'go' ? 'go vet ./... && go test -race ./...' : '',
+            params: [{ key: 'DRY_RUN', label: 'Dry-Run (push/yayın yapmadan test et)', type: 'boolean', default: 'true' }],
+          }
+          : {
+            mode: 'tag_release',
+            changelog: 'CHANGELOG.md',
+            preCheck: normStack === 'go' ? 'go vet ./... && go test -race ./...' : '',
+          };
+        const files = [
+          hasConfig
+            ? { path: '.gitarc.json', action: 'keep', summary: `Mevcut release ayarı korunuyor (mode=${sim.releaseConfig.mode || ''}).` }
+            : { path: '.gitarc.json', action: 'create', summary: 'GitArc Release Stüdyosu yapılandırması oluşturulur.', content: `${JSON.stringify({ release: cfgObj }, null, 2)}\n` },
+          { path: 'CHANGELOG.md', action: 'create', summary: 'Keep a Changelog biçiminde ## [Yayımlanmamış] başlığı oluşturulur.', content: '# Changelog\n\n## [Yayımlanmamış]\n\n- İlk sürüm hazırlığı.\n' },
+          normStyle === 'custom_script'
+            ? {
+              path: 'scripts/create-release.sh',
+              action: 'create',
+              executable: true,
+              summary: `${normStack} için ::step:: ve DRY_RUN destekli yayın betiği oluşturulur (chmod +x).`,
+              content: '#!/bin/sh\nset -eu\nVERSION="${GITARC_RELEASE_VERSION:-${1:-}}"\necho "::step::Version ${VERSION} verified"\n',
+            }
+            : {
+              path: '.github/workflows/release.yml',
+              action: 'create',
+              summary: `${normStack} için v*.*.* etiketinde taslak GitHub Release oluşturan workflow.`,
+              content: 'name: Release\non:\n  push:\n    tags:\n      - \'v*.*.*\'\npermissions:\n  contents: write\n',
+            },
+        ];
+        const writable = files.filter((f) => f.action === 'create' || f.action === 'update').length;
+        const aiPrompt = [
+          'Bu depoyu GitArc Release Stüdyosu ile uyumlu hale getir.',
+          '',
+          `Depo: ${repoName}`,
+          `Varsayılan dal: ${defaultBranch}`,
+          `Teknoloji: ${normStack}`,
+          `Kurulum tipi: ${normStyle}`,
+          `Son sürüm etiketi: ${latestTag}`,
+          '',
+          'Sözleşme: tag_release (.github/workflows/release.yml + CHANGELOG.md) veya run_script (.gitarc.json + GITARC_RELEASE_VERSION / GITARC_RELEASE_NOTES / ::step:: / DRY_RUN).',
+          'Betik konumu: yeni betik oluşturacaksan scripts/create-release.sh altına koy; depoda zaten bir release betiği varsa yerini değiştirmeden .gitarc.json içindeki release.script ile bağla.',
+        ].join('\n');
+        const ready = writable > 0;
+        const fp = ready ? `offline-setup-${normStack}-${normStyle}-${hasConfig ? '1' : '0'}` : '';
+        return {
+          mode: 'offline',
+          repoName,
+          defaultBranch,
+          detectedStack,
+          stack: normStack,
+          style: normStyle,
+          hasConfig,
+          hasChangelog: false,
+          hasReleaseWorkflow: false,
+          hasReleaseScript: false,
+          existingWorkflows: [],
+          discoveredScripts: ['./scripts/create-release.sh'],
+          latestTag,
+          files,
+          aiPrompt,
+          ready,
+          blockers: [],
+          fingerprint: fp,
+        };
+      },
+      applyReleaseSetup(stack, style, confirm) {
+        const plan = this.releaseSetupPlan(stack, style);
+        if (!plan.ready) throw new Error('tüm şablon dosyaları zaten mevcut; üzerine yazılmadı');
+        if (!confirm || confirm !== plan.fingerprint) throw new Error('kurulum planı değişti veya onaylanmadı; yeniden önizleyin');
+        const writtenFiles = plan.files.filter((f) => f.action === 'create' || f.action === 'update').map((f) => f.path);
+        const skippedFiles = plan.files.filter((f) => f.action === 'keep').map((f) => f.path);
+        if (plan.style === 'custom_script') {
+          sim.releaseConfig = {
+            mode: 'run_script',
+            script: './scripts/create-release.sh',
+            changelog: 'CHANGELOG.md',
+            params: [{ key: 'DRY_RUN', label: 'Dry-Run (push/yayın yapmadan test et)', type: 'boolean', default: 'true' }],
+          };
+        } else {
+          sim.releaseConfig = { mode: 'tag_release', changelog: 'CHANGELOG.md', params: [] };
+        }
+        return {
+          ok: true,
+          writtenFiles,
+          skippedFiles,
+          message: `✓ Demo: ${writtenFiles.length} şablon dosyası simüle edildi (${writtenFiles.join(', ')})`,
+          plan: this.releasePlan('', ''),
+          snapshot: recompute(),
+        };
+      },
+      localTestPlan(stack, preset, branch) {
+        const detectedStack = 'go';
+        const normStack = ['go', 'node', 'python', 'rust', 'generic'].includes(String(stack || '').toLowerCase())
+          ? String(stack).toLowerCase()
+          : detectedStack;
+        const defaultPresets = [
+          { id: 'quick', label: '⚡ Hızlı Test', args: ['quick'] },
+          { id: 'full', label: '🧪 Tam Test (CI eşleniği)', args: ['full'] },
+          { id: 'run', label: '▶ Canlı Dene', args: ['run'], longRunning: true },
+        ];
+        const cfg = sim.localTestConfig || {
+          script: './scripts/local-test.sh',
+          presets: defaultPresets,
+          params: normStack === 'go' ? [{ key: 'RACE', label: 'Race detector (-race)', type: 'boolean', default: 'true' }] : [],
+        };
+        const presets = (cfg.presets && cfg.presets.length) ? cfg.presets : defaultPresets;
+        const sel = presets.find((p) => p.id === String(preset || '').trim()) || presets[0];
+        const selBranch = String(branch || '').trim();
+        const headSha = sim.nodes[sim.nodes.length - 1]?.shortSha || '9f10b77';
+        const hasConfig = Boolean(sim.localTestConfig && sim.localTestConfig.script);
+        const setupFiles = [
+          hasConfig
+            ? { path: '.gitarc.json', action: 'keep', summary: 'Mevcut localTest ayarı korunuyor.' }
+            : { path: '.gitarc.json', action: 'create', summary: 'GitArc Local Test yapılandırması oluşturulur.', content: `${JSON.stringify({ localTest: cfg }, null, 2)}\n` },
+          {
+            path: 'scripts/local-test.sh',
+            action: hasConfig ? 'keep' : 'create',
+            executable: true,
+            summary: `${normStack} için quick / full / run kipli ve ::step:: destekli yerel test betiği oluşturulur (chmod +x).`,
+            content: '#!/bin/sh\nset -eu\nPRESET="${GITARC_TEST_PRESET:-${1:-quick}}"\necho "::step::Local test preset: ${PRESET}"\n',
+          },
+        ];
+        const writable = setupFiles.filter((f) => f.action === 'create' || f.action === 'update').length;
+        return {
+          mode: 'offline',
+          repoName: sim.repo.name || 'demo-repo',
+          defaultBranch: sim.repo.defaultBranch || 'main',
+          currentBranch: sim.repo.defaultBranch || 'main',
+          headSha,
+          detectedStack,
+          stack: normStack,
+          hasConfig,
+          hasScript: hasConfig,
+          config: cfg,
+          discoveredScripts: ['./scripts/local-test.sh'],
+          availableBranches: [sim.repo.defaultBranch || 'main', ...sim.branches.filter((b) => b.hasLocal && b.state === 'open').map((b) => b.name)],
+          selectedPreset: sel.id,
+          selectedBranch: selBranch,
+          commandPreview: `${cfg.script} ${(sel.args || [sel.id]).join(' ')}`,
+          canRun: true,
+          blockers: [],
+          fingerprint: `offline-lt-${sel.id}-${selBranch}-${headSha}`,
+          setupFiles,
+          setupReady: writable > 0,
+          setupFingerprint: writable > 0 ? `offline-lt-setup-${normStack}-${hasConfig ? '1' : '0'}` : '',
+          aiPrompt: [
+            'Bu depoyu GitArc Local Test Stüdyosu ile uyumlu hale getir.',
+            'Betik konumu: yeni betik oluşturacaksan scripts/local-test.sh altına koy; depoda zaten bir test betiği varsa yerini değiştirmeden .gitarc.json içindeki localTest.script ile bağla.',
+            'Ortam değişkenleri: GITARC_TEST_PRESET, GITARC_TEST_BRANCH, GITARC_TEST_SHA, GITARC_TEST_WORKTREE, ::step::.',
+          ].join('\n'),
+        };
+      },
+      saveLocalTestConfig(config) {
+        sim.localTestConfig = { ...(config || {}) };
+        return this.localTestPlan('', '', '');
+      },
+      applyLocalTestSetup(stack, confirm) {
+        const plan = this.localTestPlan(stack, '', '');
+        if (!plan.setupReady) throw new Error('tüm localTest şablon dosyaları zaten mevcut; üzerine yazılmadı');
+        if (!confirm || confirm !== plan.setupFingerprint) throw new Error('kurulum planı değişti veya onaylanmadı; yeniden önizleyin');
+        const writtenFiles = plan.setupFiles.filter((f) => f.action === 'create' || f.action === 'update').map((f) => f.path);
+        const skippedFiles = plan.setupFiles.filter((f) => f.action === 'keep').map((f) => f.path);
+        sim.localTestConfig = plan.config;
+        return {
+          ok: true,
+          writtenFiles,
+          skippedFiles,
+          message: `✓ Demo: ${writtenFiles.length} localTest şablon dosyası simüle edildi (${writtenFiles.join(', ')})`,
+          plan: this.localTestPlan(stack, '', ''),
+          snapshot: recompute(),
+        };
+      },
+      startLocalTest(preset, branch, confirm) {
+        const plan = this.localTestPlan('', preset, branch);
+        if (!confirm || confirm !== plan.fingerprint) throw new Error('yerel test planı değişti veya onaylanmadı; yeniden önizleyin');
+        const prog = {
+          running: false,
+          preset: plan.selectedPreset,
+          branch: plan.selectedBranch,
+          script: plan.config.script,
+          done: true,
+          exitCode: 0,
+          steps: [
+            { time: '12:00:00', text: `[Demo] ${plan.commandPreview} çalıştırıldı`, state: 'ok' },
+            { time: '12:00:01', text: 'Tüm kontroller geçti', state: 'ok' },
+          ],
+          logLines: [`$ ${plan.commandPreview}`, '::step::[Demo] testler simüle ediliyor', 'ok  demo/package (0.12s)'],
+        };
+        sim.localTestProgress = prog;
+        return prog;
+      },
+      stopLocalTest() {
+        const prog = { ...(sim.localTestProgress || {}), running: false, done: true, stopped: true };
+        sim.localTestProgress = prog;
+        return prog;
+      },
+      localTestProgress() {
+        return sim.localTestProgress || { running: false };
+      },
       applyRelease(version, action, notes, confirm, params, channel) {
         const plan = this.releasePlan(version, action, channel);
         if (!plan.ready) throw new Error(`release uygulanamaz: ${plan.blockers.join('; ')}`);
@@ -1083,6 +1296,17 @@
       },
       releaseRollback() {
         throw new Error('simülasyonda geri alınacak gerçek bir release yok');
+      },
+      setQueueLimits(fetchLimit, batchSize) {
+        const allowedFetch = [20, 30, 50, 100];
+        const allowedBatch = [10, 20, 30, 50, 100];
+        const fl = Number(fetchLimit);
+        const bs = Number(batchSize);
+        if (!allowedFetch.includes(fl)) throw new Error(`geçersiz çekme limiti (${fetchLimit}); izin verilenler: 20, 30, 50, 100`);
+        if (!allowedBatch.includes(bs)) throw new Error(`geçersiz kuyruk parti boyutu (${batchSize}); izin verilenler: 10, 20, 30, 50, 100`);
+        sim.repo.queueFetchLimit = fl;
+        sim.repo.queueBatchSize = Math.min(bs, fl);
+        return recompute();
       },
       publishPlan(ids) {
         const defBranch = sim.repo.defaultBranch || 'main';

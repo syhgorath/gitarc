@@ -36,9 +36,26 @@ export function isNonGitHubLive(snap) {
   return snap?.repo?.mode === 'live' && (snap?.repo?.syncSteps || []).some((s) => s.id === 'prs' && s.state === 'skipped');
 }
 
-const QUEUE_BATCH_SIZE = 20;
+const DEFAULT_QUEUE_FETCH_LIMIT = 20;
+const DEFAULT_QUEUE_BATCH_SIZE = 20;
+const QUEUE_FETCH_LIMITS = [20, 30, 50, 100];
+const QUEUE_BATCH_SIZES = [10, 20, 30, 50, 100];
 
-/** Kuyruğa girebilecek TÜM dallar (20 ile kesilmemiş): önce açık PR'lar; yoksa GitHub-dışı canlı depoda açık uzak/öndeki dallar. */
+/** Proje başına açık PR / dal çekme limiti (varsayılan 20). */
+export function queueFetchLimitOf(snap) {
+  const v = Number(snap?.repo?.queueFetchLimit || 0);
+  return QUEUE_FETCH_LIMITS.includes(v) ? v : DEFAULT_QUEUE_FETCH_LIMIT;
+}
+
+/** Proje başına kuyruk parti boyutu (varsayılan 20, her zaman fetchLimit <=). */
+export function queueBatchSizeOf(snap) {
+  const fl = queueFetchLimitOf(snap);
+  const v = Number(snap?.repo?.queueBatchSize || 0);
+  const bs = QUEUE_BATCH_SIZES.includes(v) ? v : DEFAULT_QUEUE_BATCH_SIZE;
+  return Math.min(bs, fl);
+}
+
+/** Kuyruğa girebilecek TÜM dallar (parti boyutu ile kesilmemiş): önce açık PR'lar; yoksa GitHub-dışı canlı depoda açık uzak/öndeki dallar. */
 export function queueCandidatesAll(snap) {
   const branches = snap?.branches || [];
   const prs = branches
@@ -59,15 +76,15 @@ export function queueCandidatesAll(snap) {
     .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
 }
 
-/** Kuyruğun bu partisine (en fazla 20) girecek dallar. */
+/** Kuyruğun bu partisine (proje başına queueBatchSize, varsayılan 20) girecek dallar. */
 export function queueCandidates(snap) {
-  return queueCandidatesAll(snap).slice(0, QUEUE_BATCH_SIZE);
+  return queueCandidatesAll(snap).slice(0, queueBatchSizeOf(snap));
 }
 
 /** Parti / pencere / toplam kuyruk özeti (saf model): sekme rozeti ("20/32/232", "20/32" veya "4") ve sonraki parti bilgisi. */
 export function queueBatchSummary(snap) {
   const windowTotal = queueCandidatesAll(snap).length;
-  const batch = Math.min(windowTotal, QUEUE_BATCH_SIZE);
+  const batch = Math.min(windowTotal, queueBatchSizeOf(snap));
   const remoteTotal = isNonGitHubLive(snap) ? (snap?.repo?.totalRemoteBranches || 0) : 0;
   const total = Math.max(windowTotal, remoteTotal);
   let tabBadge = String(batch);
@@ -83,6 +100,22 @@ export function queueBatchSummary(snap) {
     hasMore: total > batch,
     tabBadge,
   };
+}
+
+/** Rozet sayısının (örn. "50/89/185" veya "20/45") insan tarafından okunabilir kısa açıklaması (saf model). */
+export function queueBatchExplainText(snap) {
+  const s = queueBatchSummary(snap);
+  if (!s.hasMore) return '';
+  const fl = queueFetchLimitOf(snap);
+  const en = getLang() === 'en';
+  if (s.total > s.windowTotal && s.windowTotal > s.batch) {
+    return en
+      ? `Badge (${s.tabBadge}): ${s.batch} planned in this batch · ${s.windowTotal} eligible in the ${fl}-item window · ${s.total} total open on remote`
+      : `Rozet (${s.tabBadge}): ${s.batch} bu partide planlanan · ${s.windowTotal} çekilen (${fl}) penceredeki uygun dal · ${s.total} uzaktaki toplam açık dal`;
+  }
+  return en
+    ? `Badge (${s.tabBadge}): ${s.batch} planned in this batch · ${s.total} total eligible`
+    : `Rozet (${s.tabBadge}): ${s.batch} bu partide planlanan · ${s.total} toplam uygun dal`;
 }
 
 /** Birleşen/kapanan PR'ları sıradan ve seçimden çıkarır (aksi hâlde plan isteği artık açık olmayan dalı sorar ve 400 döner). */
@@ -318,15 +351,75 @@ function appendText(parent, tag, text, cls) {
 
 /** Açık PR listesi sınıra dayandıysa kuyruk penceresinde uyarı metni (yoksa ""): fazlası burada görünmeyebilir, sessizce eksik kalmasın. */
 export function openPRsTruncationNote(snap) {
+  const lim = queueFetchLimitOf(snap);
   return snap?.repo?.openPRsTruncated
-    ? 'Not: GitHub\'dan yalnızca ilk 20 açık PR okunuyor; daha fazla açık PR varsa burada görünmeyebilir. Birleşenler kuyruktan kalkınca kalanlar listelenir.'
+    ? `Not: GitHub'dan yalnızca ilk ${lim} açık PR okunuyor; daha fazla açık PR varsa burada görünmeyebilir. Birleşenler kuyruktan kalkınca kalanlar listelenir.`
     : '';
+}
+
+function renderQueueLimitsBar(box) {
+  const snap = state.snapshot;
+  const fl = queueFetchLimitOf(snap);
+  const bs = queueBatchSizeOf(snap);
+  const bar = document.createElement('div');
+  bar.className = 'queue-limits-bar';
+
+  const mkSelect = (labelText, options, current, disableGt, onChange) => {
+    const lbl = document.createElement('label');
+    lbl.className = 'queue-limits-field';
+    appendText(lbl, 'span', labelText, 'queue-limits-lbl');
+    const sel = document.createElement('select');
+    sel.className = 'select-control sm mono';
+    sel.disabled = run.active;
+    options.forEach((n) => {
+      const opt = document.createElement('option');
+      opt.value = String(n);
+      opt.textContent = String(n);
+      if (n === current) opt.selected = true;
+      if (disableGt && n > disableGt) opt.disabled = true;
+      sel.appendChild(opt);
+    });
+    sel.addEventListener('change', () => onChange(Number(sel.value)));
+    lbl.appendChild(sel);
+    return lbl;
+  };
+
+  const applyLimits = async (nextFetch, nextBatch) => {
+    const clampedBatch = Math.min(nextBatch, nextFetch);
+    try {
+      const nextSnap = state.offlineMode && window.LocalFallbackEngine?.setQueueLimits
+        ? window.LocalFallbackEngine.setQueueLimits(nextFetch, clampedBatch)
+        : await apiCall('/api/queue/limits', 'POST', { fetchLimit: nextFetch, batchSize: clampedBatch });
+      if (view.onApply && nextSnap) view.onApply(nextSnap);
+      else state.snapshot = nextSnap;
+      updateQueueTabCounts();
+      const list = queueCandidates(state.snapshot);
+      view.order = list.map((b) => b.id);
+      view.included = new Set(view.order);
+      renderCandidates();
+      refreshQueuePlan();
+      showToast(t('queue.limits.saved').replace('{f}', String(nextFetch)).replace('{b}', String(clampedBatch)), 'ok');
+    } catch (err) {
+      showToast(err?.message || String(err), 'danger');
+      renderCandidates();
+    }
+  };
+
+  bar.appendChild(mkSelect(t('queue.limits.fetch'), QUEUE_FETCH_LIMITS, fl, 0, (val) => applyLimits(val, bs)));
+  bar.appendChild(mkSelect(t('queue.limits.batch'), QUEUE_BATCH_SIZES, bs, fl, (val) => applyLimits(fl, val)));
+  if (fl >= 50) {
+    appendText(bar, 'span', t('queue.limits.slowHint'), 'queue-limits-hint');
+  }
+  box.appendChild(bar);
+  const explain = queueBatchExplainText(snap);
+  if (explain) appendText(box, 'div', explain, 'queue-limits-explain');
 }
 
 function renderCandidates() {
   const box = el.queueCandidates;
   if (!box) return;
   box.textContent = '';
+  renderQueueLimitsBar(box);
   const byId = Object.fromEntries(queueCandidates(state.snapshot).map((b) => [b.id, b]));
   const truncNote = openPRsTruncationNote(state.snapshot);
   if (truncNote) appendText(box, 'div', truncNote, 'prot-note');
@@ -868,7 +961,11 @@ export async function refreshQueuePlan() {
 
 function updateQueueTabCounts() {
   if (el.queueTabPublishCount) el.queueTabPublishCount.textContent = String(publishCandidatesCount(state.snapshot));
-  if (el.queueTabMergeCount) el.queueTabMergeCount.textContent = queueBatchSummary(state.snapshot).tabBadge;
+  if (el.queueTabMergeCount) {
+    const s = queueBatchSummary(state.snapshot);
+    el.queueTabMergeCount.textContent = s.tabBadge;
+    el.queueTabMergeCount.title = queueBatchExplainText(state.snapshot);
+  }
   if (el.queueTabFastCount) {
     const openPRCount = (state.snapshot?.branches || []).filter((b) => b.state === 'open' && !b.historyOnly && b.pr && b.pr.number > 0).length;
     el.queueTabFastCount.textContent = String(openPRCount);

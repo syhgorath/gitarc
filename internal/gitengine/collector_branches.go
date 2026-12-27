@@ -9,9 +9,13 @@ import (
 )
 
 func collectLocalBranches(ctx context.Context, repoPath, defaultBranch, baseRef, baseTipSHA, curBranchName, currentUser string, nodes []model.CommitNode, shaToIdx map[string]int, dirtyCount int, dirtyFiles []string, ghPRs, mergedPRs map[string]model.PRStatus, mergedArches []model.BranchArc) ([]model.BranchArc, int) {
+	remoteCount := maxActiveBranches
+	if fl := savedQueueLimits(repoPath).FetchLimit; fl > remoteCount {
+		remoteCount = fl
+	}
 	out, _, err := runCmd(ctx, repoPath, "git", "for-each-ref",
 		"--sort=-committerdate",
-		fmt.Sprintf("--count=%d", maxActiveBranches),
+		fmt.Sprintf("--count=%d", remoteCount),
 		"--format=%(refname:short)\x1f%(objectname:short)\x1f%(upstream:short)\x1f%(upstream:track)\x1f%(HEAD)\x1f%(contents:subject)\x1f%(authorname)",
 		"refs/heads")
 	if err != nil {
@@ -331,9 +335,13 @@ func collectRemoteOnlyBranches(ctx context.Context, repoPath, remoteName, defaul
 		}
 	}
 
+	remoteCount := maxActiveBranches
+	if fl := savedQueueLimits(repoPath).FetchLimit; fl > remoteCount {
+		remoteCount = fl
+	}
 	out, _, err := runCmd(ctx, repoPath, "git", "for-each-ref",
 		"--sort=-committerdate",
-		fmt.Sprintf("--count=%d", maxActiveBranches),
+		fmt.Sprintf("--count=%d", remoteCount),
 		"--format=%(refname:short)\x1f%(objectname:short)\x1f%(contents:subject)\x1f%(authorname)",
 		"refs/remotes/"+remoteName)
 

@@ -104,7 +104,7 @@ test('CI that is not known is never assumed green; strict protection counts CI r
   assert.equal(strict.ciRounds, strict.items.length);
 });
 
-import { queueCandidates, queueCandidatesAll, queueBatchSummary, queueStepModel, ciLineModel, queueSummaryText, queueItemActions, buildQueueStudioContext, resumableBranchIds } from '../../web/modules/queue.js';
+import { queueCandidates, queueCandidatesAll, queueBatchSummary, queueBatchExplainText, queueFetchLimitOf, queueBatchSizeOf, openPRsTruncationNote, queueStepModel, ciLineModel, queueSummaryText, queueItemActions, buildQueueStudioContext, resumableBranchIds } from '../../web/modules/queue.js';
 
 test('window model: candidates are open PRs by number; step badges, details and the summary sentence', () => {
   const snap = { branches: [
@@ -301,4 +301,48 @@ test('CANCELLED CI: sarı uyarı satırı, kırmızı hata değil; yalnız Tekra
   // Eylemler: iptalde yalnızca yeniden koştur (AI istemi / dala geç yok)
   assert.deepEqual(queueItemActions({ status: 'clean', ci: 'CANCELLED' }).map((a) => a.kind), ['rerun']);
   assert.deepEqual(queueItemActions({ status: 'clean', ci: 'CANCELLED' }, { teamMode: true }).map((a) => a.kind), ['rerun']);
+});
+
+test('dynamic per-project queue limits: fetchLimit, batchSize clamping, truncation note, and fallback parity', () => {
+  const many = {
+    repo: { mode: 'live', syncSteps: [{ id: 'prs', state: 'skipped' }], queueFetchLimit: 50, queueBatchSize: 30, totalRemoteBranches: 200, openPRsTruncated: true },
+    branches: Array.from({ length: 45 }, (_, i) => ({ id: `r-${i}`, name: `feat/b-${String(i).padStart(2, '0')}`, state: 'open', hasRemote: true })),
+  };
+  assert.equal(queueFetchLimitOf(many), 50);
+  assert.equal(queueBatchSizeOf(many), 30);
+  assert.equal(queueCandidates(many).length, 30);
+  assert.deepEqual(queueBatchSummary(many), { batch: 30, windowTotal: 45, total: 200, hasMore: true, tabBadge: '30/45/200' });
+  assert.match(openPRsTruncationNote(many), /ilk 50 açık PR/);
+
+  // Clamps batchSize <= fetchLimit when malformed/larger
+  assert.equal(queueBatchSizeOf({ repo: { queueFetchLimit: 30, queueBatchSize: 100 } }), 30);
+  assert.equal(queueFetchLimitOf({}), 20);
+  assert.equal(queueBatchSizeOf({}), 20);
+
+  // Fallback engine parity
+  const eng = loadEngine();
+  const updated = eng.setQueueLimits(50, 100);
+  assert.equal(updated.repo.queueFetchLimit, 50);
+  assert.equal(updated.repo.queueBatchSize, 50);
+  assert.throws(() => eng.setQueueLimits(25, 20), /geçersiz çekme limiti/);
+});
+
+test('queueBatchExplainText explains 2-part and 3-part queue badges and stays empty when single number', () => {
+  const single = { repo: { mode: 'live', syncSteps: [{ id: 'prs', state: 'skipped' }] }, branches: [{ id: 'r1', name: 'a', state: 'open', hasRemote: true }] };
+  assert.equal(queueBatchExplainText(single), '');
+
+  const twoPart = {
+    repo: { mode: 'live', syncSteps: [{ id: 'prs', state: 'skipped' }], queueFetchLimit: 50, queueBatchSize: 20 },
+    branches: Array.from({ length: 45 }, (_, i) => ({ id: `r-${i}`, name: `feat/b-${i}`, state: 'open', hasRemote: true })),
+  };
+  assert.match(queueBatchExplainText(twoPart), /20\/45/);
+  assert.match(queueBatchExplainText(twoPart), /20 .*45/);
+
+  const threePart = {
+    repo: { mode: 'live', syncSteps: [{ id: 'prs', state: 'skipped' }], queueFetchLimit: 100, queueBatchSize: 50, totalRemoteBranches: 185 },
+    branches: Array.from({ length: 89 }, (_, i) => ({ id: `r-${i}`, name: `feat/b-${i}`, state: 'open', hasRemote: true })),
+  };
+  assert.match(queueBatchExplainText(threePart), /50\/89\/185/);
+  assert.match(queueBatchExplainText(threePart), /100/);
+  assert.match(queueBatchExplainText(threePart), /185/);
 });

@@ -28,6 +28,8 @@ import { openCompareModal, closeCompareModal, swapCompare, runCompare } from './
 import { openQueueModal, closeQueueModal, switchQueueTab, refreshQueuePlan, resetQueueState } from './modules/queue.js';
 import { openDashboardModal, closeDashboardModal, refreshDashboardAll } from './modules/dashboard.js';
 import { openReleaseModal, closeReleaseModal, refreshReleaseLiveBanner, renderReleasePipelineHtml, resetReleaseState } from './modules/release.js';
+import { openLocalTestModal, closeLocalTestModal, resetLocalTestState } from './modules/local-test.js';
+import { openPruneModal, closePruneModal } from './modules/prune.js';
 import { resetCheckDetailState } from './modules/check-detail.js';
 import { mergeBranch } from './modules/merge.js';
 import { promoteCopy } from './modules/inspector-model.js';
@@ -192,8 +194,8 @@ async function handleDeleteBranch(branchId, btnEl = null) {
   });
 }
 
-async function handlePruneGone() {
-  await runWithBtnBusy(document.getElementById('btn-prune-gone'), '🧹 Temizleniyor...', async () => {
+async function handlePruneGone(btnEl = null) {
+  await runWithBtnBusy(btnEl || document.getElementById('btn-prune-gone'), '🧹 Temizleniyor...', async () => {
     try {
       const res = state.offlineMode
         ? (window.LocalFallbackEngine ? window.LocalFallbackEngine.pruneGone() : state.snapshot)
@@ -319,6 +321,7 @@ export function applySnapshot(snap) {
     resetProjectScopedState();
     resetProtectionState();
     resetReleaseState();
+    resetLocalTestState();
     resetQueueState();
     resetCheckDetailState();
   }
@@ -446,7 +449,8 @@ async function bootstrap() {
   document.getElementById('btn-canvas-sync')?.addEventListener('click', (ev) => handleSyncSpine(ev.currentTarget));
   document.getElementById('btn-canvas-push-spine')?.addEventListener('click', (ev) => handlePushSpine(ev.currentTarget));
 
-  document.getElementById('btn-prune-gone')?.addEventListener('click', handlePruneGone);
+  document.getElementById('btn-prune-gone')?.addEventListener('click', () => openPruneModal(handlePruneGone));
+  ['prune-close', 'prune-close-btn'].forEach((id) => document.getElementById(id)?.addEventListener('click', closePruneModal));
 
   // New Branch Modal
   document.getElementById('btn-new-branch')?.addEventListener('click', () => {
@@ -690,6 +694,8 @@ async function bootstrap() {
   // Yayınla & Merge kuyruğu 2 sekmeli pencere
   document.getElementById('btn-release')?.addEventListener('click', () => openReleaseModal(applySnapshot));
   ['release-close', 'release-close-btn'].forEach((id) => document.getElementById(id)?.addEventListener('click', closeReleaseModal));
+  document.getElementById('btn-local-test')?.addEventListener('click', () => openLocalTestModal(applySnapshot));
+  ['local-test-close', 'local-test-close-btn'].forEach((id) => document.getElementById(id)?.addEventListener('click', closeLocalTestModal));
   el.btnQueue?.addEventListener('click', () => openQueueModal(applySnapshot));
   document.getElementById('btn-compare')?.addEventListener('click', () => openCompareModal());
   document.getElementById('compare-close')?.addEventListener('click', closeCompareModal);
@@ -742,6 +748,8 @@ async function bootstrap() {
       if (el.dashboardModal && !el.dashboardModal.hidden) closeDashboardModal();
       if (!document.getElementById('compare-modal')?.hidden) closeCompareModal();
       if (el['release-modal'] && !el['release-modal'].hidden) closeReleaseModal();
+      if (el['local-test-modal'] && !el['local-test-modal'].hidden) closeLocalTestModal();
+      if (el['prune-modal'] && !el['prune-modal'].hidden) closePruneModal();
       if (el.logsModal && !el.logsModal.hidden) el.logsModal.hidden = true;
       if (el.tourCard && !el.tourCard.hidden) closeTour();
     }

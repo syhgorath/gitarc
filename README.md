@@ -1,6 +1,6 @@
 # GitArc — Parabolic Git & PR Lifecycle Cockpit
 
-**[English](README.md)** · **[Türkçe](README.tr.md)** · **[How-To Guide](docs/HOW_TO.md)**
+**[English](README.md)** · **[Türkçe](README.tr.md)** · **[How-To Guide](docs/HOW_TO.md)** · **[Roadmap](ROADMAP.md)**
 
 [![CI](https://github.com/syhgorath/gitarc/actions/workflows/ci.yml/badge.svg)](https://github.com/syhgorath/gitarc/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/syhgorath/gitarc)](https://github.com/syhgorath/gitarc/releases/latest)
@@ -35,21 +35,43 @@ As branches crowd together, lane count scales without an artificial cap, spine n
 
 ## Highlights
 
-### Publish & Merge Queue (unified 2-tab modal)
-The single **`🚦 Queue`** button in the top bar (with a live pending-item badge) unifies both publishing local branches and merging open PRs under one 2-tab modal:
+### Publish & Merge Queue (unified 3-tab modal)
+The single **`🚦 Queue`** button in the top bar (with a live pending-item badge) unifies publishing local branches, supervised sequential merging, and fast merging under one wide 3-tab modal:
 
-- **Tab ① — Publish (`Local → PR`):** Push multiple local branches (+ open missing PRs) with one confirmation and optionally kick off the merge queue immediately. Automatically opens when there are no open PRs yet.
+- **Tab ① — Publish (`Local → PR`):** Three explicit modes: **⚡ Serial Publish & Merge** (default: updates each branch on top of the latest base in an isolated worktree, keeps only 1 PR/CI active at a time, merges with `--match-head-commit`, then advances), **📤 PR Only** (team review), and **🚀 Open All → Queue** (parallel CI).
 - **Tab ② — Merge Queue (`PR → main`):** On a protected `main` ("branch must be up to date" + required CI), solves multi-PR merging in three tiers:
 
-1. **Plan (read-only):** Simulates merging the selected PRs onto `main` in order in memory (`git merge-tree`); never touches your working tree, index, or refs. Shows which PR conflicts, where the queue stops, and estimated CI rounds.
+1. **Plan (read-only):** Simulates merging the selected PRs onto `main` in order in memory (`git merge-tree` with recursive `virtualBase`); never touches your working tree, index, or refs. Shows which PR conflicts, where the queue stops, and estimated CI rounds. **Per-project dynamic limits** (`PR fetch: 20/30/50/100`, `Plan batch: 10/20/30/50/100`, saved in `~/.gitarc/queue-limits.json`) let you scale cleanly with a transparent `planned/fetched/total` badge and explainer.
 2. **Step by step:** Computes the next action for the head PR (`update` / `merge` / `wait` / `blocked`) and applies a single step only after you confirm the plan fingerprint.
-3. **Automatic run:** Once you approve the plan, the server runs in the background: update branch → wait for green CI → merge with `--match-head-commit` → advance to next. **Stops on the first problem** (conflict, red CI, review block, external push, timeout). Live runs are pinned to their own project so you can switch projects in the UI while the run continues in the background (marked with `⏳`). Never resumes automatically after restart.
+3. **Automatic run:** Once you approve the plan, the server runs in the background: update branch → wait for green CI → merge with `--match-head-commit` → advance to next. **Runner-cancelled jobs (`CANCELLED`)** are distinguished from real test failures and get up to 1 automatic retry; **stops on the first real problem** (conflict, red CI, review block, external push, timeout). Live runs are pinned to their own project so you can switch projects in the UI while the run continues in the background (marked with `⏳`). Never resumes automatically after restart.
+
+- **Tab ③ — ⚡ Fast Merge:** Independent alternative for already-green PRs. Reads **only required checks** from GitHub Rulesets / Branch Protection (non-required red or `CANCELLED` jobs are shown as info and never block), fails closed if rules cannot be read or 0 required checks exist, does **not** update branches or wait for CI, merges via `PUT /pulls/N/merge` with a `sha` lock using the repo's merge method, stops on the first 409/422, and keeps remote-only branch deletion off by default.
 
 Cards in an active run show `🚦 Queued 2/5` / `⏳ Processing · Waiting CI` (and keep `⏳ Merging… (Cancel)` while the queue finishes after CI turns green) plus a dashed amber target curve to the spine. Unknown CI is **never assumed green**; branch protection is never bypassed (no `--admin`).
 
-![Publish and Merge Queue 2-tab modal](docs/screenshots/kuyruk.svg)
+![Publish, Merge Queue, and Fast Merge 3-tab modal](docs/screenshots/kuyruk.svg)
 
 **Single PRs use the same engine:** `⏳ Merge when CI passes` starts a 1-PR server run (survives page reloads; second click stops it). Behind branches show `↻ Update & Merge`.
+
+### Multi-Repo Overview Dashboard (`📊 Dashboard`)
+A dedicated overview modal completely separate from the parabolic SVG canvas. It shows summary metrics (health, open/ready/pending/failing PRs, live queue runs, dirty files, 7-day commits), live operations, and a per-repo card grid across all registered repositories—reading fast local Git state plus cached GitHub data without API bombardment. Each repo card has a targeted `🔄 Refresh` button that updates GitHub data without switching your active canvas.
+
+![Multi-Repo Overview Dashboard](docs/screenshots/dashboard.svg)
+
+### Branch & Channel Compare + Multi-Channel 2.5D Rails
+Switch effortlessly across persistent environment rails (`main`, `beta`, `develop`, `staging`, `next`, `current`), create new channels with `+ Channel`, and open 1-click promotion PRs (e.g., `🚀 beta → main PR`). Clicking **`🔀 Compare`** opens a read-only diff showing commits unique to each branch and the true content difference (`+added / -deleted` files)—also available to AI agents via MCP `gitarc_compare_branches`.
+
+![Branch and Channel Compare modal](docs/screenshots/compare.svg)
+
+### Local Test Studio (`🧪 Test`)
+Run project tests or live preview scripts directly from GitArc in three modes: **`quick`**, **`full`** (CI equivalent), and **`run`** (long-running dev/preview server with **`🛑 Stop`**). Execute against your active workspace or an **isolated `git worktree`** of any branch with live `::step::` progress and streaming logs. When a repo has no `.gitarc.json` `localTest` config yet, the built-in setup wizard detects the stack (`go`/`node`/`python`/`rust`/`generic`), generates `scripts/local-test.sh` without overwriting existing files, and provides a repo-aware AI setup prompt (`local-test-setup` skill).
+
+![Local Test Studio modal](docs/screenshots/local-test.svg)
+
+### Prune & Leftover Report Modal (`🧹 Prune`)
+Clicking **`🧹 Prune`** opens a clear report before deleting anything: branches ready to remove, merged leftovers **locked by another `git worktree`** (with a 1-click copyable `git worktree remove` command), and branches protected because of uncommitted changes. Worktree-locked merged pills also explain why in their `📁 Local` tooltip and hide the invalid `🧹` button.
+
+![Prune and Leftover Report modal](docs/screenshots/prune.svg)
 
 ### Branch Protection (`main Protected`)
 The `🛡️ main Protected` button distinguishes `Active`, `Unprotected`, and `Unknown`—unreadable protection is never shown as "unprotected". Plans **only strengthen** rules, preserve unmanaged fields on `PUT`, and require a plan fingerprint before applying. Rulesets are read in read-only mode.
@@ -60,7 +82,7 @@ The `🛡️ main Protected` button distinguishes `Active`, `Unprotected`, and `
 Unpushed local branches sit on the lower rail (`Uncommitted · No PR`, `Committed · No PR`, `Unpushed · PR exists`). Merged branches that still have a local copy show `💻 Local` + `🧹`; clean merged green pills hide `🧹`.
 
 ### Error Radar & 2-column bottom dock
-The streamlined 2-column bottom dock pairs **Branch & CI/CD** actions on the left with a wide **Radar & Logs** panel on the right. CI failures (PR, `main`, and `v*` release workflows), merge conflicts, Cross-PR file collisions, `origin: gone` remnants, forgotten `git stash` entries (with diff view & drop), rejected action errors, and missing environment prerequisites (`gh` CLI, `gh auth login`, `git >= 2.38`) appear as full-width cards with condensed logs, copyable commands, 1-click **`↻ Re-run Failed`** (`gh run rerun --failed`), and 1-click **`🤖 Copy AI Prompt`** (also available directly on `main CI` and PR CI detail cards).
+The streamlined 2-column bottom dock pairs **Branch & CI/CD** actions on the left with a wide **Radar & Logs** panel on the right. CI failures (PR, `main`, and `v*` release workflows) use **multi-language log condensation** (`Go`, `Python`/`pytest`, `Node`/`tap`, `Ansible`), preserving both the failure head and final summary. Alongside merge conflicts, Cross-PR file collisions, `origin: gone` remnants, forgotten `git stash` entries (with diff view & drop), rejected action errors, and missing environment prerequisites (`gh` CLI, `gh auth login`, `git >= 2.38`), every CI failure offers an **in-app Check Detail panel** (stays open across live refresh), 1-click **`↻ Re-run Failed`** (`gh run rerun --failed`), and 1-click **`🤖 Copy AI Prompt`**.
 
 ![Error radar: CI failure card, steps, and live diff](docs/screenshots/hata-radari.png)
 
@@ -73,7 +95,7 @@ Selecting a merged branch shows the real GitHub PR title, body, author, and per-
 The `main CI` badge in the top bar tracks workflows running on the spine tip (`origin/<defaultBranch>` and matching `v*` tag workflows like `Desktop Packages` / `Release Artifacts`) with per-check status, condensed failure logs, Error Radar alerts, and MCP `gitarc_ci_failure_digest` integration. Stale green from a previous commit is never shown for a fresh tip.
 
 ### Release Studio, live release tracking & 1-click signed updates
-The `🏷️ Release` modal supports three modes: **Tag & GitHub Release**, **Release PR (CHANGELOG)**, and **Custom Script (`.gitarc.json`)** with local `ssh-ed25519` signing. It enforces a **`main` CI gate** (blocking publish while `main` tests are running or failing), automatically opens a **`chore/changelog-<ver>`** archive PR in an isolated worktree after publishing so the next release only contains fresh entries, and tracks the latest `v*` tag's Draft/Published + workflow status live in the Release Studio header, top bar, and Error Radar (with 1-click **`↻ Re-run Failed`**). Both the standalone CLI (`internal/selfupdate`) and the native Tauri v2 desktop app (`tauri-plugin-updater` with 1-click automatic restart) verify cryptographic signatures before installing updates.
+The `🏷️ Release` modal supports three modes: **Tag & GitHub Release**, **Release PR (CHANGELOG)**, and **Custom Script (`.gitarc.json`)** with local `ssh-ed25519` signing. It enforces a **`main` CI gate** (blocking publish while `main` tests are running or failing), automatically opens a **`chore/changelog-<ver>`** archive PR in an isolated worktree after publishing, displays a **4-step live release pipeline** (`PR → main CI → Actions → Release Ready`), and lets you **Stop & Delete** a draft release safely (cancelling running workflows first, never deleting published releases) or **Re-cut** a failed draft from the current channel tip. If a project isn't configured yet, the built-in **Release Setup Wizard** generates `.gitarc.json`, `CHANGELOG.md`, and workflow/script templates without overwriting existing files, paired with a repo-aware AI prompt (`release-setup` skill). Both the standalone CLI (`internal/selfupdate`) and the native Tauri v2 desktop app (`tauri-plugin-updater` with 1-click automatic restart) support **Stable and Beta update channels** and verify cryptographic signatures before installing updates.
 
 ![Release Studio modal](docs/screenshots/release.svg)
 
@@ -102,9 +124,9 @@ Download the latest installer from [Releases](https://github.com/syhgorath/gitar
 
 - **macOS (Homebrew Cask — recommended):**
   ```bash
-  brew install --cask --no-quarantine syhgorath/tap/gitarc
+  brew install --cask syhgorath/tap/gitarc
   ```
-  *(Or download `.dmg` from Releases; builds are not Apple-notarized yet, so if Gatekeeper prompts on first launch, right-click `GitArc.app` → **Open** or run `xattr -cr /Applications/GitArc.app`.)*
+  *(Or download `.dmg` from Releases. Because builds are not Apple-notarized yet, if Gatekeeper prompts on first launch, right-click `GitArc.app` → **Open** or run `xattr -cr /Applications/GitArc.app`.)*
 - **Linux (Debian / Ubuntu one-liner via `apt`):**
   ```bash
   curl -fsSL https://raw.githubusercontent.com/syhgorath/gitarc/main/scripts/install-linux.sh | sh
@@ -152,13 +174,15 @@ The `🔌 MCP` modal generates a ready-to-paste config using the running binary 
 
 ![MCP modal: configuration and tool groups](docs/screenshots/mcp.svg)
 
-`./gitarc -mcp -repo .` starts a zero-dependency `stdio` JSON-RPC 2.0 server (Claude Code, Cursor, Antigravity, etc.):
+`./gitarc -mcp -repo .` starts a zero-dependency `stdio` JSON-RPC 2.0 server (**28 tools**, plus `prompts/list` embedded skills: `ci-fix`, `release-setup`, `local-test-setup`, `gitarc-workflow`, and global skill installers for Claude Code / Gemini / Codex):
 
 | Tool | Purpose |
 | :--- | :--- |
-| `gitarc_status` | Cockpit status. Defaults to compact summary (`detail=compact`: active branch, dirty files, `unfinished` unpushed work, `recentErrors`, diagnostics, open PRs, queue run). Pass `branch=<name>` for full single-branch details or `detail=full` for the full snapshot |
+| `gitarc_capabilities` | Lists supported tools, safety gates, and active repository capabilities |
+| `gitarc_status` | Cockpit status. Defaults to compact summary (`detail=compact`: active branch, dirty files, `unfinished` unpushed work, `recentErrors`, diagnostics, open PRs, channels, latest release, queue run). Pass `branch=<name>` for full single-branch details or `detail=full` for the full snapshot |
+| `gitarc_compare_branches` | Read-only comparison between two branches/rails (`base → head`): unique commits, content diff stats (`+/-`), and `identical` flag |
 | `gitarc_check_conflicts` | Read-only `git merge-tree` conflict & Cross-PR collision report |
-| `gitarc_ci_failure_digest` | Condensed CI failure summary (both open PRs and `main` / tag workflows), check statuses, and log excerpt |
+| `gitarc_ci_failure_digest` | Condensed multi-language CI failure summary (both open PRs and `main` / tag workflows), check statuses, and log excerpt |
 | `gitarc_sync_main` | Fast-forward `origin/main` without touching dirty files |
 | `gitarc_queue_plan` | Read-only in-memory sequential merge queue simulation |
 | `gitarc_update_branch_plan` / `gitarc_update_branch` | Plan & apply base-into-PR merge + push (**opt-in:** `GITARC_MCP_ALLOW_UPDATE=1` + plan `fingerprint`) |
@@ -173,6 +197,8 @@ The `🔌 MCP` modal generates a ready-to-paste config using the running binary 
 | `gitarc_scan_secrets` | Scans paths for API keys, private keys, `.env`, and user home path leaks |
 | `gitarc_audit_log` | Project-scoped cockpit & MCP audit logs (`repoId="all"` for all projects) |
 | `gitarc_protection_status` / `gitarc_protection_plan` / `gitarc_protection_apply` | Inspect, plan, and strengthen branch protection (**opt-in:** `GITARC_MCP_ALLOW_PROTECTION=1` + plan `fingerprint`) |
+
+The **7 remote-writing tools** (`gitarc_update_branch`, `gitarc_queue_step`, `gitarc_queue_run`, `gitarc_fast_merge_run`, `gitarc_resolve_conflict`, `gitarc_release_apply`, `gitarc_protection_apply`) stay **OFF by default** and require both their `GITARC_MCP_ALLOW_*=1` env gate and the plan `fingerprint`.
 
 ## Security model
 
@@ -197,7 +223,18 @@ for f in web/*.js web/modules/*.js; do node --check "$f"; done
 - Tests use real temporary Git repositories, a fake `gh` stub, and local bare remotes—no network access, never touches `~/.gitarc`.
 - Frontend pure logic is tested with Node's built-in test runner (`tests/js/*.test.mjs`, also executed by `go test`).
 
-More docs: [README.tr.md](README.tr.md) (Turkish), [HANDOVER.md](HANDOVER.md) (architecture & engineering guide), [AGENTS.md](AGENTS.md) (workspace rules), [CHANGELOG.md](CHANGELOG.md), [docs/PLAN.md](docs/PLAN.md).
+## Roadmap
+
+Planned milestones include:
+
+- **Docker & Homelab Server:** official `Dockerfile` and `docker-compose.yml` for both single-user homelab hosting (`-addr 0.0.0.0`) and shared team control towers (`-team` with `?t=<token>`).
+- **Multi-Forge Support (`Forge` interface):** zero-dependency REST adapters for **Gitea / Forgejo** and **GitLab** alongside GitHub.
+- **Distributed `GitArc Hub` + Local Clients (v2):** a 24/7 central server holding a shared API cache and running the official Merge Queue while local laptop clients keep local Git ergonomics.
+- **Workflow & UX Polish:** 1-click end-to-end Release pipeline, Conflict Studio bulk smart suggestions, queue row inline diff, and native desktop notifications.
+
+See the full **[ROADMAP.md](ROADMAP.md)** for details.
+
+More docs: [README.tr.md](README.tr.md) (Turkish), [ROADMAP.md](ROADMAP.md), [HANDOVER.md](HANDOVER.md) (architecture & engineering guide), [AGENTS.md](AGENTS.md) (workspace rules), [CHANGELOG.md](CHANGELOG.md), [docs/PLAN.md](docs/PLAN.md).
 
 ## Related projects
 

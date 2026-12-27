@@ -248,8 +248,12 @@ export function renderTopbar(callbacks = {}) {
 
   const btnPrune = document.getElementById('btn-prune-gone');
   if (btnPrune) {
-    btnPrune.disabled = cleanable === 0 && snap.repo.mode !== 'live';
+    const locked = (snap.branches || []).filter((b) => !b.prunable && !b.longLived && b.worktreePath && (b.state === 'merged' || b.state === 'gone' || b.originGone || (b.pr && b.pr.reviewState === 'MERGED'))).length;
+    btnPrune.disabled = cleanable === 0 && locked === 0 && snap.repo.mode !== 'live';
     btnPrune.className = cleanable > 0 ? 'btn warn' : 'btn ghost';
+    btnPrune.title = locked > 0
+      ? `Uzakta silinmiş veya birleşmiş dalları incele ve temizle (${locked} dal başka klasörde açık olduğu için kilitli)`
+      : 'Uzakta silinmiş veya birleşmiş dalları incele ve temizle';
   }
 
   const mainCI = mainCIView(snap.repo);

@@ -1,6 +1,6 @@
 # GitArc Nasıl Kullanılır? (Görselli Rehber)
 
-**[English](HOW_TO.md)** · **[Türkçe](HOW_TO.tr.md)** · **[README'ye Dön](../README.tr.md)**
+**[English](HOW_TO.md)** · **[Türkçe](HOW_TO.tr.md)** · **[Yol Haritası](../ROADMAP.md)** · **[README'ye Dön](../README.tr.md)**
 
 GitArc'ta günlük Git ve GitHub iş akışları için adım adım pratik rehber. Uygulama içindeyken üst çubuktaki **`?`** düğmesine basarak etkileşimli rehberi de istediğin zaman açabilirsin.
 
@@ -60,12 +60,12 @@ Bir PR'ın CI testi kırmızıya düştüğünde (örneğin 20+ dakikalık test 
 
 ## 5. Yerel Dalları Yayınla & PR'ları Kuyrukla Birleştir (`🚦 Kuyruk`)
 
-![Yayınla ve Merge Kuyruğu penceresi](screenshots/kuyruk.svg)
+![Yayınla, Merge Kuyruğu ve Hızlı Birleştir penceresi](screenshots/kuyruk.svg)
 
 1. Üst çubuktan **`🚦 Kuyruk`** düğmesine tıkla (üzerindeki rozet yayınlanacak yerel dal + açık PR toplamını gösterir).
-2. **Sekme ① (`Yayınla · Yerel → PR`)**: Pushlanmamış yerel dalları seçip tek onayla pushla + PR aç (istersen hemen ardından merge kuyruğunu da başlat).
-3. **Sekme ② (`Merge Kuyruğu · PR → main`)**: Birleştirmek istediğin açık PR'ları seç ve sırasını belirle. GitArc hiçbir dala dokunmadan seçili sırayı **bellekte simüle eder** (`git merge-tree --write-tree`) ve hangi PR'ların temiz birleşeceğini, hangisinde Cross-PR çakışması çıkacağını önceden gösterir.
-4. İster adım adım onayla, ister denetimli otomatik koşuyu başlat (ilk çakışmada, CI hatasında veya dal dışarıdan değişirse kendiliğinden durur).
+2. **Sekme ① (`Yayınla · Yerel → PR`)**: 3 kipten birini seç: **⚡ Tek Tek Yayınla & Birleştir** (varsayılan, aynı anda 1 PR/CI), **📤 Yalnızca PR Aç** veya **🚀 Hepsini Aç → Kuyruğa Al**.
+3. **Sekme ② (`Merge Kuyruğu · PR → main`)**: Birleştirmek istediğin açık PR'ları seç, sırasını belirle ve gerekirse **proje başına dinamik limitleri** (`PR çek` / `Parti planla`) ayarla. GitArc hiçbir dala dokunmadan seçili sırayı **bellekte simüle eder** (`git merge-tree --write-tree`) ve hangi PR'ların temiz birleşeceğini, hangisinde Cross-PR çakışması çıkacağını önceden gösterir. Adım adım onayla veya denetimli otomatik koşuyu başlat (`CANCELLED` runner iptallerinde en fazla 1 otomatik yeniden deneme yapar; gerçek çakışma, CI hatası veya dış değişiklikte durur).
+4. **Sekme ③ (`⚡ Hızlı Birleştir`)**: Zaten yeşil olan PR'larda yalnızca zorunlu GitHub kontrollerini denetler (zorunlu olmayan kırmızı/`CANCELLED` işleri bilgi olarak gösterir), kurallar okunamazsa veya 0 zorunlu kontrol varsa engeller ve dal güncellemeden/CI beklemeden `sha` kilidiyle birleştirir.
 
 ---
 
@@ -73,13 +73,30 @@ Bir PR'ın CI testi kırmızıya düştüğünde (örneğin 20+ dakikalık test 
 
 ![Release Stüdyosu penceresi](screenshots/release.svg)
 
-- **Release Stüdyosu (`🏷️ Release`)**: Tag & GitHub Release, Release PR veya `.gitarc.json` özel imzalama betiği çalıştır. `main` CI kapısı testler bitmeden yayınlamayı engeller; yayın sonrası otomatik `chore/changelog-<sürüm>` arşiv PR'ı açılır ve son release'in canlı durumu (Taslak/Yayında + iş akışları) pencere üstünde ve Hata Radarı'nda görünür.
+- **Release Stüdyosu (`🏷️ Release`)**: Tag & GitHub Release, Release PR veya `.gitarc.json` özel imzalama betiği çalıştır. `main` CI kapısı testler bitmeden yayınlamayı engeller; yayın sonrası otomatik `chore/changelog-<sürüm>` arşiv PR'ı açılır, **4 adımlı canlı boru hattı**, taslaklarda **Durdur & Sil** / **Yeniden Kes** ve tek-tık **Release Kurulum Sihirbazı** + AI promptu (`release-setup` skill'i) bulunur.
 - **Başarısız İşleri Yeniden Çalıştır (`↻ Yeniden Çalıştır`)**: Radar, `main CI`, PR CI ve Release CI hata kartlarında **`🤖 AI İstemi Kopyala`** ile yan yana yer alır (`gh run rerun <id> --failed`).
 - **Doğrudan `main` Push (`⬆ Push main`)**: Yerel `main` uzak dalın önündeyken hem sağ üstteki kısayol hem alt yarı-küredeki **`main (yerel)`** parabol kartı pushlanmamış tüm commit'leri tek tek diff ile inceleyip güvenle pushlamanı sağlar.
 
 ---
 
-## 7. Dal Koruması, Unutulmuş Stash'ler ve MCP
+## 7. Çoklu-Proje Dashboard, Local Test Stüdyosu, Karşılaştırma ve Temizle
+
+![Çoklu-proje Genel Bakış Panosu](screenshots/dashboard.svg)
+
+- **Dashboard (`📊 Genel Bakış`)**: SVG tuvalinden ayrıdır; tüm kayıtlı depoların sağlığını, açık/kırık PR'larını, aktif kuyruklarını, kirli dosyalarını ve 7 günlük commit sayısını ağ bombardımanı yapmadan gösterir. Her karttaki `🔄 Tazele` yalnızca o depoyu günceller.
+- **Local Test Stüdyosu (`🧪 Test`)**: `quick`, `full` (CI eşleniği) veya `run` (canlı önizleme + Durdur) kiplerini aktif çalışma alanında ya da izole `git worktree` içinde canlı `::step::` akışıyla çalıştır (`scripts/local-test.sh` kurulum sihirbazı dahil).
+- **Karşılaştır (`🔀 Karşılaştır`)**: İki dal veya ortam rayı arasındaki benzersiz commit'leri ve gerçek içerik farkını (`+/-`) salt okunur gösterir.
+- **Temizle Raporu (`🧹 Temizle`)**: Silmeden önce temizlenecek dalları, `git worktree` kilitli kalıntıları (kopyalanabilir `git worktree remove` komutuyla) ve kirli korunan dalları ayrı ayrı listeler.
+
+![Local Test Stüdyosu](screenshots/local-test.svg)
+
+![Dal ve Kanal Karşılaştırma](screenshots/compare.svg)
+
+![Temizle ve Kalıntı Raporu](screenshots/prune.svg)
+
+---
+
+## 8. Dal Koruması, Unutulmuş Stash'ler ve MCP
 
 ![Dal Koruması penceresi](screenshots/koruma.svg)
 

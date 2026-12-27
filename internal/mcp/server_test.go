@@ -65,8 +65,8 @@ func TestMCPServeStdioTools(t *testing.T) {
 	if err := json.Unmarshal([]byte(lines[1]), &r2); err != nil {
 		t.Fatal(err)
 	}
-	if len(r2.Result.Tools) != 27 {
-		t.Fatalf("expected 27 MCP tools, got %d", len(r2.Result.Tools))
+	if len(r2.Result.Tools) != 28 {
+		t.Fatalf("expected 28 MCP tools, got %d", len(r2.Result.Tools))
 	}
 
 	// Verify gitarc_status includes activeContext, openPRs, and openArcsHealth for AI assistance
@@ -361,5 +361,92 @@ func TestCapabilitiesWriteGatesAcceptsTrue(t *testing.T) {
 	}
 	if !gates["queueStep"] || !gates["releaseApply"] {
 		t.Fatalf("expected true/TRUE env gates to report enabled, got %+v", gates)
+	}
+}
+
+func TestMCPCompareBranchesTool(t *testing.T) {
+	// 1. Live temp repo: main vs beta (commit + file diff) and validation errors.
+	dir := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(),
+			"GIT_AUTHOR_NAME=Tester", "GIT_AUTHOR_EMAIL=tester@example.com",
+			"GIT_COMMITTER_NAME=Tester", "GIT_COMMITTER_EMAIL=tester@example.com",
+		)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v failed: %v\n%s", args, err, out)
+		}
+	}
+	run("init", "-b", "main")
+	if err := os.WriteFile(filepath.Join(dir, "base.txt"), []byte("hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "base.txt")
+	run("commit", "-m", "init main")
+	run("checkout", "-b", "beta")
+	if err := os.WriteFile(filepath.Join(dir, "beta.txt"), []byte("world\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "beta.txt")
+	run("commit", "-m", "feat: add beta file")
+	run("checkout", "main")
+
+	liveMgr := gitengine.NewManager(dir)
+	res := callTool(toolCallParams{
+		Name:      "gitarc_compare_branches",
+		Arguments: map[string]any{"base": "main", "head": "beta"},
+	}, liveMgr)
+	if res.IsError {
+		t.Fatalf("unexpected error: %+v", res)
+	}
+	var payload struct {
+		Mode    string              `json:"mode"`
+		Compare model.BranchCompare `json:"compare"`
+	}
+	if err := json.Unmarshal([]byte(res.Content[0].Text), &payload); err != nil {
+		t.Fatalf("invalid json: %v\n%s", err, res.Content[0].Text)
+	}
+	if payload.Mode != "live" || payload.Compare.Ahead != 1 || len(payload.Compare.AheadCommits) != 1 || len(payload.Compare.Files) != 1 {
+		t.Fatalf("unexpected compare payload: %+v", payload)
+	}
+	if payload.Compare.Identical {
+		t.Fatalf("expected identical=false, got true")
+	}
+
+	// Missing arg and nonexistent branch must return tool error.
+	if bad := callTool(toolCallParams{Name: "gitarc_compare_branches", Arguments: map[string]any{"base": "main"}}, liveMgr); !bad.IsError {
+		t.Fatalf("expected error when head is missing, got %+v", bad)
+	}
+	if missing := callTool(toolCallParams{Name: "gitarc_compare_branches", Arguments: map[string]any{"base": "main", "head": "no-such-branch"}}, liveMgr); !missing.IsError {
+		t.Fatalf("expected error for nonexistent branch, got %+v", missing)
+	}
+	if same := callTool(toolCallParams{Name: "gitarc_compare_branches", Arguments: map[string]any{"base": "main", "head": "main"}}, liveMgr); same.IsError || !strings.Contains(same.Content[0].Text, `"identical": true`) {
+		t.Fatalf("expected identical:true when comparing live main with itself, got %+v", same)
+	}
+
+	// 2. Simulation mode parity.
+	simMgr := gitengine.NewManager("sim")
+	snap, err := simMgr.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := ""
+	for _, b := range snap.Branches {
+		if b.State == "open" && b.Name != snap.Repo.DefaultBranch && b.ID != "local-wip-working-tree" && b.ID != "local-spine-unpushed" {
+			other = b.Name
+			break
+		}
+	}
+	if other == "" {
+		t.Fatal("expected an open branch in simulation mode")
+	}
+	simRes := callTool(toolCallParams{
+		Name:      "gitarc_compare_branches",
+		Arguments: map[string]any{"base": snap.Repo.DefaultBranch, "head": other},
+	}, simMgr)
+	if simRes.IsError {
+		t.Fatalf("unexpected sim error for %q vs %q: %+v", snap.Repo.DefaultBranch, other, simRes)
 	}
 }

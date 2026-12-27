@@ -4222,8 +4222,11 @@ body.no-project .loading-hint {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 8px 12px;
+  min-width: 0;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  gap: 6px;
+  padding: 8px 10px;
   border-radius: 7px;
   border: 1px solid transparent;
   background: transparent;
@@ -4247,9 +4250,13 @@ body.no-project .loading-hint {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+  white-space: nowrap;
+  width: auto;
+  max-width: none;
   min-width: 19px;
   height: 19px;
-  padding: 0 6px;
+  padding: 0 7px;
   border-radius: 999px;
   font-family: var(--mono);
   font-size: 11px;
@@ -4468,7 +4475,7 @@ body.no-project .loading-hint {
 /* Kuyruk penceresi: içerik uzayınca pencere ekrandan taşmaz; gövde kendi içinde kaydırılır, başlık (✕) ve "Kapat" hep erişilebilir */
 #conflict-studio-modal { z-index: 60; }
 #confirm-modal { z-index: 70; }
-#queue-modal .modal-card { box-sizing: border-box; max-height: calc(100vh - 32px); display: flex; flex-direction: column; overflow: hidden; }
+#queue-modal .modal-card { box-sizing: border-box; width: min(920px, calc(100vw - 32px)); max-width: 920px; max-height: calc(100vh - 32px); display: flex; flex-direction: column; overflow: hidden; }
 #queue-modal .modal-head { flex: 0 0 auto; }
 #queue-modal .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
 #queue-modal .modal-foot { position: sticky; bottom: 0; background: var(--surface); z-index: 1; }
@@ -4600,6 +4607,44 @@ body.no-project .loading-hint {
 .rel-raw-details { margin-top: 6px; }
 .rel-raw-details summary { font-size: 10.5px; color: var(--muted); cursor: pointer; }
 .rel-output { margin: 4px 0 0; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--surface); color: var(--text-2); font-size: 10.5px; max-height: 120px; overflow: auto; white-space: pre-wrap; }
+.rel-setup-details { border: 1px dashed var(--border); border-radius: var(--radius-sm); background: var(--surface); padding: 6px 9px; }
+.rel-setup-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; cursor: pointer; list-style: none; user-select: none; font-size: 11.5px; font-weight: 600; color: var(--text); }
+.rel-setup-summary::-webkit-details-marker { display: none; }
+.rel-setup-sum-left { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rel-setup-body { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.rel-setup-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rel-setup-files { display: flex; flex-direction: column; gap: 5px; }
+.rel-setup-file { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); padding: 6px 8px; }
+.rel-setup-file-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; }
+.rel-setup-file-summary { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+.rel-setup-file-pre { margin-top: 5px; }
+.rel-setup-file-pre summary { font-size: 10.5px; color: var(--muted); cursor: pointer; }
+.rel-setup-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.rel-setup-prompt-details summary { font-size: 10.5px; color: var(--muted); cursor: pointer; }
+.rel-setup-prompt { margin: 4px 0 0; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--bg); border: 1px solid var(--border); color: var(--text-2); font-size: 10.5px; max-height: 160px; overflow: auto; white-space: pre-wrap; }
+.lt-modal-card { max-width: 740px; }
+.lt-body { display: flex; flex-direction: column; gap: 8px; }
+.lt-top-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.lt-presets { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lt-target-field { min-width: 190px; }
+.lt-run-actions { display: inline-flex; align-items: center; gap: 6px; }
+.lt-err-line { margin-top: 4px; font-size: 10.5px; color: var(--danger); }
+.prune-modal-card { max-width: 660px; }
+.prune-body { display: flex; flex-direction: column; gap: 10px; }
+.prune-empty { padding: 14px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); font-size: 12px; color: var(--emerald); text-align: center; }
+.prune-section { display: flex; flex-direction: column; gap: 6px; padding: 9px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); }
+.prune-section.warn { border-color: var(--warn-border, var(--warn)); }
+.prune-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.prune-list { display: flex; flex-direction: column; gap: 5px; }
+.prune-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); font-size: 11px; }
+.prune-row.locked { flex-direction: column; align-items: stretch; gap: 4px; }
+.prune-row-main { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.prune-row-cmd { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 6px; border-radius: var(--radius-sm); background: var(--bg); font-size: 10.5px; word-break: break-all; }
+.queue-limits-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 8px; margin-bottom: 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); }
+.queue-limits-field { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+.queue-limits-lbl { white-space: nowrap; }
+.queue-limits-hint { font-size: 10.5px; color: var(--warn); }
+.queue-limits-explain { font-size: 11px; color: var(--muted); margin: -2px 0 6px; padding: 0 2px; }
 
 /* Hata Radarı: işlem hatası kartları (günlükteki hatalar) */
 .radar-card.action-failure .rc-count { font-family: var(--mono); font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--warn-border); color: var(--warn); background: var(--warn-weak); }

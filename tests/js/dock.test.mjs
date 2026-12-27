@@ -176,3 +176,28 @@ test('buildCIFailurePrompt: formats branch, PR, workflow/step, digest and log fo
   assert.match(mainPrompt, /TestMainBroken/);
   assert.match(mainPrompt, /runs\/100/);
 });
+
+import { ciSnippetOf } from '../../web/modules/dock.js';
+
+test('ciSnippetOf prefers real failure lines over preceding ok lines', () => {
+  const snippet = ciSnippetOf({
+    state: 'FAILURE',
+    rawLog: '  ok   knock-disable: 2FA kalir\n  ok   knock-disable: ikinci kosu\n-- sir hijyeni\n  FAIL dizi hicbir ciktida yok\nAssertionError: leaked',
+  });
+  assert.doesNotMatch(snippet, /knock-disable/);
+  assert.match(snippet, /FAIL dizi hicbir ciktida yok/);
+  assert.match(snippet, /AssertionError: leaked/);
+});
+
+test('buildCIFailurePrompt keeps both head failure detail and tail summary on long logs', () => {
+  const head = 'FAIL first_check: secret leaked\n' + 'x'.repeat(2500);
+  const tail = '\nToplam: 92 test dosyası, başarısız: 1\n  - test/test_access2fa_knock.py';
+  const prompt = buildCIFailurePrompt(
+    { kind: 'main_ci_failure', branchName: 'main' },
+    null,
+    { name: 'linux-hardening', defaultBranch: 'main', mainCI: { state: 'FAILURE', rawLog: head + 'y'.repeat(1500) + tail } },
+  );
+  assert.match(prompt, /FAIL first_check: secret leaked/);
+  assert.match(prompt, /test\/test_access2fa_knock\.py/);
+  assert.match(prompt, /\n…\n/);
+});

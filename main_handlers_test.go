@@ -417,3 +417,133 @@ func TestSkillEndpointsListInstallAndGuardRules(t *testing.T) {
 		t.Fatalf("başlıksız POST reddedilmeli: %d", w.Code)
 	}
 }
+
+func TestReleaseSetupHTTPEndpoints(t *testing.T) {
+	repo := tempRepo(t)
+	mgr := gitengine.NewManager(repo)
+	c := newAPIClient(t, mgr)
+
+	if rec := c.do(http.MethodGet, "/api/release/setup/plan", ""); rec.Code == http.StatusOK {
+		t.Fatalf("GET plan must be rejected, got %d", rec.Code)
+	}
+	rec := c.do(http.MethodPost, "/api/release/setup/plan", `{"stack":"go","style":"tag_workflow"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("plan failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var plan struct {
+		Ready       bool   `json:"ready"`
+		Fingerprint string `json:"fingerprint"`
+		AIPrompt    string `json:"aiPrompt"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &plan); err != nil {
+		t.Fatal(err)
+	}
+	if !plan.Ready || plan.Fingerprint == "" || !strings.Contains(plan.AIPrompt, "GITARC_RELEASE_VERSION") {
+		t.Fatalf("unexpected plan payload: %+v", plan)
+	}
+
+	// Wrong repo header must return 409 repo_mismatch (endpoints are project-bound).
+	r := httptest.NewRequest(http.MethodPost, "http://"+c.host+"/api/release/setup/plan", bytes.NewBufferString(`{}`))
+	r.Host = c.host
+	r.Header.Set("X-Requested-With", "gitarc")
+	r.Header.Set("X-GitArc-Repo", "other-repo")
+	r.AddCookie(c.cookie)
+	w := httptest.NewRecorder()
+	c.h.ServeHTTP(w, r)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "repo_mismatch") {
+		t.Fatalf("expected 409 repo_mismatch, got %d %s", w.Code, w.Body.String())
+	}
+
+	applyBody := `{"stack":"go","style":"tag_workflow","confirm":"` + plan.Fingerprint + `"}`
+	rec = c.do(http.MethodPost, "/api/release/setup/apply", applyBody)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"ok":true`) {
+		t.Fatalf("apply failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if _, err := os.Stat(filepath.Join(repo, ".github", "workflows", "release.yml")); err != nil {
+		t.Fatalf("release workflow not written: %v", err)
+	}
+}
+
+func TestLocalTestHTTPEndpoints(t *testing.T) {
+	repo := tempRepo(t)
+	mgr := gitengine.NewManager(repo)
+	c := newAPIClient(t, mgr)
+
+	if rec := c.do(http.MethodGet, "/api/local-test/plan", ""); rec.Code == http.StatusOK {
+		t.Fatalf("GET plan must be rejected, got %d", rec.Code)
+	}
+	if rec := c.do(http.MethodPost, "/api/local-test/progress", `{}`); rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST progress must be 405, got %d", rec.Code)
+	}
+
+	rec := c.do(http.MethodPost, "/api/local-test/plan", `{"stack":"go","preset":"quick"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("plan failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var plan struct {
+		SetupReady       bool   `json:"setupReady"`
+		SetupFingerprint string `json:"setupFingerprint"`
+		AIPrompt         string `json:"aiPrompt"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &plan); err != nil {
+		t.Fatal(err)
+	}
+	if !plan.SetupReady || plan.SetupFingerprint == "" || !strings.Contains(plan.AIPrompt, "GITARC_TEST_PRESET") {
+		t.Fatalf("unexpected plan: %+v", plan)
+	}
+
+	// Wrong repo header must return 409 repo_mismatch.
+	r := httptest.NewRequest(http.MethodPost, "http://"+c.host+"/api/local-test/plan", bytes.NewBufferString(`{}`))
+	r.Host = c.host
+	r.Header.Set("X-Requested-With", "gitarc")
+	r.Header.Set("X-GitArc-Repo", "other-repo")
+	r.AddCookie(c.cookie)
+	w := httptest.NewRecorder()
+	c.h.ServeHTTP(w, r)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "repo_mismatch") {
+		t.Fatalf("expected 409 repo_mismatch, got %d %s", w.Code, w.Body.String())
+	}
+
+	applyBody := `{"stack":"go","confirm":"` + plan.SetupFingerprint + `"}`
+	if rec := c.do(http.MethodPost, "/api/local-test/setup/apply", applyBody); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"ok":true`) {
+		t.Fatalf("setup apply failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := c.do(http.MethodGet, "/api/local-test/progress", ""); rec.Code != http.StatusOK {
+		t.Fatalf("progress GET failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := c.do(http.MethodPost, "/api/local-test/stop", `{}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("stop with nothing running must be 400, got %d", rec.Code)
+	}
+}
+
+func TestQueueLimitsHTTPEndpoint(t *testing.T) {
+	repo := tempRepo(t)
+	c := newAPIClient(t, gitengine.NewManager(repo))
+
+	if rec := c.do(http.MethodGet, "/api/queue/limits", ""); rec.Code == http.StatusOK {
+		t.Fatalf("GET must be rejected, got %d", rec.Code)
+	}
+	if rec := c.do(http.MethodPost, "/api/queue/limits", `{"fetchLimit":99,"batchSize":20}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid fetchLimit must be 400, got %d", rec.Code)
+	}
+	rec := c.do(http.MethodPost, "/api/queue/limits", `{"fetchLimit":50,"batchSize":30}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("valid POST failed: %d %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, `"queueFetchLimit":50`) || !strings.Contains(body, `"queueBatchSize":30`) {
+		t.Fatalf("expected updated limits in snapshot, got: %s", body)
+	}
+
+	// Wrong repo header must return 409 repo_mismatch.
+	r := httptest.NewRequest(http.MethodPost, "http://"+c.host+"/api/queue/limits", bytes.NewBufferString(`{"fetchLimit":20,"batchSize":20}`))
+	r.Host = c.host
+	r.Header.Set("X-Requested-With", "gitarc")
+	r.Header.Set("X-GitArc-Repo", "other-repo")
+	r.AddCookie(c.cookie)
+	w := httptest.NewRecorder()
+	c.h.ServeHTTP(w, r)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "repo_mismatch") {
+		t.Fatalf("expected 409 repo_mismatch, got %d %s", w.Code, w.Body.String())
+	}
+}

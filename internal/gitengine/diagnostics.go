@@ -177,7 +177,7 @@ func extractCILogRaw(rawLog string) []model.CIFailExtract {
 	return extracts
 }
 
-var reFailLine = regexp.MustCompile(`---\s+FAIL:|^FAIL\b|panic:|\.go:\d+(?::\d+)?:|❌|##\[error\]|\bError:`)
+var reFailLine = regexp.MustCompile(`---\s+FAIL:|^\s*FAIL\b|^FAILED\b|panic:|\.go:\d+(?::\d+)?:|Traceback \(most recent call last\)|AssertionError|❌|##\[error\]|\bError:|\bnot ok\s+\d+|başarısız:\s*[1-9]`)
 
 // CondenseCILog: logu en çok `limit` bayta indirir ama SONUNU değil HATA SATIRLARININ ÇEVRESİNİ tutar. Eskiden son N bayt
 // alınıyordu; uzun `go test -v` çıktısında `--- FAIL` ortada kaldığı için kesik metinde hiç görünmüyor ve panel "0 bulgu" diyordu.
@@ -192,7 +192,7 @@ func CondenseCILog(full string, limit int) string {
 	for i, l := range lines {
 		if reFailLine.MatchString(cleanCILogLine(l)) {
 			any = true
-			for k := i - 3; k <= i+3; k++ {
+			for k := i - 2; k <= i+8; k++ {
 				if k >= 0 && k < len(lines) {
 					keep[k] = true
 				}

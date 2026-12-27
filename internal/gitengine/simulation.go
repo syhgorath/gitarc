@@ -100,6 +100,7 @@ type simWorkspace struct {
 	protection *model.ProtectionSettings
 	// resolvedQueuePairs: özyinelemeli kuyruk çözümünde hedef dalın hangi önceki dallara göre çözüldüğünü tutar.
 	resolvedQueuePairs map[string]map[string]bool
+	queueLimits        QueueLimits
 }
 
 // NewManager initializes the GitArc engine.
@@ -1261,6 +1262,9 @@ func (m *Manager) buildSimSnapshotLocked(opts []model.RepoOption) model.CockpitS
 
 	repoMeta := m.simRepo.repo
 	repoMeta.Tracks, repoMeta.CrossRailLinks = simEnterpriseTracks(repoMeta, nodes)
+	ql := normalizeQueueLimits(m.simRepo.queueLimits)
+	repoMeta.QueueFetchLimit = ql.FetchLimit
+	repoMeta.QueueBatchSize = ql.BatchSize
 	repoMeta.QueueRun = m.queueRunBrief("simulation", "", false)
 	repoMeta.StrictUpToDate = m.simRepo.protection != nil && m.simRepo.protection.StrictUpToDate
 	repoMeta.MainCI = simMainCI(repoMeta, nodes)

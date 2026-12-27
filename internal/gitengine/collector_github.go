@@ -469,7 +469,7 @@ func (st *repoBG) refreshGH(repoPath, defaultBranch string, nodes []model.Commit
 
 	if apply("prs", prErr, dPR, len(prs)) {
 		st.data.openPRs = prs
-		st.data.openPRsTruncated = len(prs) >= openPRListLimit
+		st.data.openPRsTruncated = len(prs) >= savedQueueLimits(repoPath).FetchLimit
 		st.haveData = true
 	}
 	if apply("merged", mErr, dMerged, len(merged)) {
@@ -775,7 +775,8 @@ func fetchGHPRs(ctx context.Context, repoPath string) (map[string]model.PRStatus
 	}
 	ghCtx, cancel := context.WithTimeout(ctx, ghPRTimeout)
 	defer cancel()
-	out, _, err := runGH(ghCtx, repoPath, "", "pr", "list", "--state", "open", "--limit", strconv.Itoa(openPRListLimit),
+	limit := savedQueueLimits(repoPath).FetchLimit
+	out, _, err := runGH(ghCtx, repoPath, "", "pr", "list", "--state", "open", "--limit", strconv.Itoa(limit),
 		"--json", "number,headRefName,baseRefName,title,body,author,reviewDecision,statusCheckRollup,url,mergeable")
 	if err != nil {
 		return res, fmt.Errorf("gh pr list: %s", shortErr(out, err))
