@@ -1322,7 +1322,7 @@
               && b.hasLocal !== false
               && ((!b.pr && (b.aheadMain || 0) > 0) || (b.pr && (b.remoteAhead || b.unpushedCommits || 0) > 0))
             ))
-            .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+            .sort((a, b) => ((a.aheadMain || 0) - (b.aheadMain || 0)) || (a.name || '').localeCompare(b.name || ''))
             .map((b) => b.id);
         }
         const items = [];
@@ -1971,6 +1971,43 @@ index 1a2b3c4..5d6e7f8 100644
           totalAdds: 2,
           totalDels: 0,
         };
+      },
+      getActivity() {
+        const memInfo = (typeof performance !== 'undefined' && performance.memory) ? performance.memory : null;
+        const allocMb = memInfo ? Math.round((memInfo.usedJSHeapSize / (1024 * 1024)) * 10) / 10 : 0;
+        const sysMb = memInfo ? Math.round((memInfo.totalJSHeapSize / (1024 * 1024)) * 10) / 10 : 0;
+        const cleared = Boolean(this._activityCleared);
+        const recent = cleared ? [] : [
+          { id: 2, timestamp: new Date().toTimeString().slice(0, 8), kind: 'gh', command: 'gh pr list --limit 20', repo: sim.repo?.name || 'sandbox', durationMs: 620, exitCode: 0, error: '' },
+          { id: 1, timestamp: new Date().toTimeString().slice(0, 8), kind: 'git', command: 'git status --porcelain', repo: sim.repo?.name || 'sandbox', durationMs: 18, exitCode: 0, error: '' },
+        ];
+        return {
+          timestamp: new Date().toTimeString().slice(0, 8),
+          uptimeSec: 0,
+          mode: 'browser',
+          memory: { allocMb, peakAllocMb: allocMb, sysMb, numGc: 0 },
+          goroutines: 0,
+          cpu: { supported: false, selfMs: 0, childrenMs: 0, selfPct: 0, childrenPct: 0 },
+          active: [],
+          queueRuns: [],
+          summary: {
+            totalCalls: recent.length,
+            gitCalls: recent.filter((e) => e.kind === 'git').length,
+            ghCalls: recent.filter((e) => e.kind === 'gh').length,
+            scriptCalls: 0,
+            errorCalls: 0,
+            slowCalls: recent.filter((e) => e.durationMs >= 500).length,
+            avgMs: recent.length ? Math.round(recent.reduce((a, b) => a + b.durationMs, 0) / recent.length) : 0,
+            maxMs: recent.length ? Math.max(...recent.map((e) => e.durationMs)) : 0,
+            evalCacheSize: (sim.branches || []).length,
+            ghCacheRepos: 1,
+          },
+          recent,
+        };
+      },
+      clearActivity() {
+        this._activityCleared = true;
+        return this.getActivity();
       },
     };
   })();

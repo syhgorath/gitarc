@@ -42,6 +42,8 @@ func detectProjectStack(repoPath string) string {
 		return "node"
 	case exists("pyproject.toml"), exists("setup.py"), exists("requirements.txt"):
 		return "python"
+	case len(findGoModDirs(repoPath)) > 0:
+		return "go"
 	default:
 		return "generic"
 	}

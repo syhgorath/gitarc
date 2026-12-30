@@ -94,22 +94,46 @@ fi
 git tag -a "$VERSION" -m "Release $VERSION"
 git push origin "$VERSION"
 if command -v gh >/dev/null 2>&1; then
-  # Taslak (--draft) aç: Desktop Packages (macOS/Windows/Linux) yüklemeyi bitirince otomatik yayına alır.
-  # Pre-release etiketlerinde (örn. v0.10.16-beta.1) --prerelease ile açılır, Stable kanalını etkilemez.
-  # CI yarışına karşı release zaten varsa doğrudan upload --clobber kullanılır.
-  if gh release view "$VERSION" >/dev/null 2>&1; then
-    gh release upload "$VERSION" "$DIST_DIR/"* --clobber
+  # Taslak (--draft) önce DOSYASIZ açılır: anlık biter ve toplu upload timeout (HTTP 408) riskini keser.
+  # Pre-release etiketlerinde (örn. v0.10.16-beta.1) --prerelease --latest=false ile açılır, Stable kanalını etkilemez.
+  # CI yarışına karşı release zaten varsa doğrudan devam edilir.
+  if ! gh release view "$VERSION" >/dev/null 2>&1; then
     case "$VERSION" in
-      *-*) gh release edit "$VERSION" --prerelease --latest=false >/dev/null 2>&1 || true ;;
+      *-*) gh release create "$VERSION" --title "$VERSION" --notes "${GITARC_RELEASE_NOTES:-Release $VERSION}" --draft --prerelease --latest=false >/dev/null 2>&1 || gh release view "$VERSION" >/dev/null 2>&1 ;;
+      *)   gh release create "$VERSION" --title "$VERSION" --notes "${GITARC_RELEASE_NOTES:-Release $VERSION}" --draft >/dev/null 2>&1 || gh release view "$VERSION" >/dev/null 2>&1 ;;
     esac
-    echo "::step::Existing GitHub Release $VERSION updated with signed 5-platform binaries"
-  else
-    case "$VERSION" in
-      *-*) gh release create "$VERSION" "$DIST_DIR/"* --title "$VERSION" --notes "${GITARC_RELEASE_NOTES:-Release $VERSION}" --draft --prerelease || gh release upload "$VERSION" "$DIST_DIR/"* --clobber ;;
-      *)   gh release create "$VERSION" "$DIST_DIR/"* --title "$VERSION" --notes "${GITARC_RELEASE_NOTES:-Release $VERSION}" --draft || gh release upload "$VERSION" "$DIST_DIR/"* --clobber ;;
-    esac
-    echo "::step::GitHub Release $VERSION draft created with signed 5-platform binaries (publishes when Desktop CI finishes)"
   fi
+  case "$VERSION" in
+    *-*) gh release edit "$VERSION" --prerelease --latest=false >/dev/null 2>&1 || true ;;
+  esac
+
+  upload_asset() {
+    asset="$1"
+    attempt=1
+    while [ "$attempt" -le 3 ]; do
+      if gh release upload "$VERSION" "$asset" --clobber; then
+        return 0
+      fi
+      if [ "$attempt" -lt 3 ]; then
+        sleep $((attempt * 2))
+      fi
+      attempt=$((attempt + 1))
+    done
+    echo "error: failed to upload $(basename "$asset") after 3 attempts" >&2
+    return 1
+  }
+
+  # Önce .sig imzalarını yükle: release.yml imzalı CLI dosyalarını anında görüp imzasız yüklemeyi atlar (422 yarışı biter).
+  for asset in "$DIST_DIR/"*.sig; do
+    [ -f "$asset" ] && upload_asset "$asset"
+  done
+  for asset in "$DIST_DIR/"*; do
+    case "$asset" in
+      *.sig) continue ;;
+    esac
+    [ -f "$asset" ] && upload_asset "$asset"
+  done
+  echo "::step::GitHub Release $VERSION draft ready with signed 5-platform binaries (publishes when Desktop CI finishes)"
 else
   echo "::step::Tag $VERSION pushed (gh CLI not found; upload $DIST_DIR manually)"
 fi

@@ -7,7 +7,7 @@ import { state } from './state.js';
 import {
   MAIN_Y, SPINE_START_X, SPINE_STEP_X,
   LANE_BASE_OFFSET, LANE_STEP_Y, MERGED_LANE_BASE, MERGED_LANE_STEP,
-  OPEN_CAPSULE_MIN_GAP_X
+  FO_W, MERGED_FO_W, OPEN_CAPSULE_MIN_GAP_X
 } from './constants.js';
 
 // Bir dalın omurgadaki [başlangıç, bitiş] aralığı. Bitiş en az başlangıç + 1'dir (tek adımlık yay).
@@ -142,6 +142,12 @@ export function layoutOpenApexPositions(branches, branchCrowdLayout = null) {
     const geom = computeBranchGeometry(b, null, null, null, branchCrowdLayout);
     return Math.max(acc, geom.endX || xOfSpine(branchSpan(b).e));
   }, 0);
+  const lastMergedPillRightX = mergedBranches
+    .filter((b) => b.hemisphere === 'upper')
+    .reduce((acc, b) => {
+      const geom = computeBranchGeometry(b, null, null, null, branchCrowdLayout);
+      return Math.max(acc, geom.apexX + MERGED_FO_W / 2);
+    }, 0);
 
   ['upper', 'lower'].forEach((hemi) => {
     const openList = branches
@@ -153,7 +159,9 @@ export function layoutOpenApexPositions(branches, branchCrowdLayout = null) {
       const span = branchSpan(b);
       const startX = xOfSpine(span.s);
       const baseX = Math.max(startX + 150, xOfSpine(span.e) - 10);
-      const minClearX = hemi === 'upper' && lastMergedEndX > 0 ? Math.max(baseX, lastMergedEndX + 20) : baseX;
+      const minClearX = hemi === 'upper' && lastMergedEndX > 0
+        ? Math.max(baseX, lastMergedEndX + 20, lastMergedPillRightX + FO_W / 2 + 24)
+        : baseX;
       const apexX = prevX === -Infinity ? minClearX : Math.max(minClearX, prevX + OPEN_CAPSULE_MIN_GAP_X);
       const apexY = hemi === 'lower' ? MAIN_Y + LANE_BASE_OFFSET : MAIN_Y - LANE_BASE_OFFSET;
       prevX = apexX;

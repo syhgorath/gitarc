@@ -188,6 +188,9 @@
               <button type="button" class="dock-tab" data-tab="actions" id="dock-tab-actions" role="tab" aria-selected="false">
                 <span data-i18n="dock.actions">⚡ Recent Actions</span> <span class="dock-badge" id="dock-action-count">0</span>
               </button>
+              <button type="button" class="dock-tab" data-tab="activity" id="dock-tab-activity" role="tab" aria-selected="false">
+                <span data-i18n="dock.activity">📈 Activity</span> <span class="dock-badge" id="dock-activity-count">0</span>
+              </button>
             </div>
             <div class="dock-tools">
               <span class="foot-ready" id="engine-status">● Hazır</span>
@@ -223,6 +226,9 @@
                 </div>
                 <div class="dock-pane hidden" id="dock-pane-actions" role="tabpanel">
                   <div class="dock-actions-list" id="dock-actions-stream"></div>
+                </div>
+                <div class="dock-pane hidden" id="dock-pane-activity" role="tabpanel">
+                  <div class="dock-activity-panel" id="dock-activity-stream"></div>
                 </div>
               </div>
             </div>

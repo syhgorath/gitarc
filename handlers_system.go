@@ -81,6 +81,22 @@ func (a *App) handleGitStatusPing(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (a *App) handleSystemActivity(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSONError(w, http.StatusMethodNotAllowed, "GET bekleniyor")
+		return
+	}
+	writeJSON(w, http.StatusOK, a.mgr.ActivitySnapshot())
+}
+
+func (a *App) handleSystemActivityClear(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSONError(w, http.StatusMethodNotAllowed, "POST bekleniyor")
+		return
+	}
+	writeJSON(w, http.StatusOK, a.mgr.ResetActivity())
+}
+
 func (a *App) handleClearLogs(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeJSONError(w, http.StatusMethodNotAllowed, "POST bekleniyor")

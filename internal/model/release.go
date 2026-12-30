@@ -67,6 +67,10 @@ type ReleasePlan struct {
 	// ama gerçek hata olmayan bu sonucun metinleridir; düğme yine kilitli kalır, arayüz bunları sakin bir bilgi olarak gösterir.
 	AlreadyCut bool     `json:"alreadyCut,omitempty"`
 	CutNotes   []string `json:"cutNotes,omitempty"`
+	// TipAlreadyTagged: kesilecek commit zaten başka bir sürüm etiketini taşıyor (örn. son sürüm az önce kesildi).
+	// TipTaggedNote, Blockers içinde duran bu metni taşır; arayüz bunu kırmızı hata yerine sakin bilgi olarak gösterir.
+	TipAlreadyTagged bool   `json:"tipAlreadyTagged,omitempty"`
+	TipTaggedNote    string `json:"tipTaggedNote,omitempty"`
 }
 
 // ReleaseProgressStep represents one live step displayed during Release execution.

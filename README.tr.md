@@ -38,7 +38,7 @@ Dallar kalabalıklaştıkça şerit sayısı sınırsız artar, omurga düğüml
 ### Yayınla & Merge Kuyruğu (birleşik 3 sekmeli pencere)
 Üst çubuktaki tek **`🚦 Kuyruk`** düğmesi (canlı bekleyen öğe rozetiyle) yerel dalları toplu yayınlamayı, denetimli sıralı birleştirmeyi ve hızlı birleştirmeyi geniş 3 sekmeli tek pencerede toplar:
 
-- **Sekme ① — Yayınla (`Yerel → PR`):** 3 net kip sunar: **⚡ Tek Tek Yayınla & Birleştir** (varsayılan: her dalı önce izole worktree'de güncel ana dal üstüne birleştirir, aynı anda yalnızca 1 PR/CI açar, yeşil olunca `--match-head-commit` ile birleştirip sonrakine geçer), **📤 Yalnızca PR Aç** (ekip incelemesi) ve **🚀 Hepsini Aç → Kuyruğa Al** (paralel CI).
+- **Sekme ① — Yayınla (`Yerel → PR`):** 3 net kip sunar: **⚡ Tek Tek Yayınla & Birleştir** (varsayılan: her dalı önce izole worktree'de güncel ana dal üstüne birleştirir, aynı anda yalnızca 1 PR/CI açar, yeşil olunca `--match-head-commit` ile birleştirip sonrakine geçer), **📤 Yalnızca PR Aç** (ekip incelemesi) ve **🚀 Hepsini Aç → Kuyruğa Al** (paralel CI). Yerel dallar **topolojik + FIFO** sıralanır (zincirli dallarda tabandaki dal `git merge-base --is-ancestor` ile öne alınır; bağımsız dallarda en eski commit önce gelir).
 - **Sekme ② — Merge Kuyruğu (`PR → main`):** Korumalı `main`'de ("dal güncel olmalı" + zorunlu CI) birden çok PR'ı üç kademede birleştirir:
 
 1. **Plan (salt okunur):** Seçtiğiniz PR'ları sırayla `main`'e birleştirilmiş gibi bellekte simüle eder (özyinelemeli `virtualBase` destekli `git merge-tree`); çalışma ağacınıza, indekse ve ref'lere dokunmaz. Hangi PR'ın çakıştığını, kuyruğun nerede durduğunu ve tahmini CI tur sayısını söyler. **Proje başına dinamik limitler** (`PR çek: 20/30/50/100`, `Parti planla: 10/20/30/50/100`, `~/.gitarc/queue-limits.json` içinde saklanır) ve şeffaf `planlanan/çekilen/toplam` rozetiyle büyük repolara kolayca uyum sağlar.
@@ -85,8 +85,8 @@ Pushlanmamış yeni dal alt yarı-kürede mor kesikli yay olarak durur (`Yarım 
 ### Son İşlemler ve işlem hataları
 Alt çekmecedeki **Son İşlemler** sekmesi başarıyla tamamlanan işlemleri, **Hata Radarı** ise reddedilen yazan işlemleri (ör. `Merge başarısız`) kapatılabilir kartlar olarak, tekrar sayacıyla gösterir. Kuyruk koşusunun durması kritik karttır.
 
-### Hata Radarı ve 2 kolonlu alt çekmece
-Sadeleştirilmiş 2 kolonlu alt çekmecede solda **Dal & CI/CD** hızlı aksiyonları, sağda geniş **Radar & Log** alanı yer alır. PR, `main` ve `v*` sürüm CI hataları **çoklu dil log özetleme** (`Go`, `Python`/`pytest`, `Node`/`tap`, `Ansible`) ile baştaki hata detayını ve sondaki özeti birlikte korur. Çakışmalar, Cross-PR dosya çarpışmaları, `origin: gone` kalıntıları, unutulmuş `git stash` kayıtları (içerik önizleme & silme), reddedilen işlem hataları ve ortam eksikleri (`gh` CLI, `gh auth login`, `git >= 2.38`) tam genişlikte kartlarla, **uygulama içi CI Detay paneli** (canlı yenilemede kapanmaz), tek tık **`↻ Yeniden Çalıştır`** (`gh run rerun --failed`) ve tek tık **`🤖 AI İstemi Kopyala`** düğmeleriyle listelenir.
+### Hata Radarı, Aktivite Monitörü ve 2 kolonlu alt çekmece
+Sadeleştirilmiş 2 kolonlu alt çekmecede solda **Dal & CI/CD** hızlı aksiyonları, sağda geniş **Radar, Log & Aktivite** alanı yer alır. Canlı **`📈 Aktivite`** sekmesi Go sunucu RAM'ini (anlık/zirve/Sys), Unix sunucu + `git`/`gh` alt süreç CPU'sunu (`Getrusage`), goroutine sayısını, çalışan komutları, kuyruk koşularını, önbellek boyutlarını ve gizli bilgi maskeli son 150 komutluk filtrelenebilir akışı (`Tümü`, `gh API`, `git`, `Yavaş ≥500ms`, `Hatalar`) gösterir; sekme kapalıyken yoklama yapmaz. PR, `main` ve `v*` sürüm CI hataları **çoklu dil log özetleme** (`Go`, `Python`/`pytest`, `Node`/`tap`, `Ansible`) ile baştaki hata detayını ve sondaki özeti birlikte korur. Çakışmalar, Cross-PR dosya çarpışmaları, `origin: gone` kalıntıları, unutulmuş `git stash` kayıtları (içerik önizleme & silme), reddedilen işlem hataları ve ortam eksikleri (`gh` CLI, `gh auth login`, `git >= 2.38`) tam genişlikte kartlarla, **uygulama içi CI Detay paneli** (canlı yenilemede kapanmaz), tek tık **`↻ Yeniden Çalıştır`** (`gh run rerun --failed`) ve tek tık **`🤖 AI İstemi Kopyala`** düğmeleriyle listelenir.
 
 ![Hata radarı: CI hatası kartı, adımlar ve canlı diff](docs/screenshots/hata-radari.png)
 
@@ -104,7 +104,7 @@ Birleşmiş bir dalı seçince GitHub'daki gerçek PR başlığı, açıklaması
 ![Release Stüdyosu penceresi](docs/screenshots/release.svg)
 
 ### Çakışma Çözüm Stüdyosu
-Çakışan dosyalar sol tarafta (**şu an olan**) gerçek 3 yollu `git merge-file` blokları, sağ tarafta (**olacak olan**) canlı önizleme olarak yan yana gösterilir. Dosya türüne göre `★ ÖNERİLEN` strateji sunulur: `union`, `ours`, `theirs` veya elle/AI düzenleme. Çözüm, çalışma ağacınıza dokunmadan geçici bir `git worktree` içinde uygulanır; `go.mod` varsa `go vet ./...` geçmeden pushlanmaz.
+Çakışan dosyalar sol tarafta (**şu an olan**) gerçek 3 yollu `git merge-file` blokları, sağ tarafta (**olacak olan**) canlı önizleme olarak yan yana gösterilir. Dosya türüne göre `★ ÖNERİLEN` strateji sunulur: `union`, `ours`, `theirs` veya elle/AI düzenleme. Çözüm, çalışma ağacınıza dokunmadan geçici bir `git worktree` içinde uygulanır; kökte ve alt klasörlerdeki (`go/go.mod`, derinlik ≤ 2) Go modüllerinde `go vet ./...` geçmeden pushlanmaz.
 
 ![Çakışma Çözüm Stüdyosu](docs/screenshots/cakisma-studyosu.svg)
 

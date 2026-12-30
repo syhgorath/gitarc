@@ -10,13 +10,13 @@ This roadmap tracks what is already shipped in GitArc and what is planned next. 
 
 - **Parabolic Git & PR Lifecycle Cockpit** with unlimited lanes, 2.5D multi-channel rails (`main` / `beta` / `develop` / `release/*`), base branch picker, light/dark themes, and EN/TR interface.
 - **3-Tab Publish & Merge Queue (`🚦 Queue`):**
-  - **① Publish (`Local → PR`):** 3 modes (`serial` 1-at-a-time CI-friendly pipeline, `pr_only`, `batch_queue`).
+  - **① Publish (`Local → PR`):** 3 modes (`serial` 1-at-a-time CI-friendly pipeline, `pr_only`, `batch_queue`) with **topological + FIFO ordering** (stacked branches base-first; independent branches oldest commit first).
   - **② Merge Queue (`PR → main`):** in-memory `git merge-tree` sequential simulation, recursive `virtualBase` Conflict Studio, `CANCELLED` runner-cancellation detection + 1 auto-retry, and **per-project dynamic limits** (`PR fetch` / `Plan batch`).
   - **③ ⚡ Fast Merge:** evaluates only required checks from Rulesets / Branch Protection, fail-closed on missing/unreadable rules, merges with `sha` lock, stops on first 409/422.
 - **📊 Multi-Repo Overview Dashboard:** fast local Git summary + cached GitHub metrics across all registered repos without API bombardment, with per-repo `🔄 Refresh`.
 - **🧪 Local Test Studio (`🧪 Test`):** `quick` / `full` (CI equivalent) / `run` (long-running preview + Stop) in the active workspace or an isolated `git worktree`, live `::step::` streaming, auto-setup wizard, and `local-test-setup` AI skill.
 - **🏷️ Release Studio:** Tag & GitHub Release, Release PR, `.gitarc.json` custom script, 1-click **Release Setup Wizard** + repo-aware AI prompt (`release-setup` skill), 4-step live pipeline, **Stop & Delete** rollback, **Re-cut** failed drafts, and Stable/Beta update channels.
-- **🔀 Branch & Channel Compare** (UI + MCP `gitarc_compare_branches`), **🧹 Prune & Leftover Report Modal** (with worktree-locked reporting & copyable `git worktree remove`), **Conflict Resolution Studio**, **Branch Protection Planner**, and **Multi-Language Error Radar** (`Go`, `Python`/`pytest`, `Node`/`tap`, `Ansible`).
+- **🔀 Branch & Channel Compare** (UI + MCP `gitarc_compare_branches`), **🧹 Prune & Leftover Report Modal** (with worktree-locked reporting & copyable `git worktree remove`), **Conflict Resolution Studio** (with root + subdirectory `go.mod` `go vet ./...` verification), **Branch Protection Planner**, **Multi-Language Error Radar** (`Go`, `Python`/`pytest`, `Node`/`tap`, `Ansible`), and **📈 Activity Monitor** (bottom-dock live Go RAM/CPU/goroutine/command log stream with zero idle polling).
 - **Tauri v2 Native Desktop App** (macOS `.dmg`, Windows `.msi`/`-setup.exe`, Linux `.deb`/`.AppImage`) with signed 1-click updates.
 - **MCP Integration (28 Tools + Embedded Skills):** `gitarc -mcp` stdio server with 7 opt-in env-gated remote-writing tools, `prompts/list` skills (`ci-fix`, `release-setup`, `local-test-setup`, `gitarc-workflow`), and global skill installer for Claude / Gemini / Codex.
 
@@ -68,6 +68,7 @@ For teams and power users juggling many repositories and high PR volume, running
 
 ## Workflow & UX Backlog
 
+- **Session Sliding TTL & Auto-Refresh (`main.go`, `web/modules/api.js`):** extend valid `gitarc_session` lifetimes on active requests and retry once via `/` on `401` in local non-team loopback mode (preserving `-team` `?t=<token>` auth).
 - **1-Click End-to-End Release Pipeline:** combine `Release PR (CHANGELOG)` → green CI → merge → `Tag & GitHub Release` into a single supervised flow without requiring a separate post-release `chore/changelog-*` archive PR.
 - **Conflict Studio Bulk Smart Suggestions:** *"✨ Apply Smart Suggestions to All Files"* (`CHANGELOG` → `union`, `modify/delete` → explicit label, source code → `ours`).
 - **Queue Row Inline `🔍 Diff` + Native Desktop Notifications:** inspect a queued PR's diff directly from the queue modal; emit native macOS/Windows/Linux notifications via Tauri when a queue stops, CI finishes, or a release draft is ready.

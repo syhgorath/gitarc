@@ -38,7 +38,7 @@ As branches crowd together, lane count scales without an artificial cap, spine n
 ### Publish & Merge Queue (unified 3-tab modal)
 The single **`🚦 Queue`** button in the top bar (with a live pending-item badge) unifies publishing local branches, supervised sequential merging, and fast merging under one wide 3-tab modal:
 
-- **Tab ① — Publish (`Local → PR`):** Three explicit modes: **⚡ Serial Publish & Merge** (default: updates each branch on top of the latest base in an isolated worktree, keeps only 1 PR/CI active at a time, merges with `--match-head-commit`, then advances), **📤 PR Only** (team review), and **🚀 Open All → Queue** (parallel CI).
+- **Tab ① — Publish (`Local → PR`):** Three explicit modes: **⚡ Serial Publish & Merge** (default: updates each branch on top of the latest base in an isolated worktree, keeps only 1 PR/CI active at a time, merges with `--match-head-commit`, then advances), **📤 PR Only** (team review), and **🚀 Open All → Queue** (parallel CI). Local branches are ordered **topologically + FIFO** (stacked branches publish base-first via `git merge-base --is-ancestor`; independent branches oldest commit first).
 - **Tab ② — Merge Queue (`PR → main`):** On a protected `main` ("branch must be up to date" + required CI), solves multi-PR merging in three tiers:
 
 1. **Plan (read-only):** Simulates merging the selected PRs onto `main` in order in memory (`git merge-tree` with recursive `virtualBase`); never touches your working tree, index, or refs. Shows which PR conflicts, where the queue stops, and estimated CI rounds. **Per-project dynamic limits** (`PR fetch: 20/30/50/100`, `Plan batch: 10/20/30/50/100`, saved in `~/.gitarc/queue-limits.json`) let you scale cleanly with a transparent `planned/fetched/total` badge and explainer.
@@ -81,8 +81,8 @@ The `🛡️ main Protected` button distinguishes `Active`, `Unprotected`, and `
 ### Local remnants & fresh local branches
 Unpushed local branches sit on the lower rail (`Uncommitted · No PR`, `Committed · No PR`, `Unpushed · PR exists`). Merged branches that still have a local copy show `💻 Local` + `🧹`; clean merged green pills hide `🧹`.
 
-### Error Radar & 2-column bottom dock
-The streamlined 2-column bottom dock pairs **Branch & CI/CD** actions on the left with a wide **Radar & Logs** panel on the right. CI failures (PR, `main`, and `v*` release workflows) use **multi-language log condensation** (`Go`, `Python`/`pytest`, `Node`/`tap`, `Ansible`), preserving both the failure head and final summary. Alongside merge conflicts, Cross-PR file collisions, `origin: gone` remnants, forgotten `git stash` entries (with diff view & drop), rejected action errors, and missing environment prerequisites (`gh` CLI, `gh auth login`, `git >= 2.38`), every CI failure offers an **in-app Check Detail panel** (stays open across live refresh), 1-click **`↻ Re-run Failed`** (`gh run rerun --failed`), and 1-click **`🤖 Copy AI Prompt`**.
+### Error Radar, Activity Monitor & 2-column bottom dock
+The streamlined 2-column bottom dock pairs **Branch & CI/CD** actions on the left with a wide **Radar, Logs & Activity** panel on the right—including a live **`📈 Activity`** tab showing Go server RAM (current/peak/Sys), Unix self + subprocess CPU (`Getrusage`), goroutines, in-flight commands, active queue runs, cache sizes, and a secret-redacted 150-command log stream with filters (`All`, `gh API`, `git`, `Slow ≥500ms`, `Errors`; zero polling overhead when the tab is closed). CI failures (PR, `main`, and `v*` release workflows) use **multi-language log condensation** (`Go`, `Python`/`pytest`, `Node`/`tap`, `Ansible`), preserving both the failure head and final summary. Alongside merge conflicts, Cross-PR file collisions, `origin: gone` remnants, forgotten `git stash` entries (with diff view & drop), rejected action errors, and missing environment prerequisites (`gh` CLI, `gh auth login`, `git >= 2.38`), every CI failure offers an **in-app Check Detail panel** (stays open across live refresh), 1-click **`↻ Re-run Failed`** (`gh run rerun --failed`), and 1-click **`🤖 Copy AI Prompt`**.
 
 ![Error radar: CI failure card, steps, and live diff](docs/screenshots/hata-radari.png)
 
@@ -100,7 +100,7 @@ The `🏷️ Release` modal supports three modes: **Tag & GitHub Release**, **Re
 ![Release Studio modal](docs/screenshots/release.svg)
 
 ### Conflict Resolution Studio
-Conflicting files render side-by-side: real 3-way `git merge-file` hunks on the left (**current**) and live preview on the right (**result**), with file-type-aware `★ RECOMMENDED` strategies (`union`, `ours`, `theirs`, or manual edit). Resolution runs in an isolated temporary `git worktree` and passes `go vet ./...` (when `go.mod` exists) before pushing—never touching your dirty working directory.
+Conflicting files render side-by-side: real 3-way `git merge-file` hunks on the left (**current**) and live preview on the right (**result**), with file-type-aware `★ RECOMMENDED` strategies (`union`, `ours`, `theirs`, or manual edit). Resolution runs in an isolated temporary `git worktree` and passes `go vet ./...` across root and subdirectory Go modules (`go/go.mod`, depth ≤ 2) before pushing—never touching your dirty working directory.
 
 ![Conflict Resolution Studio](docs/screenshots/cakisma-studyosu.svg)
 

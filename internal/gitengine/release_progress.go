@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -211,6 +212,13 @@ func (m *Manager) finishReleaseProgress(err error) {
 
 // runCmdStreaming executes cmd while forwarding stdout+stderr lines to onLine in real time.
 func runCmdStreaming(ctx context.Context, cmd *exec.Cmd, onLine func(string)) (string, error) {
+	bin := filepath.Base(cmd.Path)
+	var cmdArgs []string
+	if len(cmd.Args) > 1 {
+		cmdArgs = cmd.Args[1:]
+	}
+	done := beginActivity(cmd.Dir, bin, cmdArgs)
+
 	pr, pw := io.Pipe()
 	cmd.Stdout = pw
 	cmd.Stderr = pw
@@ -237,11 +245,20 @@ func runCmdStreaming(ctx context.Context, cmd *exec.Cmd, onLine func(string)) (s
 		_ = pw.Close()
 		_ = pr.Close()
 		scanWG.Wait()
+		done(1, err)
 		return "", err
 	}
 	waitErr := cmd.Wait()
 	_ = pw.Close()
 	scanWG.Wait()
 	_ = pr.Close()
+	exitCode := 0
+	if waitErr != nil {
+		exitCode = 1
+		if ee, ok := waitErr.(*exec.ExitError); ok {
+			exitCode = ee.ExitCode()
+		}
+	}
+	done(exitCode, waitErr)
 	return buf.String(), waitErr
 }

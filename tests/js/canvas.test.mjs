@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 import { state } from '../../web/modules/state.js';
 import {
-  MAIN_Y, SPINE_START_X, SPINE_STEP_X, LANE_BASE_OFFSET, OPEN_CAPSULE_MIN_GAP_X,
+  MAIN_Y, SPINE_START_X, SPINE_STEP_X, LANE_BASE_OFFSET, FO_W, MERGED_FO_W, OPEN_CAPSULE_MIN_GAP_X,
 } from '../../web/modules/constants.js';
 import {
   xOfSpine, layoutSpinePositions, layoutBranchCrowd, yOfLane,
@@ -142,6 +142,33 @@ test('layoutOpenApexPositions: upper capsules clear the last merged arch end; lo
   assert.ok(map.get('u').apexX >= endX + 20);
   assert.ok(map.get('l').apexX < map.get('u').apexX);
   assert.ok(map.get('u').apexY < MAIN_Y && map.get('l').apexY > MAIN_Y);
+});
+
+test('layoutOpenApexPositions: upper open card clears rightmost merged pill by at least 24px', () => {
+  const m = merged('m', 4, 5, 1, 'upper');
+  const crowd = layoutBranchCrowd([m]);
+  const mg = computeBranchGeometry(m, null, null, null, crowd);
+  const pillRight = mg.apexX + MERGED_FO_W / 2;
+  const map = layoutOpenApexPositions([m, open('u', 4, 5, 'upper')], crowd);
+  const openLeft = map.get('u').apexX - FO_W / 2;
+  assert.ok(openLeft >= pillRight + 24, `expected openLeft (${openLeft}) >= pillRight + 24 (${pillRight + 24})`);
+});
+
+test('layoutOpenApexPositions: adjacent open cards never overlap in upper or lower hemisphere', () => {
+  assert.ok(OPEN_CAPSULE_MIN_GAP_X >= FO_W + 20, `expected OPEN_CAPSULE_MIN_GAP_X (${OPEN_CAPSULE_MIN_GAP_X}) >= FO_W + 20 (${FO_W + 20})`);
+  const list = [
+    open('u1', 1, 2, 'upper'), open('u2', 1, 2, 'upper'), open('u3', 1, 2, 'upper'),
+    open('l1', 1, 2, 'lower'), open('l2', 1, 2, 'lower'),
+  ];
+  const map = layoutOpenApexPositions(list);
+  for (const ids of [['u1', 'u2', 'u3'], ['l1', 'l2']]) {
+    const xs = ids.map((id) => map.get(id).apexX).sort((p, q) => p - q);
+    for (let i = 1; i < xs.length; i++) {
+      const prevRight = xs[i - 1] + FO_W / 2;
+      const nextLeft = xs[i] - FO_W / 2;
+      assert.ok(nextLeft - prevRight >= 20, `expected gap (${nextLeft - prevRight}) >= 20`);
+    }
+  }
 });
 
 test('layoutOpenApexPositions is deterministic regardless of input order', () => {

@@ -129,13 +129,35 @@ test('releaseBlockerView: az önce kesilen sürümün engeli bilgi olur, gerçek
   const note = "'v0.10.19-beta.2' etiketi zaten mevcut";
   const real = 'Team Server modunda release oluşturma kapalıdır';
   const cutOnly = { ready: false, alreadyCut: true, cutNotes: [note], blockers: [note], version: 'v0.10.19-beta.2' };
-  assert.deepEqual(releaseBlockerView(cutOnly), { blockers: [], notes: [note] });
+  assert.deepEqual(releaseBlockerView(cutOnly), { blockers: [], notes: [note], tipTagged: '', tipTaggedCiRunning: false });
   assert.match(releaseActionLabel(cutOnly), /Already cut/);
   const mixed = { ...cutOnly, blockers: [note, real] };
-  assert.deepEqual(releaseBlockerView(mixed), { blockers: [real], notes: [note] });
+  assert.deepEqual(releaseBlockerView(mixed), { blockers: [real], notes: [note], tipTagged: '', tipTaggedCiRunning: false });
   assert.match(releaseActionLabel(mixed), /Resolve Blockers/);
   // alreadyCut yoksa (etiket başka commit'te) hiçbir şey yumuşatılmaz.
   const conflict = { ready: false, blockers: [note], cutNotes: [note] };
-  assert.deepEqual(releaseBlockerView(conflict), { blockers: [note], notes: [] });
-  assert.deepEqual(releaseBlockerView(null), { blockers: [], notes: [] });
+  assert.deepEqual(releaseBlockerView(conflict), { blockers: [note], notes: [], tipTagged: '', tipTaggedCiRunning: false });
+  assert.deepEqual(releaseBlockerView(null), { blockers: [], notes: [], tipTagged: '', tipTaggedCiRunning: false });
+});
+
+test('releaseBlockerView: güncel commit zaten etiketliyse sakin bilgi döner; gerçek hata kırmızı kalır', () => {
+  const tipNote = 'Kesilecek commit (c9b90f5) zaten v0.10.20 etiketli; yeni sürüm öncekiyle birebir aynı olur.';
+  const ciRun = 'main CI testleri hâlâ koşuyor; release oluşturmadan önce testlerin bitmesini bekleyin';
+  const ciFail = 'main CI testleri başarısız (FAILURE); release öncesi hatayı giderin';
+
+  const calm = { ready: false, tipAlreadyTagged: true, tipTaggedNote: tipNote, blockers: [tipNote], version: 'v0.10.21', tipTags: ['v0.10.20'] };
+  assert.deepEqual(releaseBlockerView(calm), { blockers: [], notes: [], tipTagged: tipNote, tipTaggedCiRunning: false });
+  assert.match(releaseActionLabel(calm), /Waiting for new commits/);
+
+  const calmWithRunningCI = { ...calm, mainCIState: 'RUNNING', blockers: [tipNote, ciRun] };
+  assert.deepEqual(releaseBlockerView(calmWithRunningCI), { blockers: [], notes: [], tipTagged: tipNote, tipTaggedCiRunning: true });
+  assert.match(releaseActionLabel(calmWithRunningCI), /Waiting for new commits/);
+
+  const withFailedCI = { ...calm, mainCIState: 'FAILURE', blockers: [tipNote, ciFail] };
+  assert.deepEqual(releaseBlockerView(withFailedCI), { blockers: [ciFail], notes: [], tipTagged: tipNote, tipTaggedCiRunning: false });
+  assert.match(releaseActionLabel(withFailedCI), /Resolve Blockers/);
+
+  // tipAlreadyTagged yoksa hiçbir şey yumuşatılmaz.
+  const unflagged = { ready: false, blockers: [tipNote], tipTaggedNote: tipNote };
+  assert.deepEqual(releaseBlockerView(unflagged), { blockers: [tipNote], notes: [], tipTagged: '', tipTaggedCiRunning: false });
 });

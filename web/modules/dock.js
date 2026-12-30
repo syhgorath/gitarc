@@ -3,6 +3,10 @@ import { state, el } from './state.js';
 import { esc, truncate, showToast, appConfirm } from './utils.js';
 import { apiCall } from './api.js';
 import { t, getLang, localizeServerText } from './i18n.js';
+import {
+  startActivityPolling, stopActivityPolling, isActivityTabActive,
+  getLastActivityCopyText, clearActivity,
+} from './activity.js';
 
 const RE_FAIL_SNIPPET = /(?:---\s+FAIL:|^\s*FAIL\b|\bFAILED\b|AssertionError|Traceback|##\[error\]|\bError:|not ok\s+\d+|başarısız:\s*[1-9])/i;
 
@@ -502,12 +506,13 @@ export function renderRadar(callbacks = {}) {
 
 export function setupBottomDock(onApplySnapshot = null) {
   const tabs = [
-    { tab: el.dockTabRadar, pane: el.dockPaneRadar },
-    { tab: el.dockTabLogs, pane: el.dockPaneLogs },
-    { tab: el.dockTabActions, pane: el.dockPaneActions },
+    { tab: el.dockTabRadar, pane: el.dockPaneRadar, id: 'radar' },
+    { tab: el.dockTabLogs, pane: el.dockPaneLogs, id: 'logs' },
+    { tab: el.dockTabActions, pane: el.dockPaneActions, id: 'actions' },
+    { tab: el.dockTabActivity, pane: el.dockPaneActivity, id: 'activity' },
   ];
 
-  tabs.forEach(({ tab, pane }) => {
+  tabs.forEach(({ tab, pane, id }) => {
     tab?.addEventListener('click', () => {
       tabs.forEach((t) => {
         t.tab?.classList.remove('active');
@@ -519,6 +524,11 @@ export function setupBottomDock(onApplySnapshot = null) {
       tab.setAttribute('aria-selected', 'true');
       pane?.classList.remove('hidden');
       pane?.classList.add('active');
+      if (id === 'activity' && !el.dock?.classList.contains('dock-collapsed')) {
+        startActivityPolling();
+      } else {
+        stopActivityPolling();
+      }
     });
   });
 
@@ -527,9 +537,28 @@ export function setupBottomDock(onApplySnapshot = null) {
     if (el.dockToggleBtn) {
       el.dockToggleBtn.textContent = isCollapsed ? '▲' : '▼';
     }
+    if (isCollapsed) {
+      stopActivityPolling();
+    } else if (isActivityTabActive()) {
+      startActivityPolling();
+    }
   });
 
   el.dockCopyBtn?.addEventListener('click', async () => {
+    if (isActivityTabActive()) {
+      const actText = getLastActivityCopyText();
+      if (!actText) {
+        showToast('Kopyalanacak log kaydı bulunmuyor', 'info');
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(actText);
+        showToast('✓ Aktivite özeti panoya kopyalandı', 'ok');
+      } catch {
+        showToast('Pano izni verilemedi', 'warn');
+      }
+      return;
+    }
     const logs = state.snapshot?.logs || [];
     const client = state.clientLogs || [];
     const all = [...logs, ...client];
@@ -547,6 +576,10 @@ export function setupBottomDock(onApplySnapshot = null) {
   });
 
   el.dockClearBtn?.addEventListener('click', async () => {
+    if (isActivityTabActive()) {
+      await clearActivity();
+      return;
+    }
     state.clientLogs = [];
     if (!state.offlineMode) {
       try {

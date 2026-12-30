@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -76,8 +77,113 @@ func publishItemFor(b model.BranchArc, defaultBranch string) model.PublishItem {
 	return it
 }
 
-// publishCandidateIDs: varsayılan aday listesi — yayınlanabilecek (blocked olmayan) yerel dallar, anlık görüntü sırasıyla. Eşlik kartı varsa
-// gerçek dalın kendisi (PR'lı üst kart) aday olmaz, tekrar saymamak için yalnızca eşlik kartı alınır.
+type publishCand struct {
+	id         string
+	name       string
+	sha        string
+	aheadMain  int
+	commitUnix int64
+}
+
+func publishCandLess(a, b publishCand) bool {
+	if a.commitUnix > 0 && b.commitUnix > 0 && a.commitUnix != b.commitUnix {
+		return a.commitUnix < b.commitUnix
+	}
+	if (a.commitUnix > 0) != (b.commitUnix > 0) {
+		return a.commitUnix > 0
+	}
+	if a.aheadMain != b.aheadMain {
+		return a.aheadMain < b.aheadMain
+	}
+	return a.name < b.name
+}
+
+// sortPublishCandidates: zincirli (stacked) dalları topolojik olarak (tabandaki dal önce),
+// bağımsız dalları FIFO (en eski commit önce, eşitlikte aheadMain ve ad) sıralar.
+func sortPublishCandidates(cands []publishCand, isAncestor func(a, b publishCand) bool) []publishCand {
+	n := len(cands)
+	out := make([]publishCand, 0, n)
+	if n <= 1 {
+		return append(out, cands...)
+	}
+
+	inDeg := make([]int, n)
+	adj := make([][]int, n)
+	if isAncestor != nil {
+		for i := 0; i < n; i++ {
+			for j := 0; j < n; j++ {
+				if i == j {
+					continue
+				}
+				if cands[i].sha == "" || cands[j].sha == "" || cands[i].sha == cands[j].sha {
+					continue
+				}
+				if cands[i].aheadMain > cands[j].aheadMain {
+					continue
+				}
+				if isAncestor(cands[i], cands[j]) {
+					adj[i] = append(adj[i], j)
+					inDeg[j]++
+				}
+			}
+		}
+	}
+
+	used := make([]bool, n)
+	for len(out) < n {
+		best := -1
+		for i := 0; i < n; i++ {
+			if used[i] || inDeg[i] != 0 {
+				continue
+			}
+			if best == -1 || publishCandLess(cands[i], cands[best]) {
+				best = i
+			}
+		}
+		if best == -1 {
+			// Döngü veya beklenmeyen graf durumunda kalanları deterministik olarak ekle.
+			var rest []publishCand
+			for i := 0; i < n; i++ {
+				if !used[i] {
+					rest = append(rest, cands[i])
+				}
+			}
+			sort.SliceStable(rest, func(i, j int) bool { return publishCandLess(rest[i], rest[j]) })
+			return append(out, rest...)
+		}
+		used[best] = true
+		out = append(out, cands[best])
+		for _, nxt := range adj[best] {
+			inDeg[nxt]--
+		}
+	}
+	return out
+}
+
+func publishBranchCommitTimes(ctx context.Context, repoPath string) map[string]int64 {
+	res := map[string]int64{}
+	out, code, err := runCmd(ctx, repoPath, "git", "for-each-ref", "--format=%(refname:short)\t%(committerdate:unix)", "refs/heads")
+	if err != nil || code != 0 {
+		return res
+	}
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		if line == "" {
+			continue
+		}
+		name, ts, ok := strings.Cut(line, "\t")
+		if !ok {
+			continue
+		}
+		if unix, parseErr := strconv.ParseInt(strings.TrimSpace(ts), 10, 64); parseErr == nil && unix > 0 {
+			res[strings.TrimSpace(name)] = unix
+		}
+	}
+	return res
+}
+
+// publishCandidateIDs: varsayılan aday listesi — yayınlanabilecek (blocked olmayan) yerel dallar.
+// Eşlik kartı varsa gerçek dalın kendisi (PR'lı üst kart) aday olmaz; tekrar saymamak için yalnızca eşlik kartı alınır.
+// Sıralama: zincirli dallarda topolojik (tabandaki dal önce), bağımsız dallarda FIFO (eski commit önce → aheadMain → ad).
 func publishCandidateIDs(snap model.CockpitSnapshot) []string {
 	hasCompanion := map[string]bool{}
 	for _, b := range snap.Branches {
@@ -85,20 +191,42 @@ func publishCandidateIDs(snap model.CockpitSnapshot) []string {
 			hasCompanion[b.ParentBranch] = true
 		}
 	}
-	type cand struct{ id, name string }
-	var cands []cand
+	var cands []publishCand
 	for _, b := range snap.Branches {
 		if !isPublishCompanion(b) && hasCompanion[b.Name] {
 			continue
 		}
 		if publishItemFor(b, snap.Repo.DefaultBranch).Action != "blocked" {
-			cands = append(cands, cand{b.ID, realBranchName(b)})
+			cands = append(cands, publishCand{
+				id:        b.ID,
+				name:      realBranchName(b),
+				sha:       b.LocalSHA,
+				aheadMain: b.AheadMain,
+			})
 		}
 	}
-	// KARARLI varsayılan sıra (dal adı): anlık görüntü sırası her çağrıda aynı olmayabilir; kullanıcı ▲▼ ile istediği sıraya getirir.
-	sort.SliceStable(cands, func(i, j int) bool { return cands[i].name < cands[j].name })
-	ids := make([]string, 0, len(cands))
-	for _, c := range cands {
+
+	var isAncestor func(a, b publishCand) bool
+	if snap.Repo.Mode == "live" && snap.Repo.Path != "" && len(cands) > 1 {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		times := publishBranchCommitTimes(ctx, snap.Repo.Path)
+		for i := range cands {
+			if ts, ok := times[cands[i].name]; ok {
+				cands[i].commitUnix = ts
+			}
+		}
+		if len(cands) <= 30 {
+			isAncestor = func(a, b publishCand) bool {
+				_, code, _ := runCmd(ctx, snap.Repo.Path, "git", "merge-base", "--is-ancestor", a.sha, b.sha)
+				return code == 0
+			}
+		}
+	}
+
+	sorted := sortPublishCandidates(cands, isAncestor)
+	ids := make([]string, 0, len(sorted))
+	for _, c := range sorted {
 		ids = append(ids, c.id)
 	}
 	return ids

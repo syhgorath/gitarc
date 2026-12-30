@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -151,4 +153,66 @@ func classifyCheckStatus(status, state, conclusion string) (normalized, resolved
 		normalized = "UNKNOWN"
 	}
 	return normalized, resolvedConclusion
+}
+
+// findGoModDirs: depo kökünde ve en fazla 2 seviye alt klasörlerde (örn. go/go.mod, services/api/go.mod)
+// bulunan Go modül dizinlerini deterministik sırada döndürür (kök varsa ilk sırada; en çok 16 dizin).
+func findGoModDirs(root string) []string {
+	const maxDirs = 16
+	isFile := func(p string) bool {
+		info, err := os.Stat(p)
+		return err == nil && !info.IsDir()
+	}
+	shouldSkip := func(name string) bool {
+		if strings.HasPrefix(name, ".") {
+			return true
+		}
+		switch name {
+		case "node_modules", "vendor", "dist", "target", "build", "testdata":
+			return true
+		}
+		return false
+	}
+
+	var out []string
+	if isFile(filepath.Join(root, "go.mod")) {
+		out = append(out, root)
+	}
+
+	var subDirs []string
+	level1, err := os.ReadDir(root)
+	if err != nil {
+		return out
+	}
+	for _, e1 := range level1 {
+		if !e1.IsDir() || shouldSkip(e1.Name()) {
+			continue
+		}
+		d1 := filepath.Join(root, e1.Name())
+		if isFile(filepath.Join(d1, "go.mod")) {
+			subDirs = append(subDirs, d1)
+			continue
+		}
+		level2, err2 := os.ReadDir(d1)
+		if err2 != nil {
+			continue
+		}
+		for _, e2 := range level2 {
+			if !e2.IsDir() || shouldSkip(e2.Name()) {
+				continue
+			}
+			d2 := filepath.Join(d1, e2.Name())
+			if isFile(filepath.Join(d2, "go.mod")) {
+				subDirs = append(subDirs, d2)
+			}
+		}
+	}
+	sort.Strings(subDirs)
+	for _, d := range subDirs {
+		if len(out) >= maxDirs {
+			break
+		}
+		out = append(out, d)
+	}
+	return out
 }

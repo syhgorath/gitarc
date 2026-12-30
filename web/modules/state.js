@@ -89,7 +89,8 @@ export function initElements() {
     'studio-col-left', 'studio-col-mid',
     'btn-release', 'release-modal', 'release-body', 'release-close', 'release-close-btn',
     'btn-local-test', 'local-test-modal', 'local-test-body', 'local-test-close', 'local-test-close-btn',
-    'prune-modal', 'prune-body', 'prune-close', 'prune-close-btn'
+    'prune-modal', 'prune-body', 'prune-close', 'prune-close-btn',
+    'dock-tab-activity', 'dock-activity-count', 'dock-pane-activity', 'dock-activity-stream'
   ];
 
   ids.forEach((id) => {
@@ -113,17 +114,21 @@ export function initElements() {
   el.dockTabRadar = el['dock-tab-radar'];
   el.dockTabLogs = el['dock-tab-logs'];
   el.dockTabActions = el['dock-tab-actions'];
+  el.dockTabActivity = el['dock-tab-activity'];
   el.dockRadarCount = el['dock-radar-count'];
   el.dockLogCount = el['dock-log-count'];
   el.dockActionCount = el['dock-action-count'];
+  el.dockActivityCount = el['dock-activity-count'];
   el.dockToggleBtn = el['dock-toggle-btn'];
   el.dockClearBtn = el['dock-clear-btn'];
   el.dockCopyBtn = el['dock-copy-btn'];
   el.dockPaneRadar = el['dock-pane-radar'];
   el.dockPaneLogs = el['dock-pane-logs'];
   el.dockPaneActions = el['dock-pane-actions'];
+  el.dockPaneActivity = el['dock-pane-activity'];
   el.dockLogsStream = el['dock-logs-stream'];
   el.dockActionsStream = el['dock-actions-stream'];
+  el.dockActivityStream = el['dock-activity-stream'];
   el.detail = el['inspector-detail'];
   el.pruneCount = el['prune-count'];
   // Rozetin gerçek kimliği btn-canvas-sync'tir ('spine-sync-badge' yalnızca CSS sınıfıdır). Eski eşleme

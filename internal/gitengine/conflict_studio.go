@@ -15,6 +15,7 @@ import (
 )
 
 func runCmdStdout(ctx context.Context, dir, bin string, args ...string) (string, string, int, error) {
+	done := beginActivity(dir, bin, args)
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = dir
 	var stdout, stderr bytes.Buffer
@@ -29,6 +30,7 @@ func runCmdStdout(ctx context.Context, dir, bin string, args ...string) (string,
 			exitCode = 1
 		}
 	}
+	done(exitCode, err)
 	return stdout.String(), stderr.String(), exitCode, err
 }
 
@@ -921,11 +923,15 @@ func (m *Manager) resolveConflictLive(live *repoEntry, branchID, strategy string
 	}
 
 	if runVet {
-		if _, statErr := os.Stat(filepath.Join(wtDir, "go.mod")); statErr == nil {
-			vetOut, vetErrOut, _, vetErr := runCmdStdout(ctx, wtDir, "go", "vet", "./...")
+		for _, modDir := range findGoModDirs(wtDir) {
+			vetOut, vetErrOut, _, vetErr := runCmdStdout(ctx, modDir, "go", "vet", "./...")
 			if vetErr != nil {
+				step := "go vet ./..."
+				if relMod, relErr := filepath.Rel(wtDir, modDir); relErr == nil && relMod != "." {
+					step = fmt.Sprintf("go vet ./... (%s)", filepath.ToSlash(relMod))
+				}
 				combined := strings.TrimSpace(vetOut + "\n" + vetErrOut)
-				return failStep(b.Name, "go vet ./...", fmt.Errorf("go vet doğrulaması başarısız oldu, bozuk kod pushlanmadı:\n%s", combined))
+				return failStep(b.Name, step, fmt.Errorf("%s doğrulaması başarısız oldu, bozuk kod pushlanmadı:\n%s", step, combined))
 			}
 		}
 	}
