@@ -92,16 +92,36 @@ export function releaseCutLine(plan) {
   return t('rel.cut.line').replace('{sha}', sha).replace('{subject}', `${subject}${tagged}`);
 }
 
-/** Saf: engelleri gerçek hata ve "sürüm az önce kesildi" bilgisi olarak ayırır. Düğme yine kilitli kalır; yalnızca sunum değişir. */
+/** Saf: engelleri gerçek hata, "sürüm az önce kesildi" ve "güncel commit zaten etiketli" bilgisi olarak ayırır. Düğme yine kilitli kalır; yalnızca sunum değişir. */
 export function releaseBlockerView(plan) {
   const all = Array.isArray(plan?.blockers) ? plan.blockers : [];
   const notes = plan?.alreadyCut && Array.isArray(plan.cutNotes) ? plan.cutNotes : [];
-  return { blockers: all.filter((b) => !notes.includes(b)), notes };
+  let blockers = all.filter((b) => !notes.includes(b));
+  let tipTagged = '';
+  let tipTaggedCiRunning = false;
+  if (!plan?.alreadyCut && plan?.tipAlreadyTagged && plan?.tipTaggedNote && blockers.includes(plan.tipTaggedNote)) {
+    tipTagged = plan.tipTaggedNote;
+    blockers = blockers.filter((b) => b !== tipTagged);
+    if (plan.mainCIState === 'RUNNING') {
+      const rest = [];
+      for (const b of blockers) {
+        if (b.includes('CI testleri hâlâ koşuyor')) {
+          tipTaggedCiRunning = true;
+        } else {
+          rest.push(b);
+        }
+      }
+      blockers = rest;
+    }
+  }
+  return { blockers, notes, tipTagged, tipTaggedCiRunning };
 }
 
 export function releaseActionLabel(plan) {
   if (!plan) return t('rel.apply.default');
-  if (!plan.ready && plan.alreadyCut && releaseBlockerView(plan).blockers.length === 0) return t('rel.apply.cut');
+  const bv = releaseBlockerView(plan);
+  if (!plan.ready && plan.alreadyCut && bv.blockers.length === 0) return t('rel.apply.cut');
+  if (!plan.ready && bv.tipTagged && bv.blockers.length === 0) return t('rel.apply.waitingCommits');
   if (!plan.ready) return t('rel.apply.blocked');
   if (plan.action === 'release_pr') return `${t('rel.apply.pr')} (${plan.version})`;
   if (plan.action === 'run_script') return `${t('rel.apply.script')} (${plan.version})`;
@@ -582,6 +602,10 @@ function renderPlan(plan) {
   const cutDoneHtml = bv.notes.length
     ? `<div class="rel-box info"><strong>${esc(t('rel.cut.done').replace('{v}', plan.version))}</strong><div>${esc(t('rel.cut.done.hint'))}</div></div>`
     : '';
+  const tipTagsText = (plan.tipTags || []).join(', ') || plan.latestTag || '';
+  const tipTaggedHtml = bv.tipTagged
+    ? `<div class="rel-box info"><strong>${esc(t('rel.tipTagged.title').replace('{tags}', tipTagsText))}</strong><div>${esc(t('rel.tipTagged.hint').replace('{v}', plan.version))}</div>${bv.tipTaggedCiRunning ? `<div>${esc(t('rel.tipTagged.ciRunning'))}</div>` : ''}</div>`
+    : '';
   const warningsHtml = (plan.warnings || []).length
     ? `<div class="rel-box warn"><strong>${esc(t('rel.warnings'))}</strong><ul>${plan.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>`
     : '';
@@ -632,6 +656,7 @@ function renderPlan(plan) {
       <textarea id="rel-notes-input" class="input-control mono rel-notes" rows="4">${esc(plan.notes || '')}</textarea>
     </details>
     ${cutDoneHtml}
+    ${tipTaggedHtml}
     ${blockersHtml}
     ${warningsHtml}
     <div class="rel-footer-bar">

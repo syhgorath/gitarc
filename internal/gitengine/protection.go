@@ -596,6 +596,7 @@ func simProtectionPlanLocked(ws *simWorkspace, profile string, checks []string) 
 
 // runCmdStdin: runCmd gibi, ama komuta stdin verir (gh api --input -).
 func runCmdStdin(ctx context.Context, dir, stdin, bin string, args ...string) (string, int, error) {
+	done := beginActivity(dir, bin, args)
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(stdin)
@@ -607,5 +608,6 @@ func runCmdStdin(ctx context.Context, dir, stdin, bin string, args ...string) (s
 			code = ee.ExitCode()
 		}
 	}
+	done(code, err)
 	return string(b), code, err
 }

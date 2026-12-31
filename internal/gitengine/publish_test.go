@@ -186,3 +186,83 @@ func TestPublishDefaultOrderIsStable(t *testing.T) {
 		}
 	}
 }
+
+func TestSortPublishCandidatesTopologicalAndFIFO(t *testing.T) {
+	// Stacked chain with reverse-alphabetical names: base (zzz) -> mid (mmm) -> top (aaa).
+	// Even if top has an older timestamp, topological order must place base -> mid -> top.
+	chain := []publishCand{
+		{id: "3", name: "feat/aaa-top", sha: "s3", aheadMain: 3, commitUnix: 100},
+		{id: "1", name: "feat/zzz-base", sha: "s1", aheadMain: 1, commitUnix: 300},
+		{id: "2", name: "feat/mmm-mid", sha: "s2", aheadMain: 2, commitUnix: 200},
+	}
+	anc := func(a, b publishCand) bool {
+		return (a.sha == "s1" && (b.sha == "s2" || b.sha == "s3")) || (a.sha == "s2" && b.sha == "s3")
+	}
+	gotChain := sortPublishCandidates(chain, anc)
+	wantChain := []string{"feat/zzz-base", "feat/mmm-mid", "feat/aaa-top"}
+	for i, w := range wantChain {
+		if gotChain[i].name != w {
+			t.Fatalf("stacked order[%d] = %q, want %q (full: %+v)", i, gotChain[i].name, w, gotChain)
+		}
+	}
+
+	// Independent branches sort FIFO by commitUnix ascending, then aheadMain, then name.
+	indep := []publishCand{
+		{id: "b", name: "feat/alpha-newer", sha: "x2", aheadMain: 1, commitUnix: 200},
+		{id: "a", name: "feat/zeta-older", sha: "x1", aheadMain: 2, commitUnix: 100},
+		{id: "c", name: "feat/mid-same-time-b", sha: "x3", aheadMain: 2, commitUnix: 150},
+		{id: "d", name: "feat/mid-same-time-a", sha: "x4", aheadMain: 1, commitUnix: 150},
+	}
+	gotIndep := sortPublishCandidates(indep, func(a, b publishCand) bool { return false })
+	wantIndep := []string{"feat/zeta-older", "feat/mid-same-time-a", "feat/mid-same-time-b", "feat/alpha-newer"}
+	for i, w := range wantIndep {
+		if gotIndep[i].name != w {
+			t.Fatalf("FIFO order[%d] = %q, want %q (full: %+v)", i, gotIndep[i].name, w, gotIndep)
+		}
+	}
+}
+
+func TestPublishPlanOrdersStackedLiveBranchesBaseFirst(t *testing.T) {
+	isoHome(t)
+	newGHStub(t)
+	dir, run := newGitHubLikeRepo(t)
+	writeFile := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile("README.md", "init\n")
+	run("add", "-A")
+	run("commit", "-qm", "init")
+	run("push", "-q", "-u", "origin", "main")
+
+	// Reproduces KeyLab's stacked branch order where alphabetical order wrongly put feat/duvar-kurallari first.
+	steps := []struct{ branch, file string }{
+		{"feat/ssh-anahtari", "ssh.txt"},
+		{"feat/sunucu-loglari", "logs.txt"},
+		{"feat/fail2ban-profilleri", "bans.txt"},
+		{"feat/duvar-kurallari", "fw.txt"},
+	}
+	for _, st := range steps {
+		run("checkout", "-q", "-b", st.branch)
+		writeFile(st.file, st.branch+"\n")
+		run("add", "-A")
+		run("commit", "-qm", "feat: "+st.branch)
+	}
+
+	mgr := switchLive(t, dir)
+	plan, err := mgr.PublishPlan(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Items) != 4 {
+		t.Fatalf("expected 4 publishable branches, got %d: %+v", len(plan.Items), plan.Items)
+	}
+	want := []string{"feat/ssh-anahtari", "feat/sunucu-loglari", "feat/fail2ban-profilleri", "feat/duvar-kurallari"}
+	for i, w := range want {
+		if plan.Items[i].Branch != w {
+			t.Fatalf("PublishPlan order[%d] = %q, want %q (all: %+v)", i, plan.Items[i].Branch, w, plan.Items)
+		}
+	}
+}

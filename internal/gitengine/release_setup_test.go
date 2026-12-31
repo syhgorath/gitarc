@@ -30,6 +30,18 @@ func TestDetectProjectStack(t *testing.T) {
 			t.Errorf("detectProjectStack(%s) = %q, want %q", tc.file, got, tc.want)
 		}
 	}
+
+	// Subdirectory go/go.mod (e.g. KeyLab layout) must also detect as "go".
+	subDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(subDir, "go"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(subDir, "go", "go.mod"), []byte("module example.com/sub\n\ngo 1.22\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := detectProjectStack(subDir); got != "go" {
+		t.Errorf("detectProjectStack(go/go.mod) = %q, want %q", got, "go")
+	}
 }
 
 func TestReleaseSetupPlanAndApplyTagWorkflow(t *testing.T) {

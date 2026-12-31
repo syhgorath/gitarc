@@ -273,3 +273,105 @@ func TestCurrentIsLongLivedAndQueueRunSkipsAlreadyMerged(t *testing.T) {
 		t.Fatalf("atlama olayı kaydedilmeli: %+v", events)
 	}
 }
+
+func TestFindGoModDirs(t *testing.T) {
+	root := t.TempDir()
+	mustWrite := func(rel string) {
+		t.Helper()
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte("module example.com/x\n\ngo 1.22\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustWrite("go.mod")
+	mustWrite("go/go.mod")
+	mustWrite("services/api/go.mod")
+	// Skipped / deeper directories must not be returned.
+	mustWrite("vendor/pkg/go.mod")
+	mustWrite("node_modules/pkg/go.mod")
+	mustWrite(".hidden/go.mod")
+	mustWrite("testdata/sub/go.mod")
+	mustWrite("a/b/c/go.mod")
+
+	dirs := findGoModDirs(root)
+	var rels []string
+	for _, d := range dirs {
+		r, _ := filepath.Rel(root, d)
+		rels = append(rels, filepath.ToSlash(r))
+	}
+	want := []string{".", "go", "services/api"}
+	if strings.Join(rels, ",") != strings.Join(want, ",") {
+		t.Fatalf("findGoModDirs() = %v, want %v", rels, want)
+	}
+}
+
+// Reproduces the KeyLab PR #438 case: no root go.mod (only go/go.mod), CHANGELOG.md conflict resolved
+// with union, and a two-sided clean merge in go/term.go that leaves an unused "strings" import.
+// Conflict Studio must run go vet ./... inside go/ and refuse to commit or push.
+func TestResolveConflictRunsGoVetInSubdirGoMod(t *testing.T) {
+	isoHome(t)
+	newGHStub(t)
+	dir, run := newGitHubLikeRepo(t)
+	revParse := func(ref string) string {
+		t.Helper()
+		out, code, err := runCmd(t.Context(), dir, "git", "rev-parse", ref)
+		if err != nil || code != 0 {
+			t.Fatalf("git rev-parse %s: %v %s", ref, err, out)
+		}
+		return strings.TrimSpace(out)
+	}
+
+	write := func(rel, body string) {
+		t.Helper()
+		full := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	write("go/go.mod", "module example.com/keylabdemo\n\ngo 1.22\n")
+	write("go/term.go", "package main\n\nimport \"strings\"\n\nfunc a() string { return strings.TrimPrefix(\"x\", \"\") }\n\nfunc sep1() {}\nfunc sep2() {}\nfunc sep3() {}\nfunc sep4() {}\n\nfunc b() bool { return strings.HasPrefix(\"y\", \"\") }\nfunc main() { _ = a(); _ = b(); sep1(); sep2(); sep3(); sep4() }\n")
+	write("CHANGELOG.md", "### Fixed\n- base\n")
+	run("add", "-A")
+	run("commit", "-qm", "base")
+	run("push", "-q", "origin", "main")
+
+	// Branch removes b() usage of strings (still uses strings in a()).
+	run("checkout", "-q", "-b", "feat/duvar-kurallari")
+	write("go/term.go", "package main\n\nimport \"strings\"\n\nfunc a() string { return strings.TrimPrefix(\"x\", \"\") }\n\nfunc sep1() {}\nfunc sep2() {}\nfunc sep3() {}\nfunc sep4() {}\n\nfunc b() bool { return true }\nfunc main() { _ = a(); _ = b(); sep1(); sep2(); sep3(); sep4() }\n")
+	write("CHANGELOG.md", "### Fixed\n- branch change\n- base\n")
+	run("add", "-A")
+	run("commit", "-qm", "branch change")
+	run("push", "-q", "-u", "origin", "feat/duvar-kurallari")
+	origRemoteSHA := revParse("origin/feat/duvar-kurallari")
+
+	// Main removes a() usage of strings (still uses strings in b()).
+	run("checkout", "-q", "main")
+	write("go/term.go", "package main\n\nimport \"strings\"\n\nfunc a() string { return \"x\" }\n\nfunc sep1() {}\nfunc sep2() {}\nfunc sep3() {}\nfunc sep4() {}\n\nfunc b() bool { return strings.HasPrefix(\"y\", \"\") }\nfunc main() { _ = a(); _ = b(); sep1(); sep2(); sep3(); sep4() }\n")
+	write("CHANGELOG.md", "### Fixed\n- main change\n- base\n")
+	run("add", "-A")
+	run("commit", "-qm", "main change")
+	run("push", "-q", "origin", "main")
+
+	mgr := switchLive(t, dir)
+	_, err := mgr.ResolveBranchConflictFiles("feat/duvar-kurallari", "union", map[string]string{"CHANGELOG.md": "union"}, nil, true)
+	if err == nil {
+		t.Fatal("expected go vet failure in subdirectory go/ module, got nil")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "go vet ./... (go)") || !strings.Contains(msg, "imported and not used") {
+		t.Fatalf("expected subdir go vet error mentioning unused import, got: %s", msg)
+	}
+
+	run("fetch", "-q", "origin")
+	afterRemoteSHA := revParse("origin/feat/duvar-kurallari")
+	if afterRemoteSHA != origRemoteSHA {
+		t.Fatalf("broken merge must not be pushed: remote moved %s -> %s", origRemoteSHA, afterRemoteSHA)
+	}
+}

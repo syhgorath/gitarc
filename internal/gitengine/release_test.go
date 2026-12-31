@@ -380,4 +380,16 @@ func TestReleasePlanMarksJustCutVersionAsAlreadyCut(t *testing.T) {
 	if other.AlreadyCut || len(other.CutNotes) != 0 {
 		t.Fatalf("etiketi olmayan sürüm 'kesildi' sayılmamalı: %+v", other.CutNotes)
 	}
+	if other.Ready || !other.TipAlreadyTagged || other.TipTaggedNote == "" {
+		t.Fatalf("başka etiketli commit ayrı işaretlenmeli ve kilitli kalmalı: ready=%v tipAlreadyTagged=%v note=%q", other.Ready, other.TipAlreadyTagged, other.TipTaggedNote)
+	}
+	noteInBlockers := false
+	for _, b := range other.Blockers {
+		if b == other.TipTaggedNote {
+			noteInBlockers = true
+		}
+	}
+	if !noteInBlockers {
+		t.Fatalf("tipTaggedNote hâlâ engeller arasında olmalı (sunucu kilidi): %v", other.Blockers)
+	}
 }

@@ -547,3 +547,44 @@ func TestQueueLimitsHTTPEndpoint(t *testing.T) {
 		t.Fatalf("expected 409 repo_mismatch, got %d %s", w.Code, w.Body.String())
 	}
 }
+
+func TestSystemActivityEndpoints(t *testing.T) {
+	c := newAPIClient(t, gitengine.NewManager(""))
+
+	if rec := c.do(http.MethodPost, "/api/system/activity", `{}`); rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST /api/system/activity should return 405, got %d", rec.Code)
+	}
+	if rec := c.do(http.MethodGet, "/api/system/activity/clear", ""); rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("GET /api/system/activity/clear should return 405, got %d", rec.Code)
+	}
+
+	// Exempt from X-GitArc-Repo binding even if tab has stale repo header.
+	req := httptest.NewRequest(http.MethodGet, "http://"+c.host+"/api/system/activity", nil)
+	req.Host = c.host
+	req.Header.Set("X-GitArc-Repo", "other-repo")
+	req.AddCookie(c.cookie)
+	rec := httptest.NewRecorder()
+	c.h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/system/activity failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var snap model.ActivitySnapshot
+	if err := json.Unmarshal(rec.Body.Bytes(), &snap); err != nil {
+		t.Fatalf("invalid activity JSON: %v", err)
+	}
+	if snap.Memory.AllocMB <= 0 || snap.Goroutines <= 0 {
+		t.Fatalf("expected live runtime stats, got mem=%+v goroutines=%d", snap.Memory, snap.Goroutines)
+	}
+
+	clr := c.do(http.MethodPost, "/api/system/activity/clear", `{}`)
+	if clr.Code != http.StatusOK {
+		t.Fatalf("POST /api/system/activity/clear failed: %d %s", clr.Code, clr.Body.String())
+	}
+	var cleared model.ActivitySnapshot
+	if err := json.Unmarshal(clr.Body.Bytes(), &cleared); err != nil {
+		t.Fatalf("invalid clear activity JSON: %v", err)
+	}
+	if cleared.Summary.TotalCalls != 0 {
+		t.Fatalf("expected totalCalls=0 after clear, got %+v", cleared.Summary)
+	}
+}

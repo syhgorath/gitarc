@@ -541,6 +541,8 @@ func (m *Manager) releasePlanLive(live *repoEntry, version, action, channel stri
 		plan.TipSubject, plan.TipTags = releaseCutCommitInfo(ctx, live.path, cutRef)
 		if blocker := releaseAlreadyTaggedBlocker(headSHA, plan.TipTags, ver); blocker != "" {
 			plan.Blockers = append(plan.Blockers, blocker)
+			plan.TipAlreadyTagged = true
+			plan.TipTaggedNote = blocker
 		}
 		// Etiket tam kesilecek commit'te duruyorsa bu bir hata değil, sürümün az önce kesilmiş olmasının sonucudur.
 		plan.AlreadyCut, plan.CutNotes = releaseAlreadyCut(tagExistsMsg, plan.TipTags, ver)

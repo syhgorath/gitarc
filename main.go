@@ -120,6 +120,8 @@ var noProjectAllowed = map[string]bool{
 	"/api/system/skills":          true,
 	"/api/system/skills/install":  true,
 	"/api/system/git-status-ping": true,
+	"/api/system/activity":        true,
+	"/api/system/activity/clear":  true,
 	"/api/logs/clear":             true,
 }
 
@@ -328,6 +330,8 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("/api/queue/fast-merge/run", a.guard(a.handleFastMergeRun))
 	mux.HandleFunc("/api/system/choose-folder", a.guard(a.handleChooseFolder))
 	mux.HandleFunc("/api/system/git-status-ping", a.guard(a.handleGitStatusPing))
+	mux.HandleFunc("/api/system/activity", a.guard(a.handleSystemActivity))
+	mux.HandleFunc("/api/system/activity/clear", a.guard(a.handleSystemActivityClear))
 	mux.HandleFunc("/api/simulation/reset", a.guard(a.handleResetSimulation))
 	mux.HandleFunc("/api/reset", a.guard(a.handleResetSimulation))
 	mux.HandleFunc("/api/test/run", a.guard(a.handleRunLocalTest))

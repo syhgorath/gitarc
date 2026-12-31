@@ -4,7 +4,7 @@
 // (saf `computeSceneBounds`), çizim sırası ve her katmanın (tanımlar, kılavuz çizgileri, yaylar, omurga,
 // düğümler) DOM'a yazılması var.
 import { state, el } from './state.js';
-import { XHTML_NS, MAIN_Y, LANE_BASE_OFFSET, SPINE_START_X, SPINE_STEP_X, CARD_APEX_OVERHANG } from './constants.js';
+import { XHTML_NS, MAIN_Y, LANE_BASE_OFFSET, SPINE_START_X, SPINE_STEP_X, CARD_APEX_OVERHANG, FO_W } from './constants.js';
 import { esc, truncate, svgEl } from './utils.js';
 import { mainCIBadge, mergeIntentBadge } from './syncsteps.js';
 import { filterContext, matchesBranchFilter } from './filters.js';
@@ -88,7 +88,7 @@ export function computeSceneBounds({ nodes, visibleBranches, apexLayout, branchC
   const minY = calcMinY - 25;
   const maxY = calcMaxY + 30;
   const lastSpineX = xOfSpine(maxSpineIdx);
-  const sceneW = Math.max(1280, lastSpineX + 240, maxApexX + 200);
+  const sceneW = Math.max(1280, lastSpineX + 240, maxApexX + Math.ceil(FO_W / 2) + 64);
   const sceneH = Math.max(340, maxY - minY);
   return { minY, sceneW, sceneH, maxSpineIdx };
 }

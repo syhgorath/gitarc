@@ -1150,6 +1150,7 @@ func sanitizeID(name string) string {
 }
 
 func runCmd(ctx context.Context, dir, bin string, args ...string) (string, int, error) {
+	done := beginActivity(dir, bin, args)
 	cmd := exec.CommandContext(ctx, bin, args...)
 	hideConsoleWindow(cmd)
 	cmd.Dir = dir
@@ -1165,6 +1166,7 @@ func runCmd(ctx context.Context, dir, bin string, args ...string) (string, int, 
 			exitCode = 1
 		}
 	}
+	done(exitCode, err)
 	combined := stdout.String()
 	if stderr.Len() > 0 {
 		if combined != "" {

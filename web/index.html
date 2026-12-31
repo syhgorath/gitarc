@@ -188,6 +188,9 @@
               <button type="button" class="dock-tab" data-tab="actions" id="dock-tab-actions" role="tab" aria-selected="false">
                 <span data-i18n="dock.actions">⚡ Recent Actions</span> <span class="dock-badge" id="dock-action-count">0</span>
               </button>
+              <button type="button" class="dock-tab" data-tab="activity" id="dock-tab-activity" role="tab" aria-selected="false">
+                <span data-i18n="dock.activity">📈 Activity</span> <span class="dock-badge" id="dock-activity-count">0</span>
+              </button>
             </div>
             <div class="dock-tools">
               <span class="foot-ready" id="engine-status">● Hazır</span>
@@ -223,6 +226,9 @@
                 </div>
                 <div class="dock-pane hidden" id="dock-pane-actions" role="tabpanel">
                   <div class="dock-actions-list" id="dock-actions-stream"></div>
+                </div>
+                <div class="dock-pane hidden" id="dock-pane-activity" role="tabpanel">
+                  <div class="dock-activity-panel" id="dock-activity-stream"></div>
                 </div>
               </div>
             </div>
@@ -485,8 +491,10 @@
           </div>
           <div class="queue-pane" id="queue-pane-merge" role="tabpanel" aria-labelledby="queue-tab-merge">
             <div class="layer-line" data-i18n="modal.queue.desc">Simulates merging the selected PRs onto main in order in memory (each PR is tested on top of earlier ones). The plan never merges, updates, or pushes anything. Steps only apply after your explicit confirmation.</div>
-            <div class="queue-candidates" id="queue-candidates" aria-label="PRs to queue"></div>
-            <div class="queue-result" id="queue-result" aria-live="polite"></div>
+            <div class="queue-merge-grid">
+              <div class="queue-candidates" id="queue-candidates" aria-label="PRs to queue"></div>
+              <div class="queue-result" id="queue-result" aria-live="polite"></div>
+            </div>
           </div>
           <div class="queue-pane" id="queue-pane-fast" role="tabpanel" aria-labelledby="queue-tab-fast" hidden>
             <div class="layer-line" data-i18n="modal.fastMerge.desc">Merges open PRs whose required status checks are green in order — without updating branches or waiting for CI. Non-required failing or cancelled checks are shown as info and do not block. Stops on the first 409/422 error.</div>
