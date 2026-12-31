@@ -407,6 +407,21 @@ function renderQueueLimitsBar(box) {
 
   bar.appendChild(mkSelect(t('queue.limits.fetch'), QUEUE_FETCH_LIMITS, fl, 0, (val) => applyLimits(val, bs)));
   bar.appendChild(mkSelect(t('queue.limits.batch'), QUEUE_BATCH_SIZES, bs, fl, (val) => applyLimits(fl, val)));
+  if (view.order.length > 0) {
+    const allSelected = view.included.size >= view.order.length;
+    const toggleAll = document.createElement('button');
+    toggleAll.type = 'button';
+    toggleAll.className = 'btn ghost sm queue-toggle-all';
+    toggleAll.disabled = run.active;
+    toggleAll.textContent = allSelected ? t('queue.selectNone') : t('queue.selectAll');
+    toggleAll.addEventListener('click', () => {
+      if (allSelected) view.included.clear();
+      else view.included = new Set(view.order);
+      renderCandidates();
+      refreshQueuePlan();
+    });
+    bar.appendChild(toggleAll);
+  }
   if (fl >= 50) {
     appendText(bar, 'span', t('queue.limits.slowHint'), 'queue-limits-hint');
   }
@@ -440,12 +455,17 @@ function renderCandidates() {
     cb.addEventListener('change', () => { if (cb.checked) view.included.add(id); else view.included.delete(id); refreshQueuePlan(); });
     row.appendChild(cb);
     appendText(row, 'span', b.pr?.number > 0 ? `#${b.pr.number}` : '🌿', 'queue-pr');
-    appendText(row, 'span', b.name, 'queue-branch mono');
-    appendText(row, 'span', b.pr?.title || b.summary || '', 'queue-title');
+    const main = document.createElement('div');
+    main.className = 'queue-row-main';
+    appendText(main, 'span', b.name, 'queue-branch mono');
+    if (b.pr?.title || b.summary) appendText(main, 'span', b.pr?.title || b.summary || '', 'queue-title');
+    row.appendChild(main);
+    const arrows = document.createElement('div');
+    arrows.className = 'queue-row-arrows';
     const mk = (label, delta, disabled) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'btn ghost sm';
+      btn.className = 'btn ghost sm queue-arrow-btn';
       btn.textContent = label;
       btn.disabled = disabled;
       btn.addEventListener('click', () => {
@@ -454,10 +474,11 @@ function renderCandidates() {
         renderCandidates();
         refreshQueuePlan();
       });
-      row.appendChild(btn);
+      arrows.appendChild(btn);
     };
     mk('▲', -1, run.active || idx === 0);
     mk('▼', 1, run.active || idx === view.order.length - 1);
+    row.appendChild(arrows);
     box.appendChild(row);
   });
 }
@@ -471,16 +492,19 @@ function renderPlan(plan, errorText) {
     appendText(box, 'div', errorText, 'prot-note');
     return;
   }
-  appendText(box, 'div', queueSummaryText(plan), `queue-summary ${plan.stopsAt === 0 && plan.items.length ? 'ok' : 'warn'}`);
+  const resHead = document.createElement('div');
+  resHead.className = 'queue-result-head';
+  appendText(resHead, 'div', queueSummaryText(plan), `queue-summary ${plan.stopsAt === 0 && plan.items.length ? 'ok' : 'warn'}`);
   if (plan.mergeable > 0) {
     const runBtn = document.createElement('button');
     runBtn.type = 'button';
-    runBtn.className = 'btn ghost sm queue-run-btn';
+    runBtn.className = 'btn emerald sm queue-run-btn';
     runBtn.textContent = t('modal.queue.runBtn');
     runBtn.disabled = Boolean(run.active);
     runBtn.addEventListener('click', () => showRunPlan());
-    box.appendChild(runBtn);
+    resHead.appendChild(runBtn);
   }
+  box.appendChild(resHead);
   plan.items.forEach((it) => {
     const m = queueStepModel(it);
     const step = document.createElement('div');
@@ -491,7 +515,22 @@ function renderPlan(plan, errorText) {
     appendText(head, 'span', it.pr > 0 ? `#${it.pr} ${it.branch}` : it.branch, 'queue-branch mono');
     appendText(head, 'span', m.status.text, `chip ${m.status.tone}`.trim());
     step.appendChild(head);
-    m.details.forEach((d) => appendText(step, 'div', d, d === m.ciLine && m.ciTone ? `queue-detail ${m.ciTone}` : 'queue-detail'));
+    const metaItems = [];
+    const noteItems = [];
+    m.details.forEach((d) => {
+      if (d === m.ciLine || d.startsWith('İnceleme:') || d.startsWith('Review:')) metaItems.push(d);
+      else noteItems.push(d);
+    });
+    if (metaItems.length) {
+      const metaRow = document.createElement('div');
+      metaRow.className = 'queue-step-meta';
+      metaItems.forEach((d) => {
+        const cls = d === m.ciLine && m.ciTone ? `queue-meta-tag ${m.ciTone}` : 'queue-meta-tag';
+        appendText(metaRow, 'span', d, cls);
+      });
+      step.appendChild(metaRow);
+    }
+    noteItems.forEach((d) => appendText(step, 'div', d, 'queue-detail'));
     const rowActs = queueItemActions(it, { teamMode: Boolean(state.snapshot?.repo?.teamMode) });
     const hasStepBtn = it.position === 1 && (it.pr > 0 || isNonGitHubLive(state.snapshot));
     if (hasStepBtn || rowActs.length) {
@@ -654,7 +693,9 @@ function ensureRunPanel() {
   const p = document.createElement('div');
   p.className = 'queue-run';
   p.id = 'queue-run';
-  el.queueResult?.parentNode?.insertBefore(p, el.queueResult);
+  const grid = el.queueResult?.closest('.queue-merge-grid');
+  if (grid && grid.parentNode) grid.parentNode.insertBefore(p, grid);
+  else el.queueResult?.parentNode?.insertBefore(p, el.queueResult);
   run.panel = p;
   return p;
 }
@@ -862,15 +903,16 @@ async function showRunPlan(overrideIds = null) {
     panel.textContent = '';
     const card = document.createElement('div');
     card.className = `queue-run-plan-card ${m.canStart ? 'warn' : ''}`.trim();
-    appendText(card, 'div', m.title, 'queue-update-title');
-    m.lines.forEach((l) => appendText(card, 'div', l, 'queue-detail'));
-    appendText(card, 'div', t('queue.disclaimer'), 'queue-detail queue-disclaimer');
+
+    const planHead = document.createElement('div');
+    planHead.className = 'queue-run-plan-head';
+    appendText(planHead, 'div', m.title, 'queue-update-title');
     const actRow = document.createElement('div');
     actRow.className = 'queue-run-actions';
     if (m.canStart) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'btn warn queue-run-confirm';
+      btn.className = 'btn warn sm queue-run-confirm';
       btn.textContent = m.confirmText;
       btn.addEventListener('click', () => runWithBtnBusy(btn, 'Koşu başlatılıyor...', async () => {
         try {
@@ -890,7 +932,46 @@ async function showRunPlan(overrideIds = null) {
     cancelBtn.textContent = t('common.cancel');
     cancelBtn.addEventListener('click', () => { panel.textContent = ''; });
     actRow.appendChild(cancelBtn);
-    card.appendChild(actRow);
+    planHead.appendChild(actRow);
+    card.appendChild(planHead);
+
+    if ((plan.items || []).length || (plan.excluded || []).length) {
+      const pills = document.createElement('div');
+      pills.className = 'queue-run-steps';
+      (plan.items || []).forEach((it) => {
+        const pill = document.createElement('span');
+        pill.className = 'queue-run-step waiting';
+        appendText(pill, 'span', `${it.position}.`, 'queue-run-mark');
+        appendText(pill, 'span', `${it.pr > 0 ? `#${it.pr} ` : ''}${it.branch}`, 'queue-run-label');
+        pills.appendChild(pill);
+      });
+      (plan.excluded || []).forEach((it) => {
+        const pill = document.createElement('span');
+        pill.className = 'queue-run-step failed';
+        appendText(pill, 'span', '✗', 'queue-run-mark');
+        appendText(pill, 'span', `${it.pr > 0 ? `#${it.pr} ` : ''}${it.branch}`, 'queue-run-label');
+        pills.appendChild(pill);
+      });
+      card.appendChild(pills);
+    }
+
+    if (!plan.startable && plan.reason) {
+      appendText(card, 'div', plan.reason, 'queue-run-reason');
+    }
+
+    appendText(card, 'div', t('queue.disclaimer'), 'queue-detail queue-disclaimer');
+
+    if ((plan.notes || []).length) {
+      const det = document.createElement('details');
+      det.className = 'queue-run-notes-details';
+      appendText(det, 'summary', t('queue.runRules'), 'queue-run-notes-summary');
+      const body = document.createElement('div');
+      body.className = 'queue-run-notes-body';
+      plan.notes.forEach((n) => appendText(body, 'div', n, 'queue-detail'));
+      det.appendChild(body);
+      card.appendChild(det);
+    }
+
     panel.appendChild(card);
     if (typeof card.scrollIntoView === 'function') card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     card.querySelector('.queue-run-confirm')?.focus?.();

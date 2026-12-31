@@ -4,6 +4,8 @@ Bu proje [Keep a Changelog](https://keepachangelog.com/tr/1.0.0/) biçimini ve S
 
 ## [Yayımlanmamış]
 
+- **Merge Kuyruğu penceresi (`#queue-modal`) 2 kolonlu kompakt çalışma alanına dönüştürüldü:** sol kolonda sıralama/seçim (`Tümünü seç / Hiçbiri` ve 2 satırlı dal/başlık satırları), sağ kolonda özet + öne çıkarılmış `▶ Kuyruğu çalıştır` düğmesi ve `CI`/inceleme rozetli adım kartları yan yana görünür; koşu onay kutusu tam genişlikte üst şeride taşınıp yatay PR haplarına ve açılır-kapanır `Koşu kuralları` bölümüne indirilerek kaydırma gereği büyük ölçüde azaltıldı.
+
 - **`① Yayınla` yerel dalları artık alfabetik yerine topolojik + FIFO (taban ve eski commit önce) sıralıyor:** zincirli (`stacked`) yerel dallar `git merge-base --is-ancestor` ile tabandan yukarı sıralanır, bağımsız dallarda en eski commit önce gelir (ör. KeyLab `ssh-anahtari → sunucu-loglari → fail2ban-profilleri → duvar-kurallari`); çevrimdışı `fallback.js` eşliğinde `aheadMain` → ad sırası kullanılır.
 
 - **Çakışma Stüdyosu ve teknoloji algılama artık alt klasördeki `go.mod` modüllerini (`go/go.mod`, derinlik ≤ 2) de doğruluyor:** ortak `findGoModDirs` yardımcısıyla (`git_ops.go`) yalnızca depo kökü değil `go/` gibi alt modüllerde de `go vet ./...` koşulur; iki taraflı temiz merge sonrası kalan kullanılmayan import gibi derleme hataları (ör. KeyLab PR `#438`) push edilmeden durdurulur ve Release/Local Test kurulum sihirbazı bu depoları `go` olarak tanır.
